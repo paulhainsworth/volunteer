@@ -50,10 +50,7 @@
       push('/auth/login');
       return;
     }
-    if ($auth.profile?.role !== 'volunteer') {
-      push('/');
-      return;
-    }
+    // Leaders and admins who work shifts sign the same waiver as volunteers.
     if (!$auth.profile?.emergency_contact_name) {
       push('/onboarding');
       return;

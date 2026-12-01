@@ -29,6 +29,8 @@
   let restoreFocusEl = null;
   /** Pending hand-off offers keyed by signup id. */
   let pendingHandoffs = new Map();
+  /** A leader or admin with an upcoming shift who still needs the current waiver. */
+  let staffNeedsWaiver = false;
   let handoffSignup = null;
   let handoffEmail = '';
   let handoffError = '';
@@ -116,6 +118,10 @@
 
       mySignups = data || [];
       await refreshPendingHandoffs();
+      // Volunteers are redirected above; staff are only prompted when they have a shift to work.
+      if (profile.role !== 'volunteer' && mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
+        staffNeedsWaiver = await waiverStore.checkWaiverStatus().then((status) => status.needsToSign, () => false);
+      }
     } catch (err) {
       error = err.message;
     } finally {
@@ -282,6 +288,13 @@
       <p>Shifts you're signed up for</p>
     </div>
   </div>
+
+  {#if staffNeedsWaiver}
+    <div class="waiver-notice" role="status">
+      <p>Sign the current volunteer waiver before your upcoming shift.</p>
+      <a class="btn btn-sm btn-primary" href={`#/volunteer/waiver?return=${encodeURIComponent('/my-signups')}`}>Sign the waiver</a>
+    </div>
+  {/if}
 
   {#if loading}
     <div class="loading">Loading your signups...</div>
@@ -645,6 +658,24 @@
 
   .error {
     color: var(--danger-color);
+  }
+
+  .waiver-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    background: var(--warning-surface);
+    color: var(--warning-text);
+    border: 1px solid var(--warning-border);
+  }
+
+  .waiver-notice p {
+    margin: 0;
   }
 
   .signups-section {
