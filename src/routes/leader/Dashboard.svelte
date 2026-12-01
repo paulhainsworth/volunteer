@@ -98,7 +98,8 @@ const shareTimers = {};
     window.addEventListener('hashchange', handleNavigation);
     window.addEventListener('popstate', handleNavigation);
 
-    const handleGlobalClick = () => {
+    const handleGlobalClick = (event) => {
+      if (event.target instanceof Element && event.target.closest('.actions-menu-wrapper')) return;
       closeActionMenu();
     };
 
@@ -409,9 +410,7 @@ const shareTimers = {};
     }
   });
 
-  function toggleActionMenu(event, roleId, signupId) {
-    event?.stopPropagation();
-
+  function toggleActionMenu(roleId, signupId) {
     if (openActionMenu.roleId === roleId && openActionMenu.signupId === signupId) {
       openActionMenu = { roleId: null, signupId: null };
       return;
@@ -1212,14 +1211,14 @@ Examples:
                             <button
                               type="button"
                               class="icon-button"
-                              on:click={(event) => toggleActionMenu(event, role.id, signup.id)}
+                              on:click={() => toggleActionMenu(role.id, signup.id)}
                               aria-label="Open volunteer actions"
                               aria-expanded={menuOpen}
                             >
                               ⋮
                             </button>
                             {#if menuOpen}
-                              <div class="actions-menu" on:click|stopPropagation>
+                              <div class="actions-menu">
                                 {#if signup.volunteer?.id}
                                   <button type="button" on:click={() => openEmergencyContact(signup)}>View emergency contact</button>
                                 {/if}

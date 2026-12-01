@@ -103,7 +103,11 @@ November 26, 2026. A `modern-web-guidance` scan of `src/` and a review of dialog
 | Scrollbar colors relied on `::-webkit-scrollbar` only, with a low-contrast thumb | `app.css` | Standard `scrollbar-color` with at least 3:1 thumb contrast. The WebKit rules remain as an `@supports` fallback. |
 | Time arithmetic parsed a nonstandard date string | `new Date('2000-01-01 HH:MM')` in four modules | Replaced with `timeToMinutes`. Unparseable times no longer produce `NaN` hour totals. |
 
-Verification: `npm test` passed 104 browser and database checks and 23 Deno checks. `npm run test:roles` and `npm run test:release` passed 93 each. The build and `git diff --check` passed. In every suite, the only failure was `admin updates the event year and publishes website messages`. It also fails on unmodified `main` because it expects "Raised in 2026" against the current date.
+Verification: `npm test` passed 104 browser and database checks and 23 Deno checks. `npm run test:roles` and `npm run test:release` passed 93 each. The build and `git diff --check` passed. In every suite, the only failure was `admin updates the event year and publishes website messages`. The test also failed on unmodified `main`.
+
+### Follow-up to PR #99
+
+[PR #99](https://github.com/paulhainsworth/volunteer/pull/99) retained backdrop dismissal. Guest signup, Edit User, and Add Volunteer now ask before closing with unsaved edits. Keyboard tests exercise coach editing and deletion, admin role expansion, and leader roster actions. The website publishing test uses a fixed browser date and checks the current homepage and shift-board copy. Ten focused Chromium cases passed twice locally. The Svelte compiler reported zero accessibility warnings in the three targeted components.
 
 ## Notification monitoring follow-up
 

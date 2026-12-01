@@ -38,6 +38,7 @@ Use PascalCase for Svelte route and component files and camelCase for JavaScript
 - Announce submission errors and success states when they update dynamically. Use text to convey status, including when color or an icon also appears.
 - Check the affected flow in both themes and at phone width when changing layout or shared styles.
 - Build dialogs with `<dialog>` and the [modalDialog action](../src/lib/actions/modalDialog.js) rather than overlay `div` elements. Use `confirmAction()` and `notify()` from the [notifications store](../src/lib/stores/notifications.js) instead of `confirm()` and `alert()`.
+- For forms that support backdrop dismissal, use `onDismiss` to check for unsaved edits. Call `confirmDiscard()` for edited forms, and use the same dismissal handler for Close and Cancel. Close after a successful save without prompting.
 
 ## Test and review
 

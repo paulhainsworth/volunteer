@@ -7,7 +7,7 @@
   import { isArchivedShift } from '../../lib/volunteerSeason';
   import { createVolunteerAsAdmin } from '../../lib/adminVolunteerSignup';
   import { modalDialog } from '../../lib/actions/modalDialog';
-  import { confirmAction, notify } from '../../lib/stores/notifications';
+  import { confirmAction, confirmDiscard, notify } from '../../lib/stores/notifications';
 
   import { push } from 'svelte-spa-router';
   import { format } from 'date-fns';
@@ -60,6 +60,7 @@
     emergency_contact_phone: '',
     emergency_contact_relationship: ''
   };
+  let initialEditForm = '';
   let saving = false;
   let availableRoles = [];
   let userSignups = [];
@@ -75,6 +76,7 @@
     team_club_affiliation_id: '',
     role_id: ''
   };
+  let initialAddVolunteerForm = '';
   let addingVolunteer = false;
   let addVolunteerSuggestions = [];
   let addVolunteerSuggestionLoading = false;
@@ -361,6 +363,7 @@
       emergency_contact_phone: user.emergency_contact_phone || '',
       emergency_contact_relationship: user.emergency_contact_relationship || ''
     };
+    initialEditForm = JSON.stringify(editForm);
     showEditModal = true;
     error = '';
     
@@ -421,6 +424,12 @@
     } finally {
       loadingRoles = false;
     }
+  }
+
+  async function dismissEditModal() {
+    if (saving) return;
+    const hasEdits = JSON.stringify(editForm) !== initialEditForm || !!selectedRoleId;
+    if (!hasEdits || await confirmDiscard()) closeEditModal();
   }
 
   function closeEditModal() {
@@ -555,6 +564,7 @@
 
 
   async function openAddVolunteerModal() {
+    initialAddVolunteerForm = JSON.stringify(addVolunteerForm);
     showAddVolunteerModal = true;
     error = '';
     
@@ -585,6 +595,12 @@
     } else {
       availableRoles = rolesError ? [] : (rolesData || []).map(r => ({ ...r, positions_filled: 0 }));
     }
+  }
+
+  async function dismissAddVolunteerModal() {
+    if (addingVolunteer) return;
+    const hasEdits = JSON.stringify(addVolunteerForm) !== initialAddVolunteerForm;
+    if (!hasEdits || await confirmDiscard()) closeAddVolunteerModal();
   }
 
   function closeAddVolunteerModal() {
@@ -1260,8 +1276,8 @@
 </div>
 
 {#if showEditModal && editingUser}
-  <dialog class="modal-content" aria-labelledby="edit-user-title" use:modalDialog={{ onClose: closeEditModal }}>
-      <button class="modal-close" on:click={closeEditModal} aria-label="Close">
+  <dialog class="modal-content" aria-labelledby="edit-user-title" use:modalDialog={{ onClose: closeEditModal, onDismiss: dismissEditModal }}>
+      <button class="modal-close" on:click={dismissEditModal} aria-label="Close">
         ✕
       </button>
       
@@ -1455,7 +1471,7 @@
         <button
           type="button"
           class="btn btn-secondary"
-          on:click={closeEditModal}
+          on:click={dismissEditModal}
           disabled={saving}
         >
           Cancel
@@ -1474,8 +1490,8 @@
 {/if}
 
 {#if showAddVolunteerModal}
-  <dialog class="modal-content" aria-labelledby="add-volunteer-title" use:modalDialog={{ onClose: closeAddVolunteerModal }}>
-      <button class="modal-close" on:click={closeAddVolunteerModal} aria-label="Close">
+  <dialog class="modal-content" aria-labelledby="add-volunteer-title" use:modalDialog={{ onClose: closeAddVolunteerModal, onDismiss: dismissAddVolunteerModal }}>
+      <button class="modal-close" on:click={dismissAddVolunteerModal} aria-label="Close">
         ✕
       </button>
       
@@ -1600,7 +1616,7 @@
         <button
           type="button"
           class="btn btn-secondary"
-          on:click={closeAddVolunteerModal}
+          on:click={dismissAddVolunteerModal}
           disabled={addingVolunteer}
         >
           Cancel
