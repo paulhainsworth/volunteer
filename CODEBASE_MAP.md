@@ -73,7 +73,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 | [Generic and volunteer mail](supabase/functions/send-email/index.ts) | Verifies the caller, restricts custom email to staff, and builds volunteer mail from claimed signup or waiver activity. |
 | [src/routes/KidsClinic.svelte](src/routes/KidsClinic.svelte), [src/lib/submitKidsClinicSignup.js](src/lib/submitKidsClinicSignup.js) | Submit public clinic registration and waiver information to the `submit-kids-clinic-signup` function, which reserves one registration through `reserve_clinic_registration` and records optional email delivery separately. |
 | [src/routes/Contacts.svelte](src/routes/Contacts.svelte), [src/routes/Board.svelte](src/routes/Board.svelte) | Contacts calls `search_volunteer_contacts`. The board route presents the external board view. See the [Apps Script setup](google-sheets-apps-script/README.md). |
-| [supabase/functions/](supabase/functions/), [.github/workflows/nica-coach-digest-cron.yml](.github/workflows/nica-coach-digest-cron.yml), [scripts/sql/](scripts/sql/) | Edge Functions integrate with Resend and Slack. GitHub Actions invokes the NICA digest. SQL scripts document Supabase cron for the daily admin summary and an alternate NICA digest scheduler. |
+| [supabase/functions/](supabase/functions/), [.github/workflows/nica-coach-digest-cron.yml](.github/workflows/nica-coach-digest-cron.yml), [scripts/sql/](scripts/sql/) | Edge Functions integrate with Resend and Slack. GitHub Actions invokes the NICA digest. SQL scripts document Supabase cron for the daily admin summary, shift reminders, and an alternate NICA digest scheduler. `send-shift-reminders` claims due reminders through `claim_shift_reminders` and reuses the `send-email` templates. |
 
 ### Configuration
 
@@ -82,9 +82,9 @@ Function names in the table refer to `supabase/functions/<name>/index.ts`.
 | Names | Where read |
 | --- | --- |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | The three Supabase client modules above, `src/lib/stores/auth.js`, and `src/lib/submitKidsClinicSignup.js`. |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `admin-add-role-volunteer`, `create-leader`, `create-volunteer-and-signup`, `send-daily-admin-summary`, `send-magic-link`, `send-nica-coach-digest`, `send-welcome-with-magic-link`, and `submit-kids-clinic-signup`. The GitHub workflow reads both names from repository secrets. |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `admin-add-role-volunteer`, `create-leader`, `create-volunteer-and-signup`, `send-daily-admin-summary`, `send-magic-link`, `send-nica-coach-digest`, `send-shift-reminders`, `send-welcome-with-magic-link`, and `submit-kids-clinic-signup`. The GitHub workflow reads both names from repository secrets. |
 | `SUPABASE_ANON_KEY` | `create-signup-for-new-user` forwards the authenticated caller for older clients. |
-| `RESEND_API_KEY` | `send-email`, `send-daily-admin-summary`, `send-magic-link`, `send-nica-coach-digest`, `send-welcome-with-magic-link`, and `submit-kids-clinic-signup`. |
+| `RESEND_API_KEY` | `send-email`, `send-daily-admin-summary`, `send-magic-link`, `send-nica-coach-digest`, `send-shift-reminders`, `send-welcome-with-magic-link`, and `submit-kids-clinic-signup`. |
 | `AUTH_MAIL_ALLOWED_ORIGINS` | Optional environment override for the server-owned sign-in destinations. |
 | `SEND_EMAIL_STAFF_ONLY` | Temporary compatibility override during the generic email rollout. Staff-only mode is the default. |
 | `DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL` | `send-daily-admin-summary`. |

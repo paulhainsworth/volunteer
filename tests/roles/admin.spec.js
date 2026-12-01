@@ -409,6 +409,26 @@ test('admin can disable daily summaries', async ({ page, backend }) => {
   await expect(summary).not.toBeChecked();
 });
 
+test('admin turns shift reminder emails off', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  mockAdminReads(backend);
+  backend.reply('GET', '/rest/v1/email_digest_settings', [
+    { admin_daily_volunteer_summary_enabled: true, shift_reminders_enabled: true },
+  ]);
+  backend.handle('PATCH', '/rest/v1/email_digest_settings', (request) => {
+    expect(request.postDataJSON()).toEqual({ shift_reminders_enabled: false });
+    return { body: {} };
+  });
+  await page.goto('/#/admin/communications');
+  const reminders = page.getByRole('checkbox', { name: /Shift reminder emails/ });
+  await expect(reminders).toBeChecked();
+  await reminders.uncheck();
+  await expect.poll(() => backend.calls('PATCH', '/rest/v1/email_digest_settings')).toBe(1);
+  await expect(reminders).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /Daily volunteer summary email/ })).toBeChecked();
+});
+
 test('admin email completes after a successful session refresh', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/my-signups$/);
