@@ -42,7 +42,7 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 ## Accessibility regression checks
 
-[The route spec](tests/accessibility/routes.spec.js) runs axe with its default rules on 14 public, volunteer, leader, and admin screens in both themes. Each scan uses a fresh browser context, synthetic data, and a route-specific readiness check. A change passes when the findings match the [recorded baseline](tests/accessibility/baseline.json) for its route and theme. Fix new violations and remove baseline entries when an existing violation is fixed. The Playwright report attaches the axe results by case.
+[The route spec](tests/accessibility/routes.spec.js) runs axe with its default rules on 14 public, volunteer, leader, and admin screens in both themes. Each scan uses a fresh browser context, synthetic data, and a route-specific readiness check, and waits for running CSS transitions to finish so contrast is measured on settled colors. A change passes when the findings match the [recorded baseline](tests/accessibility/baseline.json) for its route and theme. Fix new violations and remove baseline entries when an existing violation is fixed. The Playwright report attaches the axe results by case.
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 

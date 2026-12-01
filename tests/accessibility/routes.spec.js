@@ -55,6 +55,11 @@ for (const theme of ['light', 'dark']) {
       const main = page.getByRole('main');
       await expect(main.getByText(ready, { exact: true }).first()).toBeVisible();
       await expect(main.locator('.loading')).toHaveCount(0);
+      // Hover and theme transitions change colors briefly. Without this, contrast checks
+      // sometimes read a header mid-transition and miss a known finding.
+      await page.evaluate(() => Promise.all(document.getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {}))));
 
       const { violations } = await new AxeBuilder({ page }).analyze();
       // Svelte's generated scope classes change when a component is edited.
