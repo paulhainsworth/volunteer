@@ -92,6 +92,8 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   // The home route may render before the magic-link callback reaches My Signups.
   backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));
   backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
+  // My Signups loads the volunteer's pending shift hand-offs.
+  backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
   if (role === 'volunteer_leader') {
     backend.handleDefault('GET', '/rest/v1/team_club_affiliations', () => ({ body: [] }));
     backend.handleDefault('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {

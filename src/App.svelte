@@ -16,6 +16,8 @@
   import VolunteerSignup from './routes/volunteer/Signup.svelte';
   import SignWaiver from './routes/volunteer/SignWaiver.svelte';
   import MySignups from './routes/volunteer/MySignups.svelte';
+  import Handoff from './routes/volunteer/Handoff.svelte';
+  import { takePendingHandoff } from './lib/handoffs';
   
   // Admin routes
   import AdminDashboard from './routes/admin/Dashboard.svelte';
@@ -47,6 +49,7 @@
     '/signup/:id': VolunteerSignup,
     '/signup/:id/*': VolunteerSignup,
     '/my-signups': MySignups,
+    '/handoff/:id': Handoff,
     '/profile': Profile,
     '/onboarding': Onboarding,
     '/leader': LeaderDashboard,
@@ -97,15 +100,22 @@
               typeof window !== 'undefined'
                 ? new URLSearchParams(window.location.search).get('post_login')
                 : null;
+            // A hand-off link opened before sign-in takes priority over the default landing page.
+            const pendingHandoff = takePendingHandoff();
+            const handoffRoute = pendingHandoff ? `/handoff/${pendingHandoff}` : null;
             if (needsOnboarding) {
               if (signupRoute) {
                 sessionStorage.setItem('postOnboardingRoute', signupRoute);
+              } else if (handoffRoute) {
+                sessionStorage.setItem('postOnboardingRoute', handoffRoute);
               } else if (postLogin === 'waiver') {
                 sessionStorage.setItem('postOnboardingRoute', '/volunteer/waiver');
               }
               await replace('/onboarding');
             } else if (signupRoute) {
               await replace(signupRoute);
+            } else if (handoffRoute) {
+              await replace(handoffRoute);
             } else if (postLogin === 'waiver') {
               await replace('/volunteer/waiver');
             } else if (fromMagicLink) {

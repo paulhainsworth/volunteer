@@ -5,10 +5,12 @@ const htmlEntities: Record<string, string> = {
 
 export function isVolunteerNotification(kind: unknown): kind is VolunteerNotification {
   return kind === 'confirmation' || kind === 'guardian_signup' ||
-    kind === 'guardian_waiver' || kind === 'cancellation';
+    kind === 'guardian_waiver' || kind === 'cancellation' ||
+    kind === 'handoff_invite' || kind === 'handoff_accepted';
 }
 
-type VolunteerNotification = 'confirmation' | 'guardian_signup' | 'guardian_waiver' | 'cancellation';
+type VolunteerNotification = 'confirmation' | 'guardian_signup' | 'guardian_waiver' | 'cancellation' |
+  'handoff_invite' | 'handoff_accepted';
 // Sent by the scheduled send-shift-reminders function, never requested from the browser.
 type ScheduledNotification = 'shift_reminder';
 
@@ -28,6 +30,8 @@ type Notice = {
   leaderName?: string | null;
   leaderEmail?: string | null;
   leaderPhone?: string | null;
+  handoffId?: string | null;
+  fromName?: string | null;
 };
 
 function escapeHtml(value: string) {
@@ -68,6 +72,16 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
       subject = `Volunteer Cancellation: ${roleName}`;
       html = `<h2>Volunteer Cancellation Notice</h2><p><strong>${escapeHtml(volunteer)}</strong> has cancelled their signup for:</p>${roleInfo}<p>You may want to reach out to find a replacement.</p>`;
       break;
+    case 'handoff_invite': {
+      const from = notice.fromName?.trim() || 'A volunteer';
+      subject = `${from} would like you to take their shift: ${roleName} – Berkeley Omnium`;
+      html = `<h2>Can you take this volunteer shift?</h2><p>Hi,</p><p><strong>${escapeHtml(from)}</strong> can't make this Berkeley Omnium shift and asked us to offer it to you:</p>${roleInfo}<p><a href="${site}/handoff/${encodeURIComponent(notice.handoffId || '')}">Review and accept the shift</a></p><p>Sign in with this email address to accept. If you'd rather not, ignore this email and the shift stays with ${escapeHtml(from)}.</p>`;
+      break;
+    }
+    case 'handoff_accepted':
+      subject = `Shift handed off: ${roleName}`;
+      html = `<h2>Volunteer shift handed off</h2><p><strong>${escapeHtml(volunteer)}</strong> has taken over this shift from <strong>${escapeHtml(notice.fromName?.trim() || 'another volunteer')}</strong>:</p>${roleInfo}<p>The roster now lists ${escapeHtml(volunteer)} instead.</p>`;
+      break;
     case 'shift_reminder': {
       const when = notice.daysBefore === 1 ? 'tomorrow' : 'in one week';
       subject = `${notice.daysBefore === 1 ? 'Tomorrow' : 'Next week'}: ${roleName} – Berkeley Omnium`;
@@ -75,7 +89,7 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
       const leader = notice.leaderName || notice.leaderEmail
         ? `<p>Your volunteer leader is ${escapeHtml(notice.leaderName || 'available')}${leaderContact ? ` (${leaderContact})` : ''}.</p>`
         : '';
-      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>Can't make it? Please cancel in <a href="${site}/my-signups">My Signups</a> so your leader can find a replacement.</p>`;
+      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>Can't make it? Hand the shift to someone or cancel it in <a href="${site}/my-signups">My Signups</a> so your leader isn't left short.</p>`;
       break;
     }
   }
