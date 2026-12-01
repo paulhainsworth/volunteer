@@ -28,7 +28,7 @@ DECLARE
   notices jsonb;
   week_out jsonb;
 BEGIN
-  IF has_function_privilege('authenticated', 'public.claim_shift_reminders(date)', 'EXECUTE')
+  IF has_function_privilege('authenticated', 'public.claim_shift_reminders(date,integer)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'public.release_shift_reminder(uuid,smallint,date)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Reminder claims must be server only';
   END IF;
@@ -54,6 +54,14 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM public.claim_shift_reminders(CURRENT_DATE)) THEN
     RAISE EXCEPTION 'A claimed reminder must not be claimed again';
+  END IF;
+
+  -- Batches claim only unclaimed rows, so a small limit still works through the queue.
+  TRUNCATE shift_reminder_sends;
+  IF (SELECT count(*) FROM public.claim_shift_reminders(CURRENT_DATE, 1)) <> 1
+    OR (SELECT count(*) FROM public.claim_shift_reminders(CURRENT_DATE, 1)) <> 1
+    OR (SELECT count(*) FROM public.claim_shift_reminders(CURRENT_DATE, 1)) <> 0 THEN
+    RAISE EXCEPTION 'Batched claims must take each due reminder exactly once';
   END IF;
 
   PERFORM public.release_shift_reminder('00000000-0000-4000-8000-0000000000a1', 7::smallint, CURRENT_DATE + 7);

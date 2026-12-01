@@ -34,18 +34,20 @@ function invoke(body: object, token = 'synthetic-service-key') {
   }));
 }
 
-function client({ enabled = true, notices = [notice] } = {}) {
+// Each claim call returns the next batch; later calls return nothing.
+function client({ enabled = true, batches = [[notice]], settingsError = null as null | { code: string } } = {}) {
   const rpcCalls: Array<{ name: string; fields: Record<string, unknown> }> = [];
+  const pending = [...batches];
   setClient(() => ({
     from(table: string) {
       equal(table, 'email_digest_settings');
       return { select: () => ({ eq: () => ({
-        maybeSingle: () => ({ data: { shift_reminders_enabled: enabled }, error: null }),
+        maybeSingle: () => ({ data: settingsError ? null : { shift_reminders_enabled: enabled }, error: settingsError }),
       }) }) };
     },
     rpc(name: string, fields: Record<string, unknown>) {
       rpcCalls.push({ name, fields });
-      return { data: name === 'claim_shift_reminders' ? notices : null, error: null };
+      return { data: name === 'claim_shift_reminders' ? pending.shift() ?? [] : null, error: null };
     },
   }));
   return rpcCalls;
@@ -95,6 +97,13 @@ Deno.test('shift reminders skip when an admin turned them off', async () => {
   equal(rpcCalls.length, 0);
 });
 
+Deno.test('shift reminders stop when the setting cannot be read', async () => {
+  const rpcCalls = client({ settingsError: { code: 'PGRST000' } });
+  const response = await invoke({ force: true });
+  equal(response.status, 500);
+  equal(rpcCalls.length, 0);
+});
+
 Deno.test('shift reminders wait until 9am Pacific and claim by the Pacific date', async () => {
   // 15:30 UTC is 7:30am PST.
   await at('2026-12-01T15:30:00.000Z', async () => {
@@ -110,7 +119,7 @@ Deno.test('shift reminders wait until 9am Pacific and claim by the Pacific date'
       const body = await (await invoke({})).json();
       equal(body.sent, 1);
     });
-    deepEqual(rpcCalls[0], { name: 'claim_shift_reminders', fields: { p_today: '2026-12-01' } });
+    deepEqual(rpcCalls[0], { name: 'claim_shift_reminders', fields: { p_today: '2026-12-01', p_limit: 25 } });
   });
 });
 
@@ -121,7 +130,8 @@ Deno.test('shift reminders send one escaped email per claimed notice', async () 
     equal(response.status, 200);
     const body = await response.json();
     equal(body.sent, 1);
-    equal(body.failed, 0);
+    equal(body.retrying, 0);
+    equal(body.rejected, 0);
     equal(sent.length, 1);
     deepEqual(sent[0].to, ['reminder@example.invalid']);
     equal(sent[0].subject, 'Tomorrow: Course <Marshal> – Berkeley Omnium');
@@ -131,15 +141,36 @@ Deno.test('shift reminders send one escaped email per claimed notice', async () 
   });
 });
 
-Deno.test('a failed delivery releases its claim for the next run', async () => {
+Deno.test('shift reminders keep claiming full batches until the queue is empty', async () => {
+  const fullBatch = Array.from({ length: 25 }, (_, index) => ({ ...notice, signupId: `signup-${index}` }));
+  const rpcCalls = client({ batches: [fullBatch, [notice]] });
+  await withMail(200, async (sent) => {
+    const body = await (await invoke({ force: true })).json();
+    equal(body.sent, 26);
+    equal(sent.length, 26);
+  });
+  equal(rpcCalls.filter(({ name }) => name === 'claim_shift_reminders').length, 2);
+});
+
+Deno.test('a provider outage releases the claim after the run for a later retry', async () => {
+  const rpcCalls = client();
+  await withMail(503, async () => {
+    const response = await invoke({ force: true });
+    equal(response.status, 502);
+    equal((await response.json()).retrying, 1);
+  });
+  deepEqual(rpcCalls.at(-1), {
+    name: 'release_shift_reminder',
+    fields: { p_signup: notice.signupId, p_days_before: 1, p_event_date: '2099-04-18' },
+  });
+});
+
+Deno.test('a rejected address keeps its claim so it is not retried all day', async () => {
   const rpcCalls = client();
   await withMail(422, async () => {
     const response = await invoke({ force: true });
     equal(response.status, 502);
-    equal((await response.json()).failed, 1);
+    equal((await response.json()).rejected, 1);
   });
-  deepEqual(rpcCalls[1], {
-    name: 'release_shift_reminder',
-    fields: { p_signup: notice.signupId, p_days_before: 1, p_event_date: '2099-04-18' },
-  });
+  equal(rpcCalls.some(({ name }) => name === 'release_shift_reminder'), false);
 });

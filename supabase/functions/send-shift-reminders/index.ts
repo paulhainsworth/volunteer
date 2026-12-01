@@ -10,6 +10,10 @@ const PACIFIC_TZ = 'America/Los_Angeles'
 // Reminders start at this Pacific hour. Later runs the same day retry failed sends;
 // the claim ledger keeps each reminder to one delivery.
 const SEND_HOUR_PACIFIC = 9
+// Claim a few reminders at a time so a run that dies leaves the rest unclaimed, and
+// stop well inside the Edge Function time limit; the next run picks up the remainder.
+const CLAIM_BATCH_SIZE = 25
+const RUN_BUDGET_MS = 90_000
 
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -43,6 +47,7 @@ function pacificNow(date = new Date()) {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) % 24 }
 }
 
+// Returns the provider status, or 0 when the request itself failed.
 async function deliverEmail(to: string, subject: string, html: string) {
   const result = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -52,7 +57,13 @@ async function deliverEmail(to: string, subject: string, html: string) {
       to: [to], subject, html,
     }),
   })
-  return result.ok
+  return result.status
+}
+
+// Network errors, rate limits, and provider outages are worth retrying; a rejected
+// address is not, so its claim is kept to stop repeated sends.
+function isRetryable(status: number) {
+  return status === 0 || status === 429 || status >= 500
 }
 
 serve(async (req) => {
@@ -70,7 +81,10 @@ serve(async (req) => {
     .select('shift_reminders_enabled')
     .eq('id', 1)
     .maybeSingle()
-  if (settingsError) console.error('send-shift-reminders: settings lookup failed', { code: settingsError.code })
+  if (settingsError) {
+    console.error('send-shift-reminders: settings lookup failed', { code: settingsError.code })
+    return json({ error: 'Could not read the reminder setting' }, 500)
+  }
   if (settings?.shift_reminders_enabled === false) {
     return json({ skipped: true, reason: 'Shift reminders are turned off in Admin → Communications.' })
   }
@@ -80,29 +94,48 @@ serve(async (req) => {
     return json({ skipped: true, reason: `Reminders start at ${SEND_HOUR_PACIFIC}:00 Pacific.` })
   }
 
-  const { data: notices, error } = await supabase.rpc('claim_shift_reminders', { p_today: now.date })
-  if (error) {
-    console.error('send-shift-reminders: claim failed', { code: error.code })
-    return json({ error: 'Failed to claim reminders' }, 500)
+  const started = Date.now()
+  let sent = 0
+  let rejected = 0
+  // Released only after the loop, so a later batch in this run cannot claim them again.
+  const retryLater: Array<{ signupId: string; daysBefore: number; roleDate: string }> = []
+  let claimError = false
+  while (Date.now() - started < RUN_BUDGET_MS) {
+    const { data: notices, error } = await supabase.rpc('claim_shift_reminders', {
+      p_today: now.date, p_limit: CLAIM_BATCH_SIZE,
+    })
+    if (error) {
+      console.error('send-shift-reminders: claim failed', { code: error.code })
+      claimError = true
+      break
+    }
+    for (const notice of notices ?? []) {
+      let status = 0
+      try {
+        const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice)
+        status = await deliverEmail(recipients[0], subject, html)
+      } catch (_) {
+        status = 0
+      }
+      if (status >= 200 && status < 300) sent += 1
+      else if (isRetryable(status)) retryLater.push(notice)
+      else {
+        rejected += 1
+        console.error('send-shift-reminders: provider rejected a reminder', { status })
+      }
+    }
+    if (!notices || notices.length < CLAIM_BATCH_SIZE) break
   }
 
-  let sent = 0
-  let failed = 0
-  for (const notice of notices ?? []) {
-    const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice)
-    const delivered = await deliverEmail(recipients[0], subject, html).catch(() => false)
-    if (delivered) {
-      sent += 1
-      continue
-    }
-    failed += 1
-    // Release the claim so the next scheduled run retries this reminder.
+  for (const notice of retryLater) {
     const { error: releaseError } = await supabase.rpc('release_shift_reminder', {
       p_signup: notice.signupId, p_days_before: notice.daysBefore, p_event_date: notice.roleDate,
     })
     if (releaseError) console.error('send-shift-reminders: release failed', { code: releaseError.code })
   }
+  const failed = retryLater.length + rejected
   // Counts only: recipient addresses stay out of logs.
-  console.info('send-shift-reminders: run complete', { date: now.date, sent, failed })
-  return json({ success: failed === 0, date: now.date, sent, failed }, failed ? 502 : 200)
+  console.info('send-shift-reminders: run complete', { date: now.date, sent, retrying: retryLater.length, rejected })
+  const ok = failed === 0 && !claimError
+  return json({ success: ok, date: now.date, sent, retrying: retryLater.length, rejected }, ok ? 200 : 502)
 })
