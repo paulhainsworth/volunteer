@@ -45,4 +45,6 @@ Before promotion, record the Vercel and Supabase targets, verify migration and f
 
 Remove starter scaffolding and stale test output. Confirm the supported auth routes before removing legacy components. Consolidate roster write logic after leader assignments, organizer permissions, failure handling, and notifications have regression coverage. Keep UI polish, accessibility, and performance work tied to findings from the event rehearsal. [#10](https://github.com/paulhainsworth/volunteer/issues/10) · [#14](https://github.com/paulhainsworth/volunteer/issues/14) · [#15](https://github.com/paulhainsworth/volunteer/issues/15)
 
+Playwright checks the main routes in both themes. The [accessibility baseline](tests/accessibility/baseline.json) tracks open findings found by those scans. The Roles and Users pages delegate dialog workflows to dedicated components. See the [test plan](TEST_PLAN.md#accessibility-regression-checks) and [DEV-02](AUDIT.md#defer).
+
 Keep event templates, expanded reporting and reminders, multi-event management, QR check-in, volunteer preferences, shift swaps, SMS, and hours tracking in the feature backlog until organizers confirm their priority.

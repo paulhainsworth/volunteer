@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, profile, role, signInFixture, test, waiver } from '../helpers/browser.js';
+
+const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'));
+
+const routes = [
+  { path: '/', ready: role.name },
+  { path: '/auth/login', ready: 'Sign In' },
+  { path: '/volunteer', ready: role.name },
+  { path: '/signup/:id', ready: role.name },
+  { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
+  { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },
+  { path: '/profile', account: 'volunteer', ready: 'Emergency Contact Name' },
+  { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
+  { path: '/leader', account: 'volunteer_leader', ready: role.name },
+  { path: '/admin', account: 'admin', ready: 'Quick Actions' },
+  { path: '/admin/roles', account: 'admin', ready: role.name },
+  { path: '/admin/volunteers', account: 'admin', ready: profile.email },
+  { path: '/admin/domains', account: 'admin', ready: 'No domains yet' },
+  { path: '/admin/communications', account: 'admin', ready: 'Communications' },
+];
+
+for (const theme of ['light', 'dark']) {
+  for (const { path, account, ready } of routes) {
+    test(`${path} in ${theme} mode`, async ({ page, backend }, testInfo) => {
+      await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+      backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+        body: url.searchParams.has('id') ? role : [role],
+      }));
+      backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+      backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+      backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
+      backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: false });
+      backend.reply('GET', '/rest/v1/waiver_settings', waiver);
+
+      if (account) {
+        await signInFixture(page, backend, account);
+        await expect(page).toHaveURL(/#\/my-signups$/);
+        backend.handle('GET', '/rest/v1/profiles', (_request, url) => ({
+          body: url.searchParams.has('id') ? [{ ...profile, role: account }] : [profile],
+        }));
+        if (path === '/volunteer/waiver') {
+          backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', false);
+        }
+      }
+
+      const url = `/#${path.replace(':id', role.id)}`;
+      await page.goto(url);
+      if (path === '/volunteer') {
+        await page.getByRole('button', { name: /General Opportunities/ }).click();
+      }
+      await expect(page).toHaveURL(url);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const main = page.getByRole('main');
+      await expect(main.getByText(ready, { exact: true }).first()).toBeVisible();
+      await expect(main.locator('.loading')).toHaveCount(0);
+
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      // Svelte's generated scope classes change when a component is edited.
+      const findings = violations.flatMap(({ id, nodes }) =>
+        nodes.map(({ target }) => `${id}: ${target.join(' > ').replace(/\.s-[\w-]+/g, '*')}`),
+      ).sort();
+      await testInfo.attach('axe-violations', {
+        body: JSON.stringify(violations, null, 2),
+        contentType: 'application/json',
+      });
+      expect(findings, 'New violations must be fixed. Remove baseline entries for verified fixes.')
+        .toEqual(baseline[`${path} in ${theme} mode`] ?? []);
+    });
+  }
+}

@@ -22,6 +22,10 @@ Run `npm run test:release` to build and preview the production bundle with synth
 
 Keep fixtures per test. Use an expected-failure marker only around a confirmed regression and cite its source. The suite reports a fixed expected failure as an unexpected pass so the marker can be removed.
 
+## Check route accessibility
+
+Run `npx --no-install playwright test tests/accessibility` for the 28 desktop Chromium scans. Open the Playwright report and select the route and theme to inspect its axe attachment. The [test plan](../TEST_PLAN.md#accessibility-regression-checks) describes how to handle existing and new findings.
+
 ## Record a role review
 
 Run the browser workflows against a local production preview with synthetic accounts:
