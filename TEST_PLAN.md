@@ -69,7 +69,7 @@ Run `npx --no-install playwright test tests/accessibility tests/organizer`. The 
 Role signups use event-day age when the role has a date. The standalone form asks age at signing, and the database uses the signing date for undated roles. A parent or legal guardian signs for minors. The signed-in role form and the standalone waiver collect that consent:
 
 - **Role page, signed in:** [Signup.svelte](src/routes/volunteer/Signup.svelte) at `/#/signup/:id` sends consent to `confirm_volunteer_signup`.
-- **Standalone waiver:** [SignWaiver.svelte](src/routes/volunteer/SignWaiver.svelte) at `/#/volunteer/waiver`, used by volunteers that an organizer or leader added. It calls `sign_volunteer_waiver` through [waiver.js](src/lib/stores/waiver.js).
+- **Standalone waiver:** [SignWaiver.svelte](src/routes/volunteer/SignWaiver.svelte) at `/#/volunteer/waiver`, used by volunteers that an organizer or leader added and by leaders and admins who work shifts. Volunteers are redirected there from My Signups; leaders and admins with an upcoming shift see a notice linking to it ([staff waiver spec](tests/volunteer/staff-waiver.spec.js)). It calls `sign_volunteer_waiver` through [waiver.js](src/lib/stores/waiver.js).
 
 Guests start on the role page or in the [Browse Roles dialog](src/routes/volunteer/BrowseRoles.svelte). Both use [createVolunteerAccount](src/lib/volunteerSignup.js) and reach the same signed-in role form after authentication.
 
