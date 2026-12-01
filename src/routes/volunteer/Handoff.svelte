@@ -53,10 +53,16 @@
       push('/onboarding');
       return;
     }
+    await refresh();
+  }
+
+  async function refresh() {
     try {
       handoff = await getHandoff(handoffId);
       if (!handoff) state = 'not-invited';
-      else state = handoff.status === 'pending' ? 'pending' : 'unavailable';
+      else if (handoff.status === 'pending') state = 'pending';
+      else if (handoff.acceptedByYou) state = 'accepted';
+      else state = 'unavailable';
     } catch (err) {
       error = err.message || 'Could not load this hand-off.';
       state = 'unavailable';
@@ -95,7 +101,10 @@
       const result = await acceptHandoff(handoffId);
       state = result.waiverRequired ? 'waiver' : 'accepted';
     } catch (err) {
-      error = err.message || 'Could not accept this shift.';
+      const message = err.message || 'Could not accept this shift.';
+      // The offer may have changed, so show its current state with the reason.
+      await refresh();
+      error = message;
     } finally {
       accepting = false;
     }
@@ -115,7 +124,10 @@
     {:else if state === 'signed-out'}
       {#if awaitingVerification}
         <div role="status">
-          <p>Check your email and confirm your account. The confirmation link brings you back to accept the shift.</p>
+          <p>
+            Check your email and confirm your account. Confirming in this browser brings you back to accept the shift.
+            On another device, open the invitation link again after confirming.
+          </p>
         </div>
       {:else}
         <p class="muted">

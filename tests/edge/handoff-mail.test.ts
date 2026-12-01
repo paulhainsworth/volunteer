@@ -26,7 +26,7 @@ Deno.test('hand-off notices are volunteer-requestable kinds but reminders are no
 Deno.test('the hand-off invitation links to the acceptance page and escapes names', () => {
   const mail = buildVolunteerMail('handoff_invite', notice);
   deepEqual(mail.recipients, ['taker@example.invalid']);
-  equal(mail.subject, 'Gina <Giver> would like you to take their shift: Course Marshal – Berkeley Omnium');
+  equal(mail.subject, 'A volunteer shift was offered to you: Course Marshal – Berkeley Omnium');
   match(mail.html, /Gina &lt;Giver&gt;/);
   match(mail.html, /#\/handoff\/00000000-0000-4000-8000-0000000000d1/);
 });

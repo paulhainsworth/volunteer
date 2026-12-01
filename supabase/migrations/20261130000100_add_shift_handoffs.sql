@@ -39,6 +39,10 @@ BEGIN
   IF recipient !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN
     RAISE EXCEPTION 'Enter a valid email address';
   END IF;
+  -- Serialize this volunteer's offers so the daily limit holds, and lock any pending
+  -- offer before the signup, the same order accept_shift_handoff uses.
+  PERFORM pg_advisory_xact_lock(hashtextextended('shift_handoff:' || volunteer::text, 0));
+  PERFORM 1 FROM public.shift_handoffs WHERE signup_id = p_signup_id AND status = 'pending' FOR UPDATE;
   SELECT * INTO assignment FROM public.signups
   WHERE id = p_signup_id AND volunteer_id = volunteer AND status = 'confirmed'
   FOR UPDATE;
@@ -52,10 +56,16 @@ BEGIN
   IF recipient = (SELECT lower(email) FROM auth.users WHERE id = volunteer) THEN
     RAISE EXCEPTION 'Enter someone else''s email address';
   END IF;
-  -- Limit invitations so the feature cannot be used to send bulk mail.
+  -- Limit invitations so the feature cannot be used to send bulk mail, from one account
+  -- or to one address.
   IF (SELECT count(*) FROM public.shift_handoffs
       WHERE from_volunteer = volunteer AND created_at > now() - interval '1 day') >= 10 THEN
     RAISE EXCEPTION 'Too many hand-off requests today. Try again tomorrow.';
+  END IF;
+  IF (SELECT count(DISTINCT from_volunteer) FROM public.shift_handoffs
+      WHERE recipient_email = recipient AND from_volunteer <> volunteer
+        AND created_at > now() - interval '1 day') >= 3 THEN
+    RAISE EXCEPTION 'That address has received several hand-off requests today. Try again tomorrow.';
   END IF;
 
   UPDATE public.shift_handoffs SET status = 'cancelled'
@@ -91,6 +101,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT jsonb_build_object(
     'id', h.id,
     'status', CASE WHEN h.status = 'pending' AND h.expires_at <= now() THEN 'expired' ELSE h.status END,
+    'acceptedByYou', h.accepted_by IS NOT DISTINCT FROM auth.uid() AND h.status = 'accepted',
     'expiresAt', h.expires_at,
     'fromFirstName', giver.first_name,
     'roleId', r.id, 'roleName', r.name, 'eventDate', r.event_date, 'completionMonth', r.completion_month,
@@ -112,7 +123,8 @@ DECLARE
   handoff public.shift_handoffs%ROWTYPE;
   given public.signups%ROWTYPE;
   assignment public.signups%ROWTYPE;
-  assessment_date date;
+  shift public.volunteer_roles%ROWTYPE;
+  pacific_now timestamp := now() AT TIME ZONE 'America/Los_Angeles';
 BEGIN
   IF volunteer IS NULL THEN
     RAISE EXCEPTION 'Sign in before accepting a shift' USING ERRCODE = '42501';
@@ -130,18 +142,20 @@ BEGIN
   END IF;
 
   -- Lock the role the same way signup confirmation does, then the giver's seat.
-  SELECT coalesce(event_date, CURRENT_DATE) INTO assessment_date
-  FROM public.volunteer_roles WHERE id = handoff.role_id FOR NO KEY UPDATE;
+  SELECT * INTO shift FROM public.volunteer_roles WHERE id = handoff.role_id FOR NO KEY UPDATE;
+  IF shift.event_date < pacific_now::date OR (shift.event_date = pacific_now::date
+      AND shift.end_time > shift.start_time AND shift.end_time <= pacific_now::time) THEN
+    RAISE EXCEPTION 'This shift has already happened';
+  END IF;
   SELECT * INTO given FROM public.signups WHERE id = handoff.signup_id FOR UPDATE;
   IF given.status IS DISTINCT FROM 'confirmed' OR given.volunteer_id <> handoff.from_volunteer THEN
-    UPDATE public.shift_handoffs SET status = 'cancelled' WHERE id = handoff.id;
     RAISE EXCEPTION 'This hand-off is no longer available';
   END IF;
   SELECT * INTO assignment FROM public.signups WHERE role_id = handoff.role_id AND volunteer_id = volunteer;
   IF assignment.status = 'confirmed' THEN
     RAISE EXCEPTION 'You are already signed up for this shift';
   END IF;
-  IF NOT public.has_applicable_waiver(volunteer, assessment_date) THEN
+  IF NOT public.has_applicable_waiver(volunteer, coalesce(shift.event_date, CURRENT_DATE)) THEN
     RAISE EXCEPTION 'Sign the current waiver before accepting this shift' USING HINT = 'waiver_required';
   END IF;
 
@@ -156,6 +170,7 @@ BEGIN
     WHERE id = assignment.id
     RETURNING * INTO assignment;
   END IF;
+  -- Overrides the cancellation the signup trigger applied when the giver's seat was released.
   UPDATE public.shift_handoffs
   SET status = 'accepted', accepted_by = volunteer, accepted_at = now(), new_signup_id = assignment.id
   WHERE id = handoff.id;
@@ -164,6 +179,21 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.accept_shift_handoff(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.accept_shift_handoff(uuid) TO authenticated;
+
+-- Cancelling a signup withdraws its pending offers, so signing up again later cannot
+-- revive an old link.
+CREATE FUNCTION public.withdraw_handoffs_for_cancelled_signup()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  UPDATE public.shift_handoffs SET status = 'cancelled'
+  WHERE signup_id = NEW.id AND status = 'pending';
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER withdraw_handoffs_for_cancelled_signup
+  AFTER UPDATE OF status ON public.signups
+  FOR EACH ROW WHEN (OLD.status = 'confirmed' AND NEW.status = 'cancelled')
+  EXECUTE FUNCTION public.withdraw_handoffs_for_cancelled_signup();
 
 -- Hand-off mail goes through the same once-only claim as other volunteer notices.
 CREATE OR REPLACE FUNCTION public.claim_volunteer_mail(p_volunteer uuid, p_kind text, p_reference uuid)

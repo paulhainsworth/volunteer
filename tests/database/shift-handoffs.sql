@@ -184,13 +184,43 @@ SELECT set_config('fixture.open_offer',
 RESET ROLE;
 UPDATE signups SET status = 'cancelled' WHERE id = '00000000-0000-4000-8000-0000000000c3';
 SET LOCAL ROLE authenticated;
+-- Signing up again reuses the signup row; the withdrawn offer must stay dead.
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true);
+UPDATE signups SET status = 'confirmed' WHERE id = '00000000-0000-4000-8000-0000000000c3';
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000b2', true);
 DO $$
+DECLARE
+  offer uuid := current_setting('fixture.open_offer')::uuid;
 BEGIN
-  PERFORM public.accept_shift_handoff(current_setting('fixture.open_offer')::uuid);
-  RAISE EXCEPTION 'A shift the giver cancelled must not be accepted';
+  IF public.get_shift_handoff(offer)->>'status' <> 'cancelled' THEN
+    RAISE EXCEPTION 'Cancelling the signup must withdraw its pending offer';
+  END IF;
+  BEGIN
+    PERFORM public.accept_shift_handoff(offer);
+    RAISE EXCEPTION 'A withdrawn offer must not be accepted after the giver signs up again';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'This hand-off is no longer available%' THEN RAISE; END IF;
+  END;
+END
+$$;
+
+-- One address can receive offers from at most three different volunteers a day.
+RESET ROLE;
+INSERT INTO shift_handoffs (signup_id, role_id, from_volunteer, recipient_email, expires_at, status)
+SELECT '00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-0000000000b6', id,
+  'target@example.invalid', now() + interval '1 day', 'cancelled'
+FROM profiles WHERE id IN ('00000000-0000-4000-8000-0000000000b2', '00000000-0000-4000-8000-0000000000b3',
+  '00000000-0000-4000-8000-0000000000b4');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000b1', true);
+DO $$
+BEGIN
+  PERFORM public.create_shift_handoff('00000000-0000-4000-8000-0000000000c3', 'target@example.invalid');
+  RAISE EXCEPTION 'A fourth sender to one address must be refused';
 EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM NOT LIKE 'This hand-off is no longer available%' THEN RAISE; END IF;
+  IF SQLERRM NOT LIKE 'That address has received several%' THEN RAISE; END IF;
 END
 $$;
 

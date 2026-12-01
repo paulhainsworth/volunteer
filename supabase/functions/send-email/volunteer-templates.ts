@@ -74,7 +74,8 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
       break;
     case 'handoff_invite': {
       const from = notice.fromName?.trim() || 'A volunteer';
-      subject = `${from} would like you to take their shift: ${roleName} – Berkeley Omnium`;
+      // A fixed subject keeps sender-chosen profile names out of the subject line.
+      subject = `A volunteer shift was offered to you: ${roleName} – Berkeley Omnium`;
       html = `<h2>Can you take this volunteer shift?</h2><p>Hi,</p><p><strong>${escapeHtml(from)}</strong> can't make this Berkeley Omnium shift and asked us to offer it to you:</p>${roleInfo}<p><a href="${site}/handoff/${encodeURIComponent(notice.handoffId || '')}">Review and accept the shift</a></p><p>Sign in with this email address to accept. If you'd rather not, ignore this email and the shift stays with ${escapeHtml(from)}.</p>`;
       break;
     }

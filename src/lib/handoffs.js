@@ -3,6 +3,8 @@ import { sendVolunteerNotification } from './volunteerSignup';
 
 const PENDING_KEY = 'pendingHandoff';
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+// An abandoned sign-in should not redirect a later, unrelated sign-in.
+const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Offer a confirmed signup to another email address and email them the invitation. */
 export async function createHandoff(signupId, recipientEmail) {
@@ -56,7 +58,7 @@ export async function acceptHandoff(handoffId) {
 /** Remember a hand-off link across sign-in, which may finish in another tab. */
 export function rememberPendingHandoff(handoffId) {
   try {
-    localStorage.setItem(PENDING_KEY, handoffId);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: handoffId, savedAt: Date.now() }));
   } catch {
     // Without storage the volunteer can reopen the link from the email.
   }
@@ -64,9 +66,11 @@ export function rememberPendingHandoff(handoffId) {
 
 export function takePendingHandoff() {
   try {
-    const value = localStorage.getItem(PENDING_KEY);
+    const raw = localStorage.getItem(PENDING_KEY);
     localStorage.removeItem(PENDING_KEY);
-    return UUID.test(value ?? '') ? value : null;
+    const saved = JSON.parse(raw ?? 'null');
+    const fresh = Date.now() - Number(saved?.savedAt) < PENDING_TTL_MS;
+    return fresh && UUID.test(saved?.id ?? '') ? saved.id : null;
   } catch {
     return null;
   }

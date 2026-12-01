@@ -64,7 +64,7 @@ test('a signed-out recipient is asked to sign in and the link is kept for after 
   await expect(page.getByLabel('Emergency contact name')).toBeVisible();
   await page.getByRole('button', { name: 'Sign in to continue' }).click();
   await expect(page).toHaveURL(/#\/auth\/login$/);
-  expect(await page.evaluate(() => localStorage.getItem('pendingHandoff'))).toBe(handoffId);
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('pendingHandoff'))).id).toBe(handoffId);
 });
 
 test('the recipient signs the waiver first, then accepts the shift', async ({ page, backend }) => {
@@ -107,4 +107,8 @@ test('a hand-off opened by the wrong account or after it lapsed explains why', a
   await page.reload();
   await expect(page.getByText('This invitation has expired.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Accept this shift' })).toHaveCount(0);
+
+  backend.reply('POST', '/rest/v1/rpc/get_shift_handoff', { ...details, status: 'accepted', acceptedByYou: true });
+  await page.reload();
+  await expect(page.getByRole('status').filter({ hasText: "You're signed up." })).toBeVisible();
 });
