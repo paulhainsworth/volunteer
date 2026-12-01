@@ -91,6 +91,10 @@ The check fails when scheduled history is missing or the most recent run is more
 
 Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history. For clinic receipts, use the [24-hour confirmation count](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) in the approved database and correlate unrecorded confirmations with the function's redacted delivery errors. The query excludes the latest five minutes while delivery may still be in progress. Review counts and timestamps in any escalation.
 
+## Shift reminder rollout
+
+Apply the [shift reminder migration](../supabase/migrations/20261130000000_add_shift_reminders.sql), deploy `send-shift-reminders` with the `RESEND_API_KEY` secret, then run [SETUP_SHIFT_REMINDER_CRON.sql](../scripts/sql/SETUP_SHIFT_REMINDER_CRON.sql). The job reuses the Vault secrets from the daily admin summary. The function sends from 9:00 a.m. Pacific to volunteers whose dated shift is 7 days or 1 day away, records each reminder in `shift_reminder_sends`, and releases a failed send so a later run that day retries it. Flexible, month-only, cancelled, and archived-season shifts get no reminder. Admins can turn reminders off in Communications. To rehearse, sign up a test account for a shift dated seven days out and call the function with `{"force": true}` using the service role.
+
 ## Generic email rollout
 
 Apply the [volunteer notification migration](../supabase/migrations/20261118000700_bind_volunteer_mail_to_activity.sql) before deploying `send-email`. The function verifies the sender, chooses templates and recipients from recent signup or waiver activity, and claims each notification once. Generic organizer mail requires an administrator or volunteer-leader session.

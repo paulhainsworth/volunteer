@@ -9,6 +9,8 @@ export function isVolunteerNotification(kind: unknown): kind is VolunteerNotific
 }
 
 type VolunteerNotification = 'confirmation' | 'guardian_signup' | 'guardian_waiver' | 'cancellation';
+// Sent by the scheduled send-shift-reminders function, never requested from the browser.
+type ScheduledNotification = 'shift_reminder';
 
 type Notice = {
   recipients: string[];
@@ -22,13 +24,17 @@ type Notice = {
   roleStart: string | null;
   roleEnd: string | null;
   roleLocation: string | null;
+  daysBefore?: number | null;
+  leaderName?: string | null;
+  leaderEmail?: string | null;
+  leaderPhone?: string | null;
 };
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
 }
 
-export function buildVolunteerMail(kind: VolunteerNotification, notice: Notice) {
+export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotification, notice: Notice) {
   const volunteer = notice.volunteerName?.trim() || 'the volunteer';
   const guardianGreeting = escapeHtml(notice.guardianName?.trim() || 'there');
   const roleName = notice.roleName || 'volunteer role';
@@ -62,6 +68,16 @@ export function buildVolunteerMail(kind: VolunteerNotification, notice: Notice) 
       subject = `Volunteer Cancellation: ${roleName}`;
       html = `<h2>Volunteer Cancellation Notice</h2><p><strong>${escapeHtml(volunteer)}</strong> has cancelled their signup for:</p>${roleInfo}<p>You may want to reach out to find a replacement.</p>`;
       break;
+    case 'shift_reminder': {
+      const when = notice.daysBefore === 1 ? 'tomorrow' : 'in one week';
+      subject = `${notice.daysBefore === 1 ? 'Tomorrow' : 'Next week'}: ${roleName} – Berkeley Omnium`;
+      const leaderContact = [notice.leaderEmail, notice.leaderPhone].filter(Boolean).map((value) => escapeHtml(value as string)).join(' · ');
+      const leader = notice.leaderName || notice.leaderEmail
+        ? `<p>Your volunteer leader is ${escapeHtml(notice.leaderName || 'available')}${leaderContact ? ` (${leaderContact})` : ''}.</p>`
+        : '';
+      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>Can't make it? Please cancel in <a href="${site}/my-signups">My Signups</a> so your leader can find a replacement.</p>`;
+      break;
+    }
   }
   return { subject, html, recipients: notice.recipients };
 }

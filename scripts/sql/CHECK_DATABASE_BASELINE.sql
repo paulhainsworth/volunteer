@@ -17,6 +17,7 @@ FROM (VALUES
   ('public.set_volunteer_profile_role(uuid,text)', to_regprocedure('public.set_volunteer_profile_role(uuid,text)') IS NOT NULL),
   ('public.claim_auth_mail_request(text,text)', to_regprocedure('public.claim_auth_mail_request(text,text)') IS NOT NULL),
   ('public.claim_volunteer_mail(uuid,text,uuid)', to_regprocedure('public.claim_volunteer_mail(uuid,text,uuid)') IS NOT NULL),
+  ('public.claim_shift_reminders(date)', to_regprocedure('public.claim_shift_reminders(date)') IS NOT NULL),
   ('public.sign_volunteer_waiver(jsonb) returns uuid',
     coalesce(pg_get_function_result(to_regprocedure('public.sign_volunteer_waiver(jsonb)')) = 'uuid', false)),
   ('authenticated profile read policy', EXISTS (

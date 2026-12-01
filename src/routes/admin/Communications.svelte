@@ -13,9 +13,10 @@
   let loading = true;
   let error = '';
   let success = '';
-  let adminDailySummaryEnabled = true;
+  /** Automated email switches stored in email_digest_settings; a missing value means on. */
+  let automatedEmail = { admin_daily_volunteer_summary_enabled: true, shift_reminders_enabled: true };
   let loadingAdminSummarySetting = true;
-  let savingAdminSummaryToggle = false;
+  let savingAutomatedEmail = '';
   let adminSummarySettingError = '';
   /** Populated when a batch has per-recipient failures (diagnostics only). */
   let sendFailureRows = [];
@@ -71,41 +72,43 @@ Berkeley Omnium Volunteer Team`;
     try {
       const { data, error: qErr } = await supabase
         .from('email_digest_settings')
-        .select('admin_daily_volunteer_summary_enabled')
+        .select('admin_daily_volunteer_summary_enabled, shift_reminders_enabled')
         .eq('id', 1)
         .maybeSingle();
 
       if (qErr) throw qErr;
-      adminDailySummaryEnabled = data?.admin_daily_volunteer_summary_enabled !== false;
+      automatedEmail = {
+        admin_daily_volunteer_summary_enabled: data?.admin_daily_volunteer_summary_enabled !== false,
+        shift_reminders_enabled: data?.shift_reminders_enabled !== false
+      };
     } catch (err) {
       console.error(err);
       adminSummarySettingError = friendlyEmailDigestSettingsError(
         err,
         'Could not load automated email settings'
       );
-      adminDailySummaryEnabled = true;
     } finally {
       loadingAdminSummarySetting = false;
     }
   }
 
-  async function saveAdminDailySummarySetting(next) {
-    savingAdminSummaryToggle = true;
+  async function saveAutomatedEmailSetting(field, next) {
+    savingAutomatedEmail = field;
     adminSummarySettingError = '';
-    const prev = adminDailySummaryEnabled;
-    adminDailySummaryEnabled = next;
+    const prev = automatedEmail[field];
+    automatedEmail = { ...automatedEmail, [field]: next };
     try {
       const { error: uErr } = await supabase
         .from('email_digest_settings')
-        .update({ admin_daily_volunteer_summary_enabled: next })
+        .update({ [field]: next })
         .eq('id', 1);
 
       if (uErr) throw uErr;
     } catch (err) {
-      adminDailySummaryEnabled = prev;
+      automatedEmail = { ...automatedEmail, [field]: prev };
       adminSummarySettingError = friendlyEmailDigestSettingsError(err, 'Could not save');
     } finally {
-      savingAdminSummaryToggle = false;
+      savingAutomatedEmail = '';
     }
   }
 
@@ -499,10 +502,10 @@ Berkeley Omnium Volunteer Team`;
         <input
           id="comm-admin-daily-summary"
           type="checkbox"
-          checked={adminDailySummaryEnabled}
-          disabled={loadingAdminSummarySetting || savingAdminSummaryToggle}
+          checked={automatedEmail.admin_daily_volunteer_summary_enabled}
+          disabled={loadingAdminSummarySetting || Boolean(savingAutomatedEmail)}
           on:change={(e) =>
-            saveAdminDailySummarySetting(/** @type {HTMLInputElement} */ (e.currentTarget).checked)}
+            saveAutomatedEmailSetting('admin_daily_volunteer_summary_enabled', /** @type {HTMLInputElement} */ (e.currentTarget).checked)}
         />
         <span class="automated-email-text">
           <span class="automated-email-title">Daily volunteer summary email (admins)</span>
@@ -512,9 +515,24 @@ Berkeley Omnium Volunteer Team`;
           </span>
         </span>
       </label>
-      {#if savingAdminSummaryToggle}
-        <span class="automated-email-saving" aria-live="polite">Saving…</span>
-      {/if}
+      <label class="automated-email-label" for="comm-shift-reminders">
+        <input
+          id="comm-shift-reminders"
+          type="checkbox"
+          checked={automatedEmail.shift_reminders_enabled}
+          disabled={loadingAdminSummarySetting || Boolean(savingAutomatedEmail)}
+          on:change={(e) =>
+            saveAutomatedEmailSetting('shift_reminders_enabled', /** @type {HTMLInputElement} */ (e.currentTarget).checked)}
+        />
+        <span class="automated-email-text">
+          <span class="automated-email-title">Shift reminder emails (volunteers)</span>
+          <span class="automated-email-help">
+            Emails each volunteer 7 days and 1 day before a dated shift, from 9:00 a.m. PT, with the time, location, and
+            leader contact. Flexible and month-only shifts get no reminder. Turn off to stop reminders.
+          </span>
+        </span>
+      </label>
+      <span class="automated-email-saving" aria-live="polite">{savingAutomatedEmail ? 'Saving…' : ''}</span>
     </div>
 
     <div class="email-composer">
@@ -683,7 +701,7 @@ Berkeley Omnium Volunteer Team`;
         </li>
         <li><strong>Waiver reminders</strong> Choose the unsigned waiver group, select everyone or one volunteer, then load the reminder template to include a link to the waiver.</li>
         <li>Send test emails to yourself first by selecting a specific role or date with few recipients</li>
-        <li>Schedule reminder emails 7 days and 1 day before events</li>
+        <li>Shift reminders go out automatically 7 days and 1 day before each dated shift; turn them off above if you send your own</li>
         <li>Keep subject lines clear and concise</li>
       </ul>
     </div>
@@ -794,7 +812,8 @@ Berkeley Omnium Volunteer Team`;
 
   .automated-email-card {
     display: flex;
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
     gap: 0.75rem;
     padding: 1rem 1.15rem;
     margin-bottom: 1.5rem;

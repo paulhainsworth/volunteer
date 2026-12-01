@@ -32,3 +32,9 @@ If you see **"Could not find the 'parent_guardian_email' column of 'waivers'"** 
 **File:** `20260125000000_add_waiver_parent_columns.sql`
 
 You can copy its contents into the SQL Editor and run it once per project (e.g. local, staging, production).
+
+## Shift reminders
+
+**File:** `20261130000000_add_shift_reminders.sql`
+
+Adds the `shift_reminders_enabled` switch to `email_digest_settings`, the `shift_reminder_sends` ledger, and the service-role functions `claim_shift_reminders` and `release_shift_reminder`. Deploy `send-shift-reminders` and schedule it afterwards. See [shift reminder rollout](../../docs/operations.md#shift-reminder-rollout).
