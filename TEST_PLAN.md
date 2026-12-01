@@ -40,6 +40,12 @@ The app has no identified checkout or payment flow. Live projects, real email de
 | P1-07 | SEC-07 · Browser PDF export before dependency upgrades. | Smoke · `tests/organizer/pdf-export.spec.js` | Fixed affiliation and roster data. Use real local PDF generation. | Export downloads a valid PDF with the expected filename and representative roster data. | Covered. |
 | P1-08 | TEST-01, DEV-03 · Replace stale route expectations and prove the supported auth and signup contracts before legacy cleanup. | E2E and suite wiring · P0 auth and signup specs, `playwright.config.js` | Same browser fixtures as P0 | Active auth and signup tests run locally from `npm test`. No legacy test attempts an old route or connects to a shared backend. | Covered locally. GitHub Actions workflow added. Hosted tests passed previously. Automatic GitHub tests were removed. Run the suite locally. |
 
+## Accessibility regression checks
+
+[The route spec](tests/accessibility/routes.spec.js) runs axe with its default rules on 14 public, volunteer, leader, and admin screens in both themes. Each scan uses a fresh browser context, synthetic data, and a route-specific readiness check. A change passes when the findings match the [recorded baseline](tests/accessibility/baseline.json) for its route and theme. Fix new violations and remove baseline entries when an existing violation is fixed. The Playwright report attaches the axe results by case.
+
+Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
+
 ## P2 · Pure logic
 
 | ID | Behavior | Type and proposed file | Mocks | Pass criteria | Status |
