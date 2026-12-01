@@ -8,7 +8,8 @@
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import ContactLeader from '../../lib/components/ContactLeader.svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
-  import { notify } from '../../lib/stores/notifications';
+  import { confirmAction, notify } from '../../lib/stores/notifications';
+  import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import {
     formatTimeRange,
     calculateDuration,
@@ -26,6 +27,12 @@
   let showContactLeaderModal = false;
   let contactLeaderSignup = null;
   let restoreFocusEl = null;
+  /** Pending hand-off offers keyed by signup id. */
+  let pendingHandoffs = new Map();
+  let handoffSignup = null;
+  let handoffEmail = '';
+  let handoffError = '';
+  let sendingHandoff = false;
 
   function captureFocus() {
     if (showCancelModal || showContactLeaderModal) return;
@@ -108,12 +115,73 @@
       if (fetchError) throw fetchError;
 
       mySignups = data || [];
+      await refreshPendingHandoffs();
     } catch (err) {
       error = err.message;
     } finally {
       loading = false;
     }
   });
+
+  async function refreshPendingHandoffs() {
+    try {
+      pendingHandoffs = await fetchPendingHandoffs();
+    } catch (_) {
+      // Signups still show; pending offers appear on the next load.
+    }
+  }
+
+  function openHandoffDialog(signup) {
+    handoffSignup = signup;
+    handoffEmail = '';
+    handoffError = '';
+  }
+
+  function closeHandoffDialog() {
+    if (sendingHandoff) return;
+    handoffSignup = null;
+  }
+
+  async function submitHandoff() {
+    const email = handoffEmail.trim();
+    if (!email) {
+      handoffError = 'Enter the email address of the person taking your shift.';
+      return;
+    }
+    sendingHandoff = true;
+    handoffError = '';
+    try {
+      const { emailSent } = await createHandoff(handoffSignup.id, email);
+      await refreshPendingHandoffs();
+      sendingHandoff = false;
+      handoffSignup = null;
+      if (emailSent) {
+        notify(`We emailed ${email}. Your shift stays yours until they accept.`);
+      } else {
+        notify(`Your offer to ${email} is saved, but the email did not send. Try again or contact your leader.`, { tone: 'error' });
+      }
+    } catch (err) {
+      handoffError = err.message || 'Could not offer this shift.';
+      sendingHandoff = false;
+    }
+  }
+
+  async function withdrawHandoff(handoff) {
+    const confirmed = await confirmAction({
+      title: 'Cancel this hand-off?',
+      message: `${handoff.recipient_email} will no longer be able to accept your shift.`,
+      confirmLabel: 'Cancel hand-off',
+      cancelLabel: 'Keep offer'
+    });
+    if (!confirmed) return;
+    try {
+      await cancelHandoff(handoff.id);
+      notify('Hand-off cancelled. The shift is still yours.');
+    } catch (err) {
+      notify(err.message || 'Could not cancel the hand-off.', { tone: 'error' });
+    }
+    await refreshPendingHandoffs();
+  }
 
   function showCancelConfirmation(signup) {
     captureFocus();
@@ -287,12 +355,27 @@
                 <ContactLeader {leader} />
               {/if}
 
+              {#if pendingHandoffs.get(signup.id)}
+                {@const offer = pendingHandoffs.get(signup.id)}
+                <p class="handoff-pending">
+                  Offered to <strong>{offer.recipient_email}</strong>. The shift stays yours until they accept.
+                  <button type="button" class="link-button" on:click={() => withdrawHandoff(offer)}>Cancel hand-off</button>
+                </p>
+              {/if}
+
               <div class="signup-actions">
                 <button
                   class="btn btn-sm btn-secondary"
                   on:click={() => downloadCalendar(signup)}
                 >
                   Add to Calendar
+                </button>
+
+                <button
+                  class="btn btn-sm btn-secondary"
+                  on:click={() => openHandoffDialog(signup)}
+                >
+                  {pendingHandoffs.get(signup.id) ? 'Offer to someone else' : 'Hand off shift'}
                 </button>
                 
                 <button
@@ -347,6 +430,47 @@
     {/if}
   {/if}
 </div>
+
+{#if handoffSignup}
+  <dialog
+    class="modal-content"
+    aria-labelledby="handoff-title"
+    use:modalDialog={{ onClose: closeHandoffDialog, lightDismiss: false }}
+    on:cancel={(event) => sendingHandoff && event.preventDefault()}
+  >
+    <button class="modal-close" on:click={closeHandoffDialog} aria-label="Close" disabled={sendingHandoff}>×</button>
+    <div class="modal-header">
+      <h2 id="handoff-title">Hand off {handoffSignup.role.name}</h2>
+    </div>
+    <form class="modal-body handoff-form" on:submit|preventDefault={submitHandoff}>
+      <p class="info-text-primary">
+        Enter the email address of someone who can take this shift. We'll email them a link. When they accept, the
+        shift moves to them and your leader is told. Until then, it stays yours.
+      </p>
+      <label for="handoff-email">Their email address</label>
+      <input
+        id="handoff-email"
+        type="email"
+        autocomplete="email"
+        bind:value={handoffEmail}
+        disabled={sendingHandoff}
+        aria-describedby={handoffError ? 'handoff-error' : undefined}
+        aria-invalid={handoffError ? 'true' : undefined}
+      />
+      {#if handoffError}
+        <p id="handoff-error" class="handoff-error" role="alert">{handoffError}</p>
+      {/if}
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" on:click={closeHandoffDialog} disabled={sendingHandoff}>
+          Keep my shift
+        </button>
+        <button type="submit" class="btn btn-primary" disabled={sendingHandoff}>
+          {sendingHandoff ? 'Sending…' : 'Send hand-off'}
+        </button>
+      </div>
+    </form>
+  </dialog>
+{/if}
 
 {#if showCancelModal && cancellingSignup}
   <dialog
@@ -432,7 +556,7 @@
           Before canceling, you might want to discuss with your volunteer leader about:
         </p>
         <ul class="suggestions-list">
-          <li>Swapping shifts with another volunteer</li>
+          <li>Handing your shift to another volunteer with <strong>Hand off shift</strong> on My Signups</li>
           <li>Finding a replacement volunteer</li>
           <li>Understanding the impact of your cancellation</li>
           <li>Exploring alternative ways to help</li>
@@ -626,6 +750,47 @@
     gap: 0.75rem;
     margin-top: 1rem;
     flex-wrap: wrap;
+  }
+
+  .handoff-pending {
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--info-surface);
+    color: var(--info-text);
+    border: 1px solid var(--info-border);
+  }
+
+  .link-button {
+    margin-left: 0.5rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    min-height: 24px;
+  }
+
+  .handoff-form label {
+    display: block;
+    margin: 1rem 0 0.35rem;
+    font-weight: 600;
+  }
+
+  .handoff-form input {
+    width: 100%;
+    padding: 0.7rem;
+    border: 1px solid var(--input-border);
+    border-radius: 6px;
+    font-size: 1rem;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
+  .handoff-error {
+    margin-top: 0.5rem;
+    color: var(--danger-text);
   }
 
   .btn {

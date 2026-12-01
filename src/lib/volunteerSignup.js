@@ -19,7 +19,7 @@ export async function createVolunteerAccount(pii, roleId) {
     team_club_affiliation_id
   } = pii;
   const redirect = new URL('/', window.location.origin);
-  redirect.searchParams.set('signup_role', roleId);
+  if (roleId) redirect.searchParams.set('signup_role', roleId);
 
   // The generated password is never shown or stored by the app.
   const tempPassword = crypto.randomUUID();

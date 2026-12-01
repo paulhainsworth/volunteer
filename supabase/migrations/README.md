@@ -38,3 +38,9 @@ You can copy its contents into the SQL Editor and run it once per project (e.g. 
 **File:** `20261130000000_add_shift_reminders.sql`
 
 Adds the `shift_reminders_enabled` switch to `email_digest_settings`, the `shift_reminder_sends` ledger, and the service-role functions `claim_shift_reminders` and `release_shift_reminder`. Deploy `send-shift-reminders` and schedule it afterwards. See [shift reminder rollout](../../docs/operations.md#shift-reminder-rollout).
+
+## Shift hand-offs
+
+**File:** `20261130000100_add_shift_handoffs.sql`
+
+Adds `shift_handoffs` with `create_shift_handoff`, `cancel_shift_handoff`, `get_shift_handoff`, and `accept_shift_handoff`, and extends `claim_volunteer_mail` with the hand-off notices. Apply it after `20261130000000_add_shift_reminders.sql` and redeploy `send-email`. See [shift hand-off rollout](../../docs/operations.md#shift-hand-off-rollout).

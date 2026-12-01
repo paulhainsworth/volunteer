@@ -18,6 +18,7 @@ FROM (VALUES
   ('public.claim_auth_mail_request(text,text)', to_regprocedure('public.claim_auth_mail_request(text,text)') IS NOT NULL),
   ('public.claim_volunteer_mail(uuid,text,uuid)', to_regprocedure('public.claim_volunteer_mail(uuid,text,uuid)') IS NOT NULL),
   ('public.claim_shift_reminders(date,integer)', to_regprocedure('public.claim_shift_reminders(date,integer)') IS NOT NULL),
+  ('public.accept_shift_handoff(uuid)', to_regprocedure('public.accept_shift_handoff(uuid)') IS NOT NULL),
   ('public.sign_volunteer_waiver(jsonb) returns uuid',
     coalesce(pg_get_function_result(to_regprocedure('public.sign_volunteer_waiver(jsonb)')) = 'uuid', false)),
   ('authenticated profile read policy', EXISTS (
