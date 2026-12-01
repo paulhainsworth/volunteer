@@ -46,3 +46,12 @@ export function confirmAction({
     });
   });
 }
+
+export function confirmDiscard() {
+  return confirmAction({
+    title: 'Discard changes?',
+    message: 'Your changes will be lost if you close this form.',
+    confirmLabel: 'Discard changes',
+    cancelLabel: 'Keep editing',
+  });
+}

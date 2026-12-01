@@ -29,6 +29,7 @@ test('admin dashboard loads role statistics and opens the new role form', async 
 });
 
 test('admin updates the event year and publishes website messages', async ({ page, backend }) => {
+  await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
   const endpoint = '/rest/v1/website_messages';
   let published = {
     event_year: 2026,
@@ -86,11 +87,11 @@ test('admin updates the event year and publishes website messages', async ({ pag
   await expect(page).toHaveURL(/#\/auth\/login$/);
   await page.goto('/#/');
   await expect(page.getByText('Your 2027 shift helps East Bay riders.')).toBeVisible();
-  await expect(page.getByText('Raised in 2026')).toBeVisible();
+  await expect(page.getByText('Proceeds from the Berkeley Omnium support East Bay youth cycling.')).toBeVisible();
 
   backend.reply('GET', roles, [{ ...role, critical_positions_required: 1 }]);
   await page.goto('/#/volunteer');
-  const spotlight = page.getByRole('region', { name: 'Critical volunteer spots still needed' });
+  const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
   await expect(spotlight.getByText('Join our 2027 crew. <strong>Thank you!</strong>', { exact: true })).toBeVisible();
 
   published = { ...published, opportunities_message: '' };
@@ -645,14 +646,14 @@ test('admin copies the NICA summary and manages team coaches and their digest', 
   await page.getByLabel('Email end date', { exact: true }).fill('2099-04-18');
   await page.getByRole('button', { name: '+ Add', exact: true }).click();
   const row = page.getByRole('row').filter({ hasText: 'coach@example.invalid' });
-  await row.getByText('Fixture Coach', { exact: true }).click();
+  await row.getByRole('button', { name: 'Fixture Coach', exact: true }).press('Enter');
   const dialog = page.getByRole('dialog', { name: 'NICA coach' });
   await dialog.getByLabel(/Daily emails end/).fill('2099-04-19');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(row.getByText('2099-04-19')).toBeVisible();
-  await row.getByText('Fixture Coach', { exact: true }).click();
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Remove Fixture Coach?' }).getByRole('button', { name: 'Remove coach' }).click();
+  await row.getByRole('button', { name: 'Fixture Coach', exact: true }).press('Enter');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+  await page.getByRole('dialog', { name: 'Remove Fixture Coach?' }).getByRole('button', { name: 'Remove coach' }).press('Enter');
   await expect(page.getByText(/No NICA coaches yet/)).toBeVisible();
 });
 
@@ -714,3 +715,59 @@ test('volunteer table headers sort from the keyboard and expose the sort state',
   await expect(rows.first()).toContainText('bea@example.invalid');
   await expect(firstName.getByRole('button')).toBeFocused();
 });
+
+
+test('admin expands and collapses a role from its name button using the keyboard', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  mockAdminReads(backend);
+  backend.reply('GET', roles, [role]);
+  backend.reply('GET', '/rest/v1/signups', []);
+  await page.getByRole('link', { name: 'Roles', exact: true }).click();
+  const name = page.getByRole('button', { name: new RegExp(role.name) });
+  await expect(name).toHaveAttribute('aria-expanded', 'false');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.volunteers-row')).toBeVisible();
+  await name.press('Space');
+  await expect(name).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.volunteers-row')).toHaveCount(0);
+});
+
+for (const [dialogName, openerName] of [
+  ['Edit User Information', 'View signups'],
+  ['Add New Volunteer', '+ Add Volunteer'],
+]) {
+  test(`admin can keep or discard edits in ${dialogName}`, async ({ page, backend }) => {
+    await signInFixture(page, backend, 'admin');
+    await expect(page).toHaveURL(/#\/my-signups$/);
+    mockAdminReads(backend);
+    backend.reply('GET', '/rest/v1/profiles', [profile]);
+    backend.reply('GET', '/rest/v1/signups', []);
+    await page.getByRole('link', { name: 'Users', exact: true }).click();
+    const opener = page.getByRole('button', { name: openerName, exact: true });
+    const form = page.getByRole('dialog', { name: dialogName });
+    const phone = form.getByRole('textbox', { name: /^Phone Number/ });
+    const prompt = page.getByRole('dialog', { name: 'Discard changes?' });
+
+    await opener.click();
+    await expect(phone).toHaveValue('');
+    await page.mouse.click(1, 1);
+    await expect(form).toBeHidden();
+    await expect(prompt).toBeHidden();
+
+    await opener.click();
+    await phone.fill('555-0101');
+    await page.mouse.click(1, 1);
+    await expect(prompt.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+    await prompt.getByRole('button', { name: 'Keep editing' }).press('Enter');
+    await expect(prompt).toHaveCount(0);
+    await expect(phone).toHaveValue('555-0101');
+    await phone.click();
+    await page.keyboard.press('Escape');
+    await prompt.getByRole('button', { name: 'Discard changes', exact: true }).click();
+    await expect(form).toBeHidden();
+    await opener.click();
+    await expect(phone).toHaveValue('');
+  });
+}

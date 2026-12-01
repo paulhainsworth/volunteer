@@ -21,30 +21,45 @@ function isOutside(event, dialog) {
  * Opens a <dialog> with showModal() when it mounts. The browser supplies the inert page,
  * focus containment, Esc and back-gesture dismissal, and focus return on close.
  * `onClose(returnValue)` runs after any native close so component state can follow.
- * `lightDismiss` (default true) also closes the dialog on a click outside it.
+ * `lightDismiss` (default true) enables click-outside dismissal.
+ * `onDismiss` handles user dismissal requests for forms that can have unsaved changes.
  */
 export function modalDialog(dialog, options = {}) {
-  let { onClose, lightDismiss = true } = options;
+  let { onClose, onDismiss, lightDismiss = true } = options;
   const opener = document.activeElement;
   let pressedOutside = false;
 
   const handleClose = () => onClose?.(dialog.returnValue);
-  // Safari lacks closedby, so emulate click-outside dismissal there. Require the press and
-  // the release outside so a text-selection drag that ends on the backdrop does not close it.
-  const handlePointerDown = (event) => {
-    pressedOutside = lightDismiss && isOutside(event, dialog);
+  const handleCancel = (event) => {
+    if (!onDismiss) return;
+    event.preventDefault();
+    onDismiss();
   };
-  const handlePointerUp = (event) => {
-    if (pressedOutside && isOutside(event, dialog)) dialog.close();
-    pressedOutside = false;
+  const updateClosedBy = () => {
+    dialog.setAttribute('closedby', lightDismiss && !onDismiss ? 'any' : 'closerequest');
   };
 
-  dialog.setAttribute('closedby', lightDismiss ? 'any' : 'closerequest');
+  // Guarded dialogs and browsers without closedby handle backdrop clicks here.
+  // Require both ends of the gesture outside to preserve text selection and drags.
+  const handlePointerDown = (event) => {
+    pressedOutside = (!supportsClosedBy || !!onDismiss) && lightDismiss
+      && event.isPrimary && event.button === 0 && isOutside(event, dialog);
+  };
+  const handlePointerUp = (event) => {
+    if (!event.isPrimary) return;
+    const dismiss = pressedOutside && isOutside(event, dialog);
+    pressedOutside = false;
+    if (dismiss) {
+      if (onDismiss) onDismiss();
+      else dialog.close();
+    }
+  };
+
+  updateClosedBy();
   dialog.addEventListener('close', handleClose);
-  if (!supportsClosedBy) {
-    dialog.addEventListener('pointerdown', handlePointerDown);
-    dialog.addEventListener('pointerup', handlePointerUp);
-  }
+  dialog.addEventListener('cancel', handleCancel);
+  dialog.addEventListener('pointerdown', handlePointerDown);
+  dialog.addEventListener('pointerup', handlePointerUp);
   dialog.showModal();
   openModalCount.update((count) => count + 1);
 
@@ -52,10 +67,12 @@ export function modalDialog(dialog, options = {}) {
     update(next = {}) {
       onClose = next.onClose;
       lightDismiss = next.lightDismiss ?? true;
-      dialog.setAttribute('closedby', lightDismiss ? 'any' : 'closerequest');
+      onDismiss = next.onDismiss;
+      updateClosedBy();
     },
     destroy() {
       dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('pointerdown', handlePointerDown);
       dialog.removeEventListener('pointerup', handlePointerUp);
       openModalCount.update((count) => Math.max(0, count - 1));

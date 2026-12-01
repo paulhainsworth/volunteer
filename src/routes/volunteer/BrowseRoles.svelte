@@ -1,4 +1,5 @@
 <script>
+  import { confirmDiscard } from '../../lib/stores/notifications';
   import { onMount } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
@@ -57,7 +58,7 @@
   // PII modal for new volunteer signup (unauthenticated)
   let showPiiModal = false;
   let piiRole = null;
-  let piiForm = {
+  const emptyPiiForm = {
     first_name: '',
     last_name: '',
     email: '',
@@ -66,6 +67,7 @@
     emergency_contact_phone: '',
     team_club_affiliation_id: ''
   };
+  let piiForm = { ...emptyPiiForm };
   let piiSubmitting = false;
   let piiError = '';
   let awaitingVerification = false;
@@ -471,15 +473,7 @@
     if (!$auth.user) {
       if (!showPiiModal && !selectedRole) captureFocus();
       piiRole = role;
-      piiForm = {
-        first_name: '',
-        last_name: '',
-        email: '',
-        phone: '',
-        emergency_contact_name: '',
-        emergency_contact_phone: '',
-        team_club_affiliation_id: ''
-      };
+      piiForm = { ...emptyPiiForm };
       piiError = '';
       awaitingVerification = false;
       showPiiModal = true;
@@ -487,6 +481,13 @@
       return;
     }
     push(`/signup/${role?.id || roleOrId}`);
+  }
+
+  async function dismissPiiModal() {
+    if (piiSubmitting) return;
+    const hasEdits = !awaitingVerification && Object.keys(emptyPiiForm)
+      .some((key) => piiForm[key] !== emptyPiiForm[key]);
+    if (!hasEdits || await confirmDiscard()) closePiiModal();
   }
 
   function closePiiModal() {
@@ -1033,9 +1034,9 @@
   <dialog
     class="modal-content pii-modal"
     aria-labelledby="shift-signup-title"
-    use:modalDialog={{ onClose: closePiiModal }}
+    use:modalDialog={{ onClose: closePiiModal, onDismiss: dismissPiiModal }}
   >
-      <button class="modal-close" on:click={closePiiModal} aria-label="Close">×</button>
+      <button class="modal-close" on:click={dismissPiiModal} aria-label="Close">×</button>
       <div class="modal-header">
         <h2 id="shift-signup-title">Sign up for {piiRole.name}</h2>
         <p class="modal-subtitle">The waiver comes next. Nothing is held yet. If you are under 18, a parent or guardian signs before the seat is confirmed. The emergency contact is for race day.</p>
@@ -1089,7 +1090,7 @@
 
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" on:click={closePiiModal} disabled={piiSubmitting}>Cancel</button>
+        <button type="button" class="btn btn-secondary" on:click={dismissPiiModal} disabled={piiSubmitting}>Cancel</button>
         <button type="button" class="btn btn-primary" on:click={submitPiiModal} disabled={piiSubmitting}>
           {piiSubmitting ? 'Signing up...' : 'Continue to Waiver'}
         </button>

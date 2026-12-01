@@ -70,6 +70,7 @@ test('the signup dialog affiliation select matches the full-width form fields in
   await expect(affiliation).toHaveValue('fixture-team');
 
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
   const menu = page.getByRole('button', { name: 'Toggle menu' });
   await menu.click();
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
@@ -117,3 +118,40 @@ for (const [status, response, message] of [
     await expect(page.getByText(message)).toBeVisible();
   });
 }
+
+
+test.describe('phone dialog dismissal', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('outside taps close shift details and preserve guest signup edits until discarded', async ({ page, backend }) => {
+    backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+    await page.goto('/#/');
+    await page.getByRole('link', { name: new RegExp(role.name) }).click();
+    const details = page.getByRole('dialog', { name: role.name, exact: true });
+    await expect(details).toBeVisible();
+    await page.touchscreen.tap(1, 1);
+    await expect(details).toBeHidden();
+    await page.getByRole('button', { name: /General Opportunities/ }).click();
+
+    const opener = page.getByRole('button', { name: 'Sign Up', exact: true });
+    const form = page.getByRole('dialog', { name: `Sign up for ${role.name}` });
+    const email = form.getByLabel(/Email Address/);
+    const prompt = page.getByRole('dialog', { name: 'Discard changes?' });
+    await opener.click();
+    await email.fill('draft@example.invalid');
+    await page.touchscreen.tap(1, 1);
+    await prompt.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(prompt).toHaveCount(0);
+    await expect(email).toHaveValue('draft@example.invalid');
+    await page.touchscreen.tap(1, 1);
+    await prompt.getByRole('button', { name: 'Discard changes', exact: true }).click();
+    await expect(form).toBeHidden();
+    await opener.click();
+    await expect(email).toHaveValue('');
+    await page.touchscreen.tap(1, 1);
+    await expect(form).toBeHidden();
+    await expect(prompt).toBeHidden();
+  });
+});

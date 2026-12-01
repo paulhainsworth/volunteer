@@ -415,8 +415,12 @@
         </thead>
         <tbody>
           {#each coaches as row (row.id)}
-            <tr class="clickable" on:click={() => openCoachModal(row)}>
-              <td>{row.first_name} {row.last_name}</td>
+            <tr>
+              <td>
+                <button type="button" class="coach-name" on:click={() => openCoachModal(row)}>
+                  {row.first_name} {row.last_name}
+                </button>
+              </td>
               <td><span class="cell-email">{row.email}</span></td>
               <td>{affName(row)}</td>
               <td>{row.email_end_date}</td>
@@ -645,12 +649,15 @@
     color: var(--text-primary);
   }
 
-  tr.clickable {
+  .coach-name {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
     cursor: pointer;
-  }
-
-  tr.clickable:hover {
-    background: var(--bg-secondary);
   }
 
   .cell-email {

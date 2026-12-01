@@ -1853,15 +1853,15 @@ import {
                         </div>
                       </td>
                       <td>
-                        <div class="role-name-cell" on:click={() => toggleRoleExpansion(role.id)}>
-                          <span class="expand-arrow {isExpanded ? 'expanded' : ''}">{isExpanded ? '▼' : '▶'}</span>
-                          <div class="role-name-content">
+                        <button type="button" class="role-name-cell" aria-expanded={isExpanded} on:click={() => toggleRoleExpansion(role.id)}>
+                          <span aria-hidden="true" class="expand-arrow {isExpanded ? 'expanded' : ''}">{isExpanded ? '▼' : '▶'}</span>
+                          <span class="role-name-content">
                             <strong>{role.name}</strong>
                             {#if role.description}
-                              <div class="role-desc">{role.description.substring(0, 100)}{role.description.length > 100 ? '...' : ''}</div>
+                              <span class="role-desc">{role.description.substring(0, 100)}{role.description.length > 100 ? '...' : ''}</span>
                             {/if}
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       </td>
                       <td>
                         {#if role.direct_leader}
@@ -2489,12 +2489,19 @@ import {
   }
 
   .role-desc {
+    display: block;
     font-size: 0.85rem;
     color: var(--text-secondary);
     margin-top: 0.25rem;
   }
 
   .role-name-cell {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     display: flex;
     align-items: flex-start;
     gap: 0.75rem;

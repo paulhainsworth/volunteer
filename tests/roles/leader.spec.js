@@ -64,13 +64,21 @@ test('leader edits a roster entry and removes it after confirmation', async ({ p
     return { body: {} };
   });
 
-  await page.getByRole('button', { name: 'Open volunteer actions' }).click();
-  await page.getByRole('button', { name: 'Edit volunteer', exact: true }).click();
+  await page.getByRole('button', { name: 'Open volunteer actions' }).press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'View emergency contact' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Edit volunteer', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByLabel(`Edit first name for ${volunteer.email}`).fill('Updated');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Updated Fixture', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Open volunteer actions' }).click();
-  await page.getByRole('button', { name: 'Remove volunteer', exact: true }).click();
+  await page.getByRole('button', { name: 'Open volunteer actions' }).press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Remove volunteer', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByRole('dialog', { name: /^Remove Updated/ }).getByRole('button', { name: 'Remove volunteer' }).click();
   await expect(page.getByText('Volunteer removed.')).toBeVisible();
   await expect(page.getByText('Updated Fixture', { exact: true })).toHaveCount(0);
