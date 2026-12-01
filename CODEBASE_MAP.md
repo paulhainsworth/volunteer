@@ -10,7 +10,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 | Build | Vite 7.1.12 and Svelte Vite plugin 6.2.1. The locked Vite package requires Node.js `^20.19.0 \|\| >=22.12.0`. |
 | Backend | Supabase Auth and PostgreSQL with row-level security (RLS), Supabase JS and PostgREST JS 2.78.0, and TypeScript Edge Functions on Deno |
 | Utilities | date-fns 4.1.0, jsPDF 3.0.4, jsPDF-AutoTable 5.0.7 |
-| Browser tests | Playwright 1.56.1 in the lockfile |
+| Browser tests | Playwright with axe-core for accessibility regression checks |
 
 - Install with `npm install`, start with `npm run dev`, build with `npm run build`, and serve the build locally with `npm run preview`. See [package.json](package.json) and [package-lock.json](package-lock.json).
 - Run Chromium tests with `npm test`. The other scripts are `npm run test:ui`, `npm run test:headed`, `npm run test:debug`, and `npm run test:report`. [playwright.config.js](playwright.config.js) starts Vite and uses one worker to avoid conflicts in Supabase.
@@ -43,6 +43,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 │   ├── manual/             # Historical patches and repair SQL
 │   └── migrations/         # Timestamped database and policy changes
 └── tests/
+    ├── accessibility/      # Full-page axe scans in both themes
     ├── auth/               # Magic-link request tests
     ├── database/           # Disposable PostgreSQL migration and policy checks
     ├── edge/               # Deno handler tests with local provider stubs
@@ -95,7 +96,7 @@ Function names in the table refer to `supabase/functions/<name>/index.ts`.
 - Route and component files use PascalCase. State generally lives in Svelte stores. [src/app.css](src/app.css) defines global styles, and components use scoped CSS. [jsconfig.json](jsconfig.json) configures editor JavaScript checking. [package.json](package.json) defines no lint or format scripts.
 - Supabase setup spans the bootstrap schema, manual SQL patches, and timestamped migrations. Which patches have already run in production needs confirmation. Use the tracked `.env.example` and Node 22 selector for local development.
 - `npm audit --package-lock-only` reported 11 affected packages (one critical, eight high, two moderate), including jsPDF, Vite, and Svelte. Production reachability remains unverified.
-- The largest pages are `src/routes/admin/RolesList.svelte` (3,066 lines), `src/routes/admin/VolunteersList.svelte` (2,570), and `src/routes/leader/Dashboard.svelte` (1,983). The two admin pages have parallel create-volunteer-and-signup flows.
+- [RoleManagementDialogs.svelte](src/routes/admin/roles/RoleManagementDialogs.svelte) renders leader dialogs and owns the domain email workflow. [VolunteerManagementDialogs.svelte](src/routes/admin/volunteers/VolunteerManagementDialogs.svelte) owns the Users page dialogs for editing, creating, and assigning volunteers.
 - `src/routes/auth/Signup.svelte` and `src/routes/auth/ResetPassword.svelte` are absent from the current route table. Organizer-created signup notifications use the server-owned Slack sender.
 
 ## Testing
