@@ -8,6 +8,8 @@ As an administrator, open **Users → Season rollover**, enter the first active 
 
 Volunteers with only prior confirmed shifts move to **Users → View archived volunteers** and are excluded from the default mailing lists. A confirmed active-season signup brings them back. Admins and volunteer leaders keep their roles and team assignments. Accounts, signups, and waivers stay on file. The roster year and the year in website messages are set independently.
 
+From the **Admin Dashboard**, select **Open roster** next to a shift that needs volunteers. The Roles page expands and focuses that shift so you can review assignments or add a volunteer.
+
 In **Users**, select an **Assigned shift** to find everyone with a confirmed signup for that shift, including archived volunteers. Turn on **View archived volunteers** to limit results to archived accounts. **View signups** opens each person’s current and past assignments. **Export Roster** downloads the matched shift when the filter is set.
 
 ## Update website messages for the next Omnium
@@ -78,7 +80,7 @@ When escalating, include the environment, release commit, affected flow, timesta
 
 ## Notification monitoring
 
-To send a waiver reminder, open **Admin → Communications** and select the volunteers with confirmed signups who still need the current waiver. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded.
+Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded.
 
 Assign the NICA scheduler alert to a repository maintainer who receives failed workflow notifications. The scheduled job flags gaps longer than 45 minutes on the next run and keeps delivery results separate from scheduler freshness. Confirm notification routing using an approved environment. Run this check from a separate scheduler with read access to the repository's Actions metadata. Route a nonzero exit to the maintainer. The check also works from an authenticated terminal.
 

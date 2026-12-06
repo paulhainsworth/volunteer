@@ -1,5 +1,5 @@
 <script>
-import { onMount } from 'svelte';
+import { onMount, tick } from 'svelte';
 import { roles } from '../../lib/stores/roles';
 import { domains } from '../../lib/stores/domains';
 import { affiliations } from '../../lib/stores/affiliations';
@@ -83,22 +83,13 @@ import {
       return;
     }
 
-    const hash = window.location.hash || '';
-    const queryIndex = hash.indexOf('?');
-    if (queryIndex !== -1) {
-      const queryString = hash.slice(queryIndex + 1);
-      const searchParams = new URLSearchParams(queryString);
-      const domainParam = searchParams.get('domainId');
-      defaultDomainId = domainParam && domainParam !== 'null' ? domainParam : null;
-      const returnParam = searchParams.get('returnTo');
-      returnToPath = returnParam ? returnParam : '';
-      const returnDomainParam = searchParams.get('returnDomainId');
-      returnDomainId = returnDomainParam && returnDomainParam !== 'null' ? returnDomainParam : '';
-    } else {
-      defaultDomainId = null;
-      returnToPath = '';
-      returnDomainId = '';
-    }
+    const queryIndex = window.location.hash.indexOf('?');
+    const searchParams = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1));
+    const domainParam = searchParams.get('domainId');
+    defaultDomainId = domainParam && domainParam !== 'null' ? domainParam : null;
+    returnToPath = searchParams.get('returnTo') || '';
+    returnDomainId = searchParams.get('returnDomainId') || '';
+    const requestedRoster = searchParams.get('roster');
 
     if (params.id === 'new') {
       showForm = true;
@@ -126,6 +117,13 @@ import {
       try {
         await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
         affiliations.fetchAffiliations().catch(() => {});
+        if ($roles.some((role) => role.id === requestedRoster)) {
+          const loadingRoster = toggleRoleExpansion(requestedRoster);
+          loading = false;
+          await tick();
+          document.getElementById(`role-roster-toggle-${requestedRoster}`)?.focus();
+          await loadingRoster;
+        }
       } catch (err) {
         error = err.message;
       } finally {
@@ -1458,7 +1456,7 @@ import {
                         </div>
                       </td>
                       <td>
-                        <button type="button" class="role-name-cell" aria-expanded={isExpanded} on:click={() => toggleRoleExpansion(role.id)}>
+                        <button id="role-roster-toggle-{role.id}" type="button" class="role-name-cell" aria-expanded={isExpanded} on:click={() => toggleRoleExpansion(role.id)}>
                           <span aria-hidden="true" class="expand-arrow {isExpanded ? 'expanded' : ''}">{isExpanded ? '▼' : '▶'}</span>
                           <span class="role-name-content">
                             <strong>{role.name}</strong>

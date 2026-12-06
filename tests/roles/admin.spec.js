@@ -28,6 +28,69 @@ test('admin dashboard loads role statistics and opens the new role form', async 
   await expect(page.getByRole('heading', { name: 'Create New Role' })).toBeVisible();
 });
 
+test('dashboard staffing shortcuts open and focus only the selected roster', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  mockAdminReads(backend);
+
+  const upcoming = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000099',
+    name: 'Fixture upcoming shift',
+    event_date: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
+  };
+  backend.reply('GET', roles, [{ ...role, critical_positions_required: 2 }, upcoming]);
+  const rosterQueries = [];
+  backend.handle('GET', '/rest/v1/signups', (_, url) => {
+    rosterQueries.push(url.searchParams.get('role_id'));
+    expect(url.searchParams.get('role_id')).toBe(`eq.${role.id}`);
+    expect(url.searchParams.get('status')).toBe('eq.confirmed');
+    return { body: [] };
+  });
+
+  await page.goto('/#/admin');
+  await expect(page.getByRole('link', { name: `Open roster for ${upcoming.name}` })).toBeVisible();
+  await page.getByRole('link', { name: `Open roster for ${role.name}` }).click();
+  await expect(page).toHaveURL(`/#/admin/roles?roster=${role.id}`);
+  const selected = page.getByRole('button', { name: new RegExp(role.name) });
+  await expect(selected).toHaveAttribute('aria-expanded', 'true');
+  await expect(selected).toBeFocused();
+  await expect(page.getByRole('button', { name: new RegExp(upcoming.name) })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('No volunteers signed up yet')).toBeVisible();
+  await expect.poll(() => rosterQueries).toEqual([`eq.${role.id}`]);
+});
+
+test('dashboard waiver shortcut selects eligible recipients without starting a send', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  mockAdminReads(backend);
+  const confirmed = { ...profile, signups: [{ status: 'confirmed', role }], waivers: [] };
+  backend.reply('GET', '/rest/v1/profiles', [
+    confirmed,
+    {
+      ...confirmed,
+      id: '00000000-0000-4000-8000-000000000099',
+      email: 'signed@example.invalid',
+      waivers: [{ waiver_version: 1, declared_minor: false, age_assessment_date: '2020-01-01' }],
+    },
+  ]);
+  backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: true });
+
+  await page.goto('/#/admin');
+  await page.getByRole('link', { name: 'Waiver Reminders', exact: true }).click();
+  await expect(page.getByRole('radio', { name: /haven't signed the current waiver/ })).toBeChecked();
+  const picker = page.getByLabel('Waiver reminder recipients');
+  await expect(picker.getByRole('option')).toHaveCount(2);
+  await expect(picker.getByRole('option', { name: /volunteer@example.invalid/ })).toBeAttached();
+  await expect(page.getByLabel('Subject')).toHaveValue('');
+  await page.getByRole('button', { name: 'Send Email to 1 Recipient' }).click();
+  await expect(page.getByText('Subject and body are required')).toBeVisible();
+  await page.getByRole('button', { name: 'Use waiver reminder template' }).click();
+  await expect(page.getByLabel('Subject')).toHaveValue(/waiver/i);
+  expect(backend.calls('POST', '/functions/v1/send-magic-link')).toBe(0);
+  expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
+});
+
 test('admin updates the event year and publishes website messages', async ({ page, backend }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
   const endpoint = '/rest/v1/website_messages';

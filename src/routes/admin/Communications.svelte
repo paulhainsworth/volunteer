@@ -51,6 +51,12 @@ Berkeley Omnium Volunteer Team`;
       return;
     }
 
+    const queryIndex = window.location.hash.indexOf('?');
+    const searchParams = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1));
+    if (searchParams.get('recipient') === 'waiver_unsigned') {
+      recipientType = 'waiver_unsigned';
+    }
+
     try {
       await Promise.all([
         roles.fetchRoles(),
