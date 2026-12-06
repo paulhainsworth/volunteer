@@ -5,7 +5,8 @@ colors:
   shift-blue: "#4d9fff"
   shift-blue-hover: "#2d7dd2"
   link-hover: "#8ac1ff"
-  action-blue: "#007bff"
+  action-blue: "#2467ad"
+  light-action-blue: "#005ebf"
   action-blue-press: "#0056b3"
   action-blue-deep: "#00458e"
   success: "#48bb78"
@@ -33,10 +34,10 @@ colors:
   info-surface: "#172940"
   info-text: "#b4d7ff"
   info-border: "#385a81"
-  light-shift-blue: "#007bff"
+  light-shift-blue: "#005ebf"
   light-shift-blue-hover: "#0056b3"
   light-text: "#1a1a1a"
-  light-text-secondary: "#6c757d"
+  light-text-secondary: "#586575"
   light-text-muted: "#495057"
   light-page: "#f5f7fa"
   light-surface: "#ffffff"
@@ -157,7 +158,7 @@ The default theme is dark. Frontmatter colors without a `light-` prefix are that
 ### Primary
 
 - **Shift Blue** (`shift-blue`): Links, the focus ring, and the theme-aware action color. In the default theme it is the brighter blue. The pressed partner is `shift-blue-hover`. Link hover in the dark theme is `link-hover`.
-- **Action Blue** (`action-blue`): The blue several existing primary buttons paint directly, including its press (`action-blue-press`) and deeper press (`action-blue-deep`). It matches light-theme Shift Blue. New screens should use the theme variable instead of copying this fixed paint.
+- **Action Blue** (`action-blue`): The primary button fill uses `--primary-button-bg` with white text. In the dark theme it is deeper than Shift Blue so the label remains readable. In the light theme the two colors match.
 
 ### Neutral
 

@@ -687,7 +687,7 @@
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 

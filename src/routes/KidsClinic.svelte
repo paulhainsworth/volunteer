@@ -214,7 +214,7 @@
 
       <div class="waiver-box-wrap">
         <span class="waiver-label" id="waiver-label">Waiver agreement (read carefully)</span>
-        <div class="waiver-scroll" role="region" aria-labelledby="waiver-label">
+        <div class="waiver-scroll" tabindex="0" role="region" aria-labelledby="waiver-label">
           <pre class="waiver-text">{KIDS_CLINIC_USAC_WAIVER_TEXT}</pre>
         </div>
       </div>
@@ -243,7 +243,9 @@
     --blue-deep: #1a56b0;
     --blue-brush: #2563c4;
     --clinic-heading: var(--blue-deep);
-    --orange: #e85d04;
+    --orange: #ab4200;
+    --on-orange: #fff;
+    --gold-text: #8a6000;
     --green: #15803d;
     background: var(--cream);
     color: var(--text-primary);
@@ -258,6 +260,8 @@
     --cream: var(--bg-page);
     --clinic-heading: var(--info-text);
     --orange: #ffa95f;
+    --on-orange: #221100;
+    --gold-text: #fbbf24;
     --green: #96e7b5;
   }
 
@@ -351,6 +355,7 @@
   }
 
   .schedule-title {
+    color: #fff;
     margin: 0 0 0.75rem;
     font-size: 1.1rem;
     font-weight: 800;
@@ -441,7 +446,7 @@
   .cal-cycling {
     font-weight: 800;
     font-size: 1.25rem;
-    color: #fbbf24;
+    color: var(--gold-text);
     text-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
     letter-spacing: 0.02em;
   }
@@ -589,7 +594,7 @@
   .btn-submit {
     margin-top: 0.25rem;
     background: var(--orange);
-    color: #fff;
+    color: var(--on-orange);
     border: none;
     font-weight: 800;
     padding: 0.85rem 1.25rem;

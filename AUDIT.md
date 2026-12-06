@@ -129,7 +129,13 @@ The security changes and the Vercel deployment pause are merged. The disposable 
 
 ## Automated accessibility baseline
 
-The first [axe route scans](tests/accessibility/routes.spec.js) recorded 91 element-level findings across 28 route and theme checks. Most concern text contrast. Other findings cover heading order, link distinction, and keyboard access to the clinic waiver scroll region. The [baseline](tests/accessibility/baseline.json) records each finding by route, theme, rule, and selector. These findings remain open.
+The first [axe route scans](tests/accessibility/routes.spec.js) recorded 91 element-level findings across 28 route and theme checks. Most concern text contrast. Other findings cover heading order, link distinction, and keyboard access to the clinic waiver scroll region. On December 6, 2026, shared button and text colors, heading levels, link underlining, and a keyboard-focusable clinic waiver cleared all 91 recorded findings in the 28 local scans. The [baseline](tests/accessibility/baseline.json) is empty.
+
+## Local race-day rehearsal · December 6, 2026
+
+The [phone rehearsal](tests/rehearsals/volunteer-race-day.spec.js) passed with synthetic accounts on the change based on `4f50cea`. The shift list and sign-in request worked at 390 pixels. Emergency contact and adult waiver submission completed, the confirmed signup survived reload, and cancellation restored the public seat count. The trace and six screenshots are in the local Playwright output under `node_modules/.cache/volunteer-tests/rehearsal-2026-12-06/`.
+
+Fifty supporting browser checks and eight disposable PostgreSQL checks passed, including CSV import, leader permissions, guardian consent, clinic registration, and shift hand-offs. Mail requests were captured locally. Hosted migration history, provider delivery, and live scheduling remain outside this run.
 
 ## Five-line summary
 

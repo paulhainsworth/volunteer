@@ -131,7 +131,7 @@
     {:else}
       <form on:submit|preventDefault={handleSave}>
         <div class="form-section">
-          <h3>Personal Information</h3>
+          <h2>Personal Information</h2>
           
           <div class="form-row">
             <div class="form-group">
@@ -214,7 +214,7 @@
         </div>
 
         <div class="form-section">
-          <h3>Emergency Contact</h3>
+          <h2>Emergency Contact</h2>
           <p class="section-description">
             This information is only visible to race organizers and will be used in case of emergency
           </p>
@@ -348,7 +348,7 @@
     border-bottom: none;
   }
 
-  .form-section h3 {
+  .form-section h2 {
     margin: 0 0 0.5rem 0;
     color: var(--text-primary);
   }
@@ -460,7 +460,7 @@
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 

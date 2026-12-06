@@ -17,15 +17,15 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   const search = page.getByRole('searchbox', { name: 'Search shifts' });
   await search.fill('Marshal');
   await expect(page.getByText('Registration Desk', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('1 / 3 spots filled')).toBeVisible();
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await expect(page.getByRole('heading', { name: `Sign up for ${role.name}` })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue to Waiver' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue signup' })).toBeVisible();
 });
 
 test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Finish line' }]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   await page.goto('/#/volunteer');
 
@@ -37,6 +37,8 @@ test('phone filters keep search and availability visible and retain selections',
   await expect(duration).toBeHidden();
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText(role.name, { exact: true })).toBeInViewport();
+  await expect(page.getByText('Finish line', { exact: true })).toBeVisible();
+  await expect(page.getByText('3 of 3 spots open', { exact: true })).toBeVisible();
 
   await filters.press('Enter');
   await expect(filters).toHaveAttribute('aria-expanded', 'true');

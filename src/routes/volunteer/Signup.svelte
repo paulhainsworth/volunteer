@@ -320,7 +320,7 @@
       <div class="role-summary">
         <h2>{role.name}</h2>
         {#if !isAuthenticated}
-          <p class="signup-stakes">The waiver comes next. Nothing is held yet. If you are under 18, a parent or guardian signs before the seat is confirmed. The emergency contact is for race day.</p>
+          <p class="signup-stakes">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
         {/if}
 
         <div class="summary-details">
@@ -358,7 +358,6 @@
       {#if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
-          <p class="guest-signup-subtitle">We'll email you a link to finish.</p>
 
           {#if guestError && !guestInvalidField}
             <div class="alert alert-error" role="alert">{guestError}</div>
@@ -882,7 +881,7 @@
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 
@@ -925,13 +924,6 @@
     margin: 0 0 0.35rem 0;
     color: var(--text-primary);
     font-size: 1.25rem;
-  }
-
-  .guest-signup-subtitle {
-    margin: 0 0 1.25rem 0;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    text-wrap: pretty;
   }
 
   .guest-signup input,

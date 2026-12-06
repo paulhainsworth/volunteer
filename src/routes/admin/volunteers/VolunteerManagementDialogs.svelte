@@ -1062,7 +1062,7 @@
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
     padding: 0.75rem 1.5rem;
     border-radius: 6px;

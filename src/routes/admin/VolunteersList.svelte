@@ -401,7 +401,6 @@
         </select>
         <button
           class="btn btn-secondary"
-          class:nica-export-idle={!nicaPdfTeam}
           type="button"
           disabled={nicaPdfLoading}
           title={!nicaPdfTeam
@@ -886,10 +885,6 @@
     cursor: not-allowed;
   }
 
-  .btn-secondary.nica-export-idle:not(:disabled) {
-    opacity: 0.75;
-  }
-
   .alert {
     padding: 1rem;
     border-radius: 8px;
@@ -1068,7 +1063,7 @@
   }
 
   .view-btn.active {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 
@@ -1407,13 +1402,12 @@
 
   .btn-info {
     background: var(--bg-primary);
-    color: #17a2b8;
-    border: 1px solid #17a2b8;
+    color: var(--info-text);
+    border: 1px solid var(--info-text);
   }
 
   .btn-info:hover {
-    background: #17a2b8;
-    color: white;
+    background: var(--info-surface);
   }
 
   /* Modal Styles */
@@ -1527,7 +1521,7 @@
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
     padding: 0.75rem 1.5rem;
     border-radius: 6px;

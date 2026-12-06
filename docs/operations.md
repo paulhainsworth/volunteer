@@ -29,6 +29,8 @@ Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |
 
+For the volunteer sequence, run the [offline phone rehearsal](../TEST_PLAN.md#offline-race-day-rehearsal) before testing the hosted release.
+
 The browser uses hash routes such as `/#/volunteer`, `/#/auth/login`, `/#/my-signups`, and `/#/kids`. Review the route table for exact paths. Keep volunteer and guardian information out of screenshots and issue reports. See [App.svelte](../src/App.svelte) and the [test plan](../TEST_PLAN.md).
 
 ## Release verification
