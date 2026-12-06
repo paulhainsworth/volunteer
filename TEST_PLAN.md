@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Admin dashboard shortcuts
+
+Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "dashboard|waiver reminders|expands and collapses a role"` for the dashboard and its destination controls. A staffing link must expand and focus only the selected shift roster. The waiver shortcut must select eligible recipients, start with a blank message, and make no mail requests when opened.
+
 ## Offline race-day rehearsal
 
 The [phone volunteer rehearsal](tests/rehearsals/volunteer-race-day.spec.js) follows the volunteer row in the [operations guide](docs/operations.md#race-day-workflow-checks). It opens the shift list, requests a sign-in link, completes emergency-contact setup, signs the waiver, and checks that the signup persists after reload. The public cards show open spots directly. Cancellation must remove the assignment and return the spot to the public list. The browser uses a synthetic session and intercepts database and mail requests.

@@ -45,8 +45,8 @@
     return 'low';
   }
 
-  function getCriticalRoles() {
-    return $roles.filter((role) => {
+  function getCriticalRoles(roleList) {
+    return roleList.filter((role) => {
       if (!role.event_date && !role.completion_month) return false;
       const fillPercentage = (role.positions_filled / role.positions_total) * 100;
       const daysUntil = getApproxDaysUntilScheduleEnd(role);
@@ -58,8 +58,8 @@
     });
   }
 
-  function getCriticalFlaggedUnfulfilled() {
-    return $roles
+  function getCriticalFlaggedUnfulfilled(roleList) {
+    return roleList
       .filter((role) => getCriticalOpenSpots(role) > 0)
       .sort((a, b) => {
         const da = a.event_date || a.completion_month || '';
@@ -80,8 +80,8 @@
       .slice(0, 5);
   }
 
-  $: criticalRoles = getCriticalRoles();
-  $: criticalFlaggedUnfulfilled = getCriticalFlaggedUnfulfilled();
+  $: criticalRoles = getCriticalRoles($roles);
+  $: criticalFlaggedUnfulfilled = getCriticalFlaggedUnfulfilled($roles);
   $: upcomingEvents = getUpcomingEvents();
 </script>
 
@@ -89,6 +89,7 @@
   <div class="header">
     <h1>Admin Dashboard</h1>
     <div class="header-actions">
+      <a href="#/admin/communications?recipient=waiver_unsigned" class="btn btn-secondary">Waiver Reminders</a>
       <a href="#/admin/roles/new" class="btn btn-primary">+ Create Role</a>
     </div>
   </div>
@@ -209,7 +210,7 @@
                   <td>
                     <strong>{role.name}</strong>
                     <div class="role-subtext">Critical requirement: {criticalRequired} of {role.positions_total} spots</div>
-                    {#if typeof daysUntil === 'number' && daysUntil <= 3}
+                    {#if typeof daysUntil === 'number' && daysUntil >= 0 && daysUntil <= 3}
                       <span class="urgent-tag">Urgent</span>
                     {/if}
                   </td>
@@ -228,7 +229,11 @@
                     </div>
                   </td>
                   <td>
-                    <a href="#/admin/roles/{role.id}" class="btn btn-sm btn-secondary">View</a>
+                    <a
+                      href="#/admin/roles?roster={encodeURIComponent(role.id)}"
+                      class="btn btn-sm btn-secondary"
+                      aria-label="Open roster for {role.name}"
+                    >Open roster</a>
                   </td>
                 </tr>
               {/each}
@@ -265,7 +270,7 @@
                 <tr>
                   <td>
                     <strong>{role.name}</strong>
-                    {#if typeof daysUntil === 'number' && daysUntil <= 3}
+                    {#if typeof daysUntil === 'number' && daysUntil >= 0 && daysUntil <= 3}
                       <span class="urgent-tag">Urgent</span>
                     {/if}
                   </td>
@@ -283,7 +288,11 @@
                     </div>
                   </td>
                   <td>
-                    <a href="#/admin/roles/{role.id}" class="btn btn-sm btn-secondary">View</a>
+                    <a
+                      href="#/admin/roles?roster={encodeURIComponent(role.id)}"
+                      class="btn btn-sm btn-secondary"
+                      aria-label="Open roster for {role.name}"
+                    >Open roster</a>
                   </td>
                 </tr>
               {/each}
@@ -369,6 +378,12 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 2rem;
+  }
+
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   .header h1 {
