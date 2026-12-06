@@ -154,11 +154,15 @@ Berkeley Omnium Volunteer Team`;
   }
 
   // The database checks each confirmed signup against its event date (or today when the role has none).
+  // Past shifts use today, matching the standalone waiver page the reminder link opens.
   function hasSignedCurrentWaiver(volunteer, waiverVersion) {
     const today = localIsoDate();
     return (volunteer.signups || [])
       .filter((signup) => signup.status === 'confirmed')
-      .every((signup) => hasApplicableWaiver(volunteer, waiverVersion, signup.role?.event_date ?? today));
+      .every((signup) => {
+        const eventDate = signup.role?.event_date;
+        return hasApplicableWaiver(volunteer, waiverVersion, eventDate && eventDate > today ? eventDate : today);
+      });
   }
 
   function sleep(ms) {
