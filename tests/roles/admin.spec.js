@@ -590,6 +590,14 @@ for (const mode of ['bulk', 'individual']) {
         waivers: [{ waiver_version: 1, declared_minor: false, age_assessment_date: role.event_date }],
       },
       {
+        // A shift that already happened is checked against today, like the waiver page the reminder opens.
+        ...pending,
+        id: '00000000-0000-4000-8000-000000000027',
+        email: 'past-shift@example.invalid',
+        signups: [{ status: 'confirmed', role: { ...role, event_date: '2020-01-01' } }, { status: 'confirmed', role }],
+        waivers: [{ waiver_version: 1, declared_minor: false, age_assessment_date: '2021-01-01' }],
+      },
+      {
         ...pending,
         id: '00000000-0000-4000-8000-000000000024',
         email: 'guardian-signed@example.invalid',
