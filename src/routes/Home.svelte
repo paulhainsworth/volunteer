@@ -278,7 +278,7 @@
 
   .btn-primary,
   .retry {
-    background: var(--primary-color);
+    background: var(--primary-button-bg);
     color: #fff;
   }
 

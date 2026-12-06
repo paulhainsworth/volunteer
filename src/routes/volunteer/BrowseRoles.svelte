@@ -759,7 +759,7 @@
 
                   <div class="detail-inline">
                     <span class="icon" aria-hidden="true">👥</span>
-                    <span>{role.positions_filled} / {role.positions_total} spots filled</span>
+                    <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
                   </div>
 
                   {#if criticalOpenSpots > 0}
@@ -877,7 +877,7 @@
 
                       <div class="detail-inline">
                         <span class="icon" aria-hidden="true">👥</span>
-                        <span>{role.positions_filled} / {role.positions_total} spots filled</span>
+                        <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
                       </div>
 
                       {#if criticalOpenSpots > 0}
@@ -975,7 +975,7 @@
             <span class="icon" aria-hidden="true">👥</span>
             <div>
               <strong>Positions</strong>
-              <p>{selectedRole.positions_filled} / {selectedRole.positions_total} spots filled</p>
+              <p>{getRemainingSpots(selectedRole)} of {selectedRole.positions_total} spots open</p>
             </div>
           </div>
 
@@ -1039,11 +1039,13 @@
       <button class="modal-close" on:click={dismissPiiModal} aria-label="Close">×</button>
       <div class="modal-header">
         <h2 id="shift-signup-title">Sign up for {piiRole.name}</h2>
-        <p class="modal-subtitle">The waiver comes next. Nothing is held yet. If you are under 18, a parent or guardian signs before the seat is confirmed. The emergency contact is for race day.</p>
+        {#if !awaitingVerification}
+          <p class="modal-subtitle">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
+        {/if}
       </div>
       {#if awaitingVerification}
         <div class="modal-body" role="status">
-          <p>Check your email to finish signing up. Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
+          <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
         </div>
       {:else}
       <div class="modal-body">
@@ -1092,7 +1094,7 @@
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" on:click={dismissPiiModal} disabled={piiSubmitting}>Cancel</button>
         <button type="button" class="btn btn-primary" on:click={submitPiiModal} disabled={piiSubmitting}>
-          {piiSubmitting ? 'Signing up...' : 'Continue to Waiver'}
+          {piiSubmitting ? 'Continuing…' : 'Continue signup'}
         </button>
       </div>
       {/if}
@@ -1513,7 +1515,7 @@
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 

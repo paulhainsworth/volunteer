@@ -39,12 +39,14 @@ As of this review, the offline suite and audit links are merged. The login and s
 | Data cleanup | Operators can verify the target, preview the affected rows, and rehearse recovery on disposable data. | [#12](https://github.com/paulhainsworth/volunteer/issues/12) |
 | Event rehearsal | On an approved test environment, an organizer imports a representative CSV, checks public roles and counts, assigns a leader, and sends to test recipients. A volunteer signs in, signs a waiver, signs up, reloads, and cancels. A clinic registration and NICA export complete with fixture data. | [Original organizer requirements](PRODUCTION_PRIORITIES.md), [test plan](TEST_PLAN.md) |
 
+The [offline phone rehearsal](TEST_PLAN.md#offline-race-day-rehearsal) covers the volunteer sequence with fixtures. The hosted rehearsal still needs an identified staging frontend and database.
+
 Before promotion, record the Vercel and Supabase targets, verify migration and function versions, confirm the intended access and scheduler settings, run the build and key-route smoke checks, and document rollback. The [test plan](TEST_PLAN.md) lists remaining pure-logic and build smoke coverage.
 
 ## Phase 4 · Reduce maintenance cost
 
 Remove starter scaffolding and stale test output. Confirm the supported auth routes before removing legacy components. Consolidate roster write logic after leader assignments, organizer permissions, failure handling, and notifications have regression coverage. Keep UI polish, accessibility, and performance work tied to findings from the event rehearsal. [#10](https://github.com/paulhainsworth/volunteer/issues/10) · [#14](https://github.com/paulhainsworth/volunteer/issues/14) · [#15](https://github.com/paulhainsworth/volunteer/issues/15)
 
-Playwright checks the main routes in both themes. The [accessibility baseline](tests/accessibility/baseline.json) tracks open findings found by those scans. The Roles and Users pages delegate dialog workflows to dedicated components. See the [test plan](TEST_PLAN.md#accessibility-regression-checks) and [DEV-02](AUDIT.md#defer).
+Playwright checks the main routes in both themes and [tracks known findings](tests/accessibility/baseline.json) by route and theme. The Roles and Users pages delegate dialog workflows to dedicated components. See the [test plan](TEST_PLAN.md#accessibility-regression-checks) and [DEV-02](AUDIT.md#defer).
 
 Automatic shift reminders (7 days and 1 day before dated shifts) and volunteer shift hand-offs to a named person are approved. Both are implemented and verified offline. Reminders go live after the [shift reminder rollout](docs/operations.md#shift-reminder-rollout) and hand-offs after the [shift hand-off rollout](docs/operations.md#shift-hand-off-rollout). Both depend on the hosted release above. QR check-in, SMS, and hours tracking are out of scope for this hub. Keep event templates, expanded reporting, multi-event management, and volunteer preferences in the feature backlog until organizers confirm their priority.

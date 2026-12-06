@@ -147,7 +147,7 @@
     top: 0.75rem;
     z-index: 100;
     padding: 0.5rem 0.75rem;
-    background: var(--primary-color);
+    background: var(--primary-button-bg);
     color: #fff;
     border-radius: var(--radius-md);
     text-decoration: none;

@@ -1866,10 +1866,6 @@ import {
     flex-wrap: wrap;
   }
 
-  .domain-leader-text.no-leader {
-    color: #adb5bd;
-  }
-
   .roles-group-table {
     overflow-x: auto;
   }
@@ -2026,7 +2022,7 @@ import {
   }
 
   .no-leader {
-    color: #adb5bd;
+    color: var(--text-secondary);
     font-style: italic;
   }
 
@@ -2156,7 +2152,7 @@ import {
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 
@@ -2175,12 +2171,12 @@ import {
   }
 
   .btn-info {
-    background: #17a2b8;
+    background: #087585;
     color: white;
   }
 
   .btn-info:hover {
-    background: #138496;
+    background: #065d6b;
   }
 
   .btn-danger {

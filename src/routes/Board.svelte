@@ -355,7 +355,7 @@
   }
 
   .expand-btn {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
     border: none;
     border-radius: 50%;

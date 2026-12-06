@@ -451,7 +451,7 @@ Berkeley Omnium Volunteer Team`;
 <div class="communications-page">
   <div class="header">
     <h1>Communications</h1>
-    <p>Send emails to volunteers or <a href="#/admin/communications/website-messages">edit website messages</a>.</p>
+    <p>Send emails to volunteers or <a class="website-messages-link" href="#/admin/communications/website-messages">edit website messages</a>.</p>
   </div>
 
   {#if error}
@@ -460,7 +460,7 @@ Berkeley Omnium Volunteer Team`;
 
   {#if sendFailureRows.length > 0}
     <div class="send-diagnostics" role="region" aria-label="Send failure diagnostics">
-      <h3 class="diagnostics-title">Failure details (for debugging)</h3>
+      <h2 class="diagnostics-title">Failure details (for debugging)</h2>
       <p class="diagnostics-intro">
         Each row is one recipient. Compare <strong>profile email</strong> to <strong>Authentication → Users</strong> for the same person. The edge function logs the same request under
         <code>send-magic-link</code>.
@@ -537,7 +537,7 @@ Berkeley Omnium Volunteer Team`;
 
     <div class="email-composer">
       <div class="form-section">
-        <h3>Recipients</h3>
+        <h2>Recipients</h2>
         
         <div class="form-group">
           <label>
@@ -629,7 +629,7 @@ Berkeley Omnium Volunteer Team`;
       </div>
 
       <div class="form-section">
-        <h3>Message</h3>
+        <h2>Message</h2>
 
         <div class="merge-fields">
           <span class="merge-label">Insert:</span>
@@ -692,7 +692,7 @@ Berkeley Omnium Volunteer Team`;
     </div>
 
     <div class="help-section">
-      <h3>💡 Tips</h3>
+      <h2>💡 Tips</h2>
       <ul>
         <li>Use merge fields like <code>{'{volunteer_name}'}</code> to personalize emails</li>
         <li>
@@ -710,6 +710,10 @@ Berkeley Omnium Volunteer Team`;
 </div>
 
 <style>
+  .website-messages-link {
+    text-decoration: underline;
+  }
+
   .communications-page {
     max-width: 1000px;
     margin: 0 auto;
@@ -892,7 +896,7 @@ Berkeley Omnium Volunteer Team`;
     padding-bottom: 0;
   }
 
-  .form-section h3 {
+  .form-section h2 {
     margin: 0 0 1rem 0;
     color: var(--text-primary);
   }
@@ -960,7 +964,7 @@ Berkeley Omnium Volunteer Team`;
   }
 
   .btn-merge:hover {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
     border-color: var(--primary-color);
   }
@@ -996,7 +1000,7 @@ Berkeley Omnium Volunteer Team`;
   }
 
   .btn-primary {
-    background: #007bff;
+    background: var(--primary-button-bg);
     color: white;
   }
 
@@ -1031,7 +1035,7 @@ Berkeley Omnium Volunteer Team`;
     margin-bottom: 2rem;
   }
 
-  .help-section h3 {
+  .help-section h2 {
     margin: 0 0 1rem 0;
     color: var(--warning-text);
   }
