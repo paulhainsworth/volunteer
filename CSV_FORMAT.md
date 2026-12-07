@@ -105,9 +105,7 @@ Course Marshal - Corner 3,Sharp turn,2026-06-15,08:00,12:00,Elm & Pine,2
 ```
 
 **Copy from previous year:**
-1. Export existing roles to CSV
-2. Change the dates to new year
-3. Import back
+Use **Users → Season rollover → Copy shifts from** instead of CSV. The **Export CSV** button on Roles writes a fill report, not an importable file: it has no description, domain, or leader columns.
 
 ---
 

@@ -44,3 +44,9 @@ Adds the `shift_reminders_enabled` switch to `email_digest_settings`, the `shift
 **File:** `20261130000100_add_shift_handoffs.sql`
 
 Adds `shift_handoffs` with `create_shift_handoff`, `cancel_shift_handoff`, `get_shift_handoff`, and `accept_shift_handoff`, and extends `claim_volunteer_mail` with the hand-off notices. Apply it after `20261130000000_add_shift_reminders.sql` and redeploy `send-email`. See [shift hand-off rollout](../../docs/operations.md#shift-hand-off-rollout).
+
+## Season copy
+
+**File:** `20261207000000_add_copy_volunteer_shifts.sql`
+
+Adds `copy_volunteer_shifts(jsonb)`, which administrators call from **Users → Season rollover** to copy a past season's shifts. It inserts all rows in one transaction under an advisory lock, skips shifts that already exist with the same name, date or month, and start time, and sets `id`, `created_by`, and timestamps on the server. Apply it before deploying the frontend that calls it. See [season rollover](../../docs/operations.md#start-a-new-volunteer-roster-year).
