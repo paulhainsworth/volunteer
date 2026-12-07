@@ -17,12 +17,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Berkeley Omnium Volunteer Hub</title>
     <meta name="description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/" />
     <meta property="og:title" content="Berkeley Omnium Volunteer Hub" />
     <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
     <meta property="og:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Berkeley Omnium Volunteer Hub" />
+    <meta name="twitter:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
   </head>
   <body>
     <script>
@@ -42,6 +45,15 @@
           }
         } catch (e) {}
       })();
+    </script>
+    <main id="crawl-summary" hidden>
+      <h1>Find a volunteer shift</h1>
+      <p>Help put on the Berkeley Omnium. Find a shift that fits your schedule.</p>
+      <p>Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. Your first visit asks for an emergency contact.</p>
+      <p>Proceeds from the Berkeley Omnium support East Bay youth cycling. <a href="https://berkeleyomnium.com/impact">Where the proceeds go</a></p>
+    </main>
+    <script>
+      document.getElementById('crawl-summary')?.remove();
     </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>

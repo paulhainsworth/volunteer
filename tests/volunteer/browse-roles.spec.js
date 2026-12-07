@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, role } from '../helpers/browser.js';
 
 test('loads fill counts, filters roles, and opens signup', async ({ page, backend }) => {
@@ -108,6 +109,29 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   const favicon = await page.request.get('/favicon.svg');
   expect(favicon.ok()).toBe(true);
   expect(favicon.headers()['content-type']).toContain('image/svg+xml');
+
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toHaveCount(1);
+
+  const robots = await page.request.get('/robots.txt');
+  expect(robots.ok()).toBe(true);
+  expect(robots.headers()['content-type']).toContain('text/plain');
+  const robotsText = await robots.text();
+  expect(robotsText).toContain('Sitemap: https://volunteer.berkeleyomnium.com/sitemap.xml');
+  expect(robotsText).not.toContain('<html');
+
+  const sitemap = await page.request.get('/sitemap.xml');
+  expect(sitemap.ok()).toBe(true);
+  expect(sitemap.headers()['content-type']).toContain('xml');
+  const sitemapText = await sitemap.text();
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/</loc>');
+  expect(sitemapText).not.toContain('<html');
+
+  const rewrites = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).rewrites;
+  const sources = rewrites.map((rule) => rule.source);
+  expect(sources).toEqual(['/volunteer', '/volunteer/:path*', '/kids', '/contacts']);
+  expect(sources).not.toContain('/(.*)');
 });
 
 for (const [status, response, message] of [

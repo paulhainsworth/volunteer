@@ -53,7 +53,7 @@
   <nav class="navbar" aria-label="Main">
     <div class="nav-container">
       <a href="#/" class="nav-brand-link">
-        <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" />
+        <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
         <span class="nav-title">Omnium Volunteer Hub</span>
       </a>
 

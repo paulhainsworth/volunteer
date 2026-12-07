@@ -15,7 +15,11 @@
       "destination": "/"
     },
     {
-      "source": "/(.*)",
+      "source": "/kids",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/contacts",
       "destination": "/index.html"
     }
   ],

@@ -14,7 +14,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 
 - Install with `npm install`, start with `npm run dev`, build with `npm run build`, and serve the build locally with `npm run preview`. See [package.json](package.json) and [package-lock.json](package-lock.json).
 - Run Chromium tests with `npm test`. The other scripts are `npm run test:ui`, `npm run test:headed`, `npm run test:debug`, and `npm run test:report`. [playwright.config.js](playwright.config.js) starts Vite and uses one worker to avoid conflicts in Supabase.
-- The frontend targets Vercel. [vercel.json](vercel.json) defines the `/volunteer` rewrites, SPA fallback, and asset caching. Supabase is deployed separately. The repository documents `supabase db push` and `supabase migration up` in the [migration guide](supabase/migrations/README.md), and individual deploys such as `supabase functions deploy send-email` in the [email setup guide](EMAIL_SETUP_GUIDE.md). Confirm the database baseline and migration history before applying SQL.
+- The frontend targets Vercel. [vercel.json](vercel.json) rewrites `/volunteer`, `/kids`, and `/contacts` to the app shell and caches `/assets`. Unknown paths are not rewritten, so they 404. `public/robots.txt` and `public/sitemap.xml` are the crawl files for `https://volunteer.berkeleyomnium.com/`. Supabase is deployed separately. The repository documents `supabase db push` and `supabase migration up` in the [migration guide](supabase/migrations/README.md), and individual deploys such as `supabase functions deploy send-email` in the [email setup guide](EMAIL_SETUP_GUIDE.md). Confirm the database baseline and migration history before applying SQL.
 
 ### Directory layout
 
@@ -22,7 +22,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 .
 ├── .github/workflows/       # Scheduled NICA coach digest invocation
 ├── google-sheets-apps-script/ # Apps Script and HTML for the board view
-├── public/                 # Images and volunteer-role CSV template
+├── public/                 # Favicon, logos, crawl files, and volunteer-role CSV template
 ├── scripts/
 │   └── sql/                # Manual SQL for cron, diagnostics, and cleanup
 ├── src/
@@ -59,7 +59,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 
 | Path | Responsibility and callers |
 | --- | --- |
-| [index.html](index.html), [src/main.js](src/main.js), [src/App.svelte](src/App.svelte) | Mount the Svelte app, load global styles, initialize auth, and define hash routes. The route table includes `/volunteer`, `/signup/:id`, `/leader`, `/admin/*`, `/invite/:domainId`, `/board`, `/kids`, and `/contacts`. |
+| [index.html](index.html), [src/main.js](src/main.js), [src/App.svelte](src/App.svelte) | Mount the Svelte app, load global styles, initialize auth, and define hash routes. `index.html` includes the canonical URL and a hidden homepage summary that a blocking script removes before paint. The route table includes `/volunteer`, `/signup/:id`, `/leader`, `/admin/*`, `/invite/:domainId`, `/board`, `/kids`, and `/contacts`. |
 | [src/lib/stores/auth.js](src/lib/stores/auth.js), [src/lib/components/Layout.svelte](src/lib/components/Layout.svelte) | The app and pages consume session and profile state. Layout renders role-specific navigation. Database access is governed by Supabase policies and function-side checks. |
 | [src/lib/actions/modalDialog.js](src/lib/actions/modalDialog.js), [src/lib/stores/notifications.js](src/lib/stores/notifications.js), [src/lib/components/AppDialogs.svelte](src/lib/components/AppDialogs.svelte) | Pages open `<dialog>` elements with the `modalDialog` action, which calls `showModal()`, reports native closes, and accepts `onDismiss` for forms that check for unsaved edits. Pages call `confirmAction()` and `notify()` instead of `confirm()` and `alert()`. `App.svelte` mounts `AppDialogs` once to render the confirmation dialog and the Notifications region. |
 | [src/lib/supabaseClient.js](src/lib/supabaseClient.js), [src/lib/supabasePublic.js](src/lib/supabasePublic.js), [src/lib/supabaseUserRest.js](src/lib/supabaseUserRest.js) | The shared client handles Auth and data access. The public client serves anonymous PostgREST requests, and the user REST helper can use the persisted session token independently of Auth refresh. |
