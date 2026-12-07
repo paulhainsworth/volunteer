@@ -70,7 +70,7 @@ Run `npx --no-install playwright test tests/rehearsals --trace on` to save a tra
 | ID | Behavior | Type and proposed file | Mocks | Pass criteria | Status |
 | --- | --- | --- | --- | --- | --- |
 | P3-01 | Clean lockfile install, supported Node runtime, production build, and local preview boot. | Smoke · `tests/smoke/build.spec.js` | Synthetic build-time environment and blocked provider traffic. | Vite creates the build. The preview serves its assets and renders the app without startup errors. | Run the build locally. Automated preview boot remains open. |
-| P3-02 | Key route rendering, internal links, static assets, and Vercel rewrite configuration. | Smoke · `tests/smoke/routes.spec.js` | Explicit REST and Auth responses. External URLs are checked as references only. | Home, login, volunteer, kids, and organizer entry paths render in the built preview. Internal links and assets resolve. Rewrite assertions cover `/volunteer` and SPA fallback. | Open. |
+| P3-02 | Key route rendering, internal links, static assets, and Vercel rewrite configuration. | Smoke · `tests/smoke/routes.spec.js` | Explicit REST and Auth responses. External URLs are checked as references only. | Home, login, volunteer, kids, and organizer entry paths render in the built preview. Internal links and assets resolve. Rewrite assertions cover `/volunteer`, `/kids`, and `/contacts`, and confirm unknown paths are not rewritten to the app shell. | Open. |
 
 ## MG · Minor volunteers and parent/guardian consent
 

@@ -130,7 +130,7 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
 
   const rewrites = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).rewrites;
   const sources = rewrites.map((rule) => rule.source);
-  expect(sources).toEqual(['/volunteer', '/volunteer/:path*', '/kids', '/contacts']);
+  expect(sources).toEqual(['/volunteer', '/volunteer/:path*', '/kids', '/kids/', '/contacts', '/contacts/']);
   expect(sources).not.toContain('/(.*)');
 });
 
