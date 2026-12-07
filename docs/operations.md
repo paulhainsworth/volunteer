@@ -118,7 +118,9 @@ Run `status` to confirm the Mac monitor is still checking GitHub. The command ex
 
 [The local runner](../scripts/run-nica-monitor-local.sh) saves the latest check and alert under `~/Library/Application Support/Volunteer Hub/NICA Monitor`. It requests a desktop notification when a schedule delay, digest request failure, or GitHub metadata problem first appears. Repeated checks of the same problem stay quiet until that problem clears. Stopping and updating the monitor preserve the records. The first check after upgrading from an older version can repeat an existing alert.
 
-Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history. For clinic receipts, use the [24-hour confirmation count](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) in the approved database and correlate unrecorded confirmations with the function's redacted delivery errors. The query excludes the latest five minutes while delivery may still be in progress. Review counts and timestamps in any escalation.
+Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history.
+
+Run `python3 scripts/check-clinic-confirmations.py` with a `psql` connection configured for the approved database. The [read-only report](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) counts registrations in the last 24 hours and gives the most recent five minutes for delivery to finish. The check exits 0 when every registration in that window has a recorded confirmation, 1 when any confirmation is unrecorded, or 2 when counts cannot be verified. Route nonzero results to the communications owner. Correlate unrecorded confirmations with the function's redacted delivery errors before resending.
 
 ## Shift reminder rollout
 

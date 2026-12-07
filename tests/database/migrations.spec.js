@@ -162,6 +162,24 @@ test('notification scheduler inventory reports jobs and recent run counts withou
   expect(withHistory.stdout).not.toMatch(/fixture return message|unrelated-job|history table is unavailable/);
 });
 
+test('clinic confirmation counts include only mature registrations from the last day', () => {
+  const database = 'clinic_confirmation_monitor_fixture';
+  const created = sql('postgres', ['-c', `CREATE DATABASE ${database}`]);
+  expect(created.status, created.stderr).toBe(0);
+  const fixture = sql(database, ['-c', `
+    CREATE TABLE kids_clinic_signups (created_at timestamptz, confirmation_email_sent_at timestamptz);
+    INSERT INTO kids_clinic_signups VALUES
+      (now() - interval '10 minutes', now()),
+      (now() - interval '12 hours', null),
+      (now() - interval '1 minute', null),
+      (now() - interval '25 hours', null);
+  `]);
+  expect(fixture.status, fixture.stderr).toBe(0);
+  const report = sql(database, ['--quiet', '--csv', '-f', '/repo/scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql']);
+  expect(report.status, report.stderr).toBe(0);
+  expect(report.stdout.trim()).toBe('registrations,recorded_confirmations,unrecorded_confirmations\n2,1,1');
+});
+
 test('alternate NICA scheduler validates Vault entries before registering a digest job', () => {
   const database = 'nica_scheduler_fixture';
   const setup = '/repo/scripts/sql/SETUP_NICA_COACH_DIGEST_CRON.sql';

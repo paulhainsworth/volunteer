@@ -120,7 +120,7 @@ The security changes and the Vercel deployment pause are merged. The disposable 
 | Issue | Remaining verification |
 | --- | --- |
 | [#6](https://github.com/paulhainsworth/volunteer/issues/6) | Approved hosted target, migration ledger and staged upgrade. |
-| [#13](https://github.com/paulhainsworth/volunteer/issues/13) | Local checks covered the monitor, alternate scheduler, NICA duplicate protection, and exact credential checks across the three scheduled mail handlers. Confirm hosted scheduler credentials, scheduler ownership, and the shared alert recipient. |
+| [#13](https://github.com/paulhainsworth/volunteer/issues/13) | Local checks cover the NICA monitor, alternate scheduler, digest duplicate protection, and scheduled mail credentials. The clinic confirmation check reports counts and exits nonzero for missing confirmation records or unavailable counts. Hosted scheduler ownership and shared alert routing remain open. |
 | [#16](https://github.com/paulhainsworth/volunteer/issues/16) | Verify a named administrator can sign in, then retire any historical shared account. |
 | [#17](https://github.com/paulhainsworth/volunteer/issues/17) | Verify the staged relay, staff delivery and the four volunteer notification flows. |
 | [#18](https://github.com/paulhainsworth/volunteer/issues/18) | Confirm effective directory access for administrators and volunteer leaders. |
