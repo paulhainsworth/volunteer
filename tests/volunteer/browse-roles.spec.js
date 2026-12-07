@@ -104,6 +104,7 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   await expect(page.getByText('$28,610')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
+  await expect(page.locator('.nav-brand-link')).toHaveAttribute('href', '#/');
   await expect(page).toHaveTitle('Berkeley Omnium Volunteer Hub');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling.');
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
@@ -177,6 +178,12 @@ test('kids and board pages keep their own canonical URL', async ({ page, backend
   await expect(page.locator('#crawl-summary')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Board of Directors' })).toHaveCount(1);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/board');
+  await expect(page.locator('.nav-brand-link')).toHaveAttribute('href', '/#/');
+  await expect(page.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/#/auth/login');
+  await page.locator('.nav-brand-link').click();
+  await expect(page).toHaveURL(/\/#\/$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
+  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
 });
 
 for (const [status, response, message] of [

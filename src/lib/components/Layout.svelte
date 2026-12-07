@@ -24,7 +24,8 @@
     } finally {
       showMobileMenu = false;
       signingOut = false;
-      push('/auth/login');
+      if (onAppShell()) push('/auth/login');
+      else window.location.assign('/#/auth/login');
     }
   }
 
@@ -34,6 +35,18 @@
 
   function handleNavClick() {
     showMobileMenu = false;
+  }
+
+  // Kids and board are separate documents. A hash-only link would leave their title and canonical in place after the view changes.
+  function onAppShell() {
+    let path = window.location.pathname;
+    if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length) || '/';
+    if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+    return path === '/' || path === '/contacts' || path === '';
+  }
+
+  function navHref(route) {
+    return onAppShell() ? `#${route}` : `/#${route}`;
   }
 
   function handleMenuKeydown(event) {
@@ -52,7 +65,7 @@
   {#if !isKidsLanding}
   <nav class="navbar" aria-label="Main">
     <div class="nav-container">
-      <a href="#/" class="nav-brand-link">
+      <a href={navHref('/')} class="nav-brand-link">
         <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
         <span class="nav-title">Omnium Volunteer Hub</span>
       </a>
@@ -74,18 +87,18 @@
         <div id="main-navigation" class="nav-menu" class:active={showMobileMenu}>
         {#if $auth.user}
           {#if $auth.isAdmin}
-            <a href="#/admin" class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
-            <a href="#/admin/roles" class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
-            <a href="#/admin/domains" class="nav-link" aria-current={$location === '/admin/domains' ? 'page' : undefined} on:click={handleNavClick}>Domains</a>
-            <a href="#/admin/volunteers" class="nav-link" aria-current={$location === '/admin/volunteers' ? 'page' : undefined} on:click={handleNavClick}>Users</a>
-            <a href="#/admin/communications" class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
+            <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
+            <a href={navHref('/admin/roles')} class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
+            <a href={navHref('/admin/domains')} class="nav-link" aria-current={$location === '/admin/domains' ? 'page' : undefined} on:click={handleNavClick}>Domains</a>
+            <a href={navHref('/admin/volunteers')} class="nav-link" aria-current={$location === '/admin/volunteers' ? 'page' : undefined} on:click={handleNavClick}>Users</a>
+            <a href={navHref('/admin/communications')} class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
           {:else if $auth.profile?.role === 'volunteer_leader'}
-            <a href="#/leader" class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
-            <a href="#/volunteer" class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
-            <a href="#/my-signups" class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {:else}
-            <a href="#/volunteer" class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
-            <a href="#/my-signups" class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {/if}
           
           <button class="theme-toggle" on:click={() => theme.toggle()} aria-label={themeLabel} aria-pressed={$theme === 'dark'} title={themeLabel}>
@@ -97,7 +110,7 @@
           </button>
           
           <div class="nav-user">
-            <a href="#/profile" class="user-email" title="Edit Profile" on:click={handleNavClick}>
+            <a href={navHref('/profile')} class="user-email" title="Edit Profile" on:click={handleNavClick}>
               {$auth.profile?.email}
             </a>
             <button type="button" class="btn-link" on:click={handleSignOut} disabled={signingOut}>
@@ -105,7 +118,7 @@
             </button>
           </div>
         {:else}
-          <a href="#/auth/login" class="nav-link" aria-current={$location === '/auth/login' ? 'page' : undefined} on:click={handleNavClick}>Sign In</a>
+          <a href={navHref('/auth/login')} class="nav-link" aria-current={$location === '/auth/login' ? 'page' : undefined} on:click={handleNavClick}>Sign In</a>
           
           <button class="theme-toggle" on:click={() => theme.toggle()} aria-label={themeLabel} aria-pressed={$theme === 'dark'} title={themeLabel}>
             {#if $theme === 'light'}
