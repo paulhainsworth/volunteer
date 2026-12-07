@@ -35,7 +35,7 @@ As of this review, the offline suite and audit links are merged. The login and s
 
 | Deliverable | Complete when | Tracking |
 | --- | --- | --- |
-| Delivery and monitoring | Each event has one intended notification path. A designated owner can see failed delivery and missed digests. | [#9](https://github.com/paulhainsworth/volunteer/issues/9), [#13](https://github.com/paulhainsworth/volunteer/issues/13) |
+| Delivery and monitoring | Each event has one intended notification path. Local checks cover the NICA monitor, database inventory, alternate scheduler setup, digest duplicate protection, and scheduler credentials. Inventory hosted jobs and confirm their configured credentials before rollout. Verify hosted delivery monitoring and choose a shared alert recipient. | [#9](https://github.com/paulhainsworth/volunteer/issues/9), [#13](https://github.com/paulhainsworth/volunteer/issues/13) |
 | Data cleanup | Operators can verify the target, preview the affected rows, and rehearse recovery on disposable data. | [#12](https://github.com/paulhainsworth/volunteer/issues/12) |
 | Event rehearsal | On an approved test environment, an organizer imports a representative CSV, checks public roles and counts, assigns a leader, and sends to test recipients. A volunteer signs in, signs a waiver, signs up, reloads, and cancels. A clinic registration and NICA export complete with fixture data. | [Original organizer requirements](PRODUCTION_PRIORITIES.md), [test plan](TEST_PLAN.md) |
 

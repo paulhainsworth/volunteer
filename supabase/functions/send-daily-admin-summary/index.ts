@@ -1,6 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
+
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL = Deno.env.get('DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -10,27 +12,6 @@ const PACIFIC_TZ = 'America/Los_Angeles'
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
-
-function decodeJwtPayload(token: string) {
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
-    return JSON.parse(atob(padded))
-  } catch (_) {
-    return null
-  }
-}
-
-function isAuthorizedServiceRoleToken(token: string) {
-  if (!token) return false
-  if (token === SUPABASE_SERVICE_ROLE_KEY) return true
-  const payload = decodeJwtPayload(token)
-  if (!payload) return false
-  const expectedRef = new URL(SUPABASE_URL).hostname.split('.')[0]
-  return payload.role === 'service_role' && payload.ref === expectedRef
 }
 
 type SummaryMetrics = {
@@ -260,10 +241,7 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  const authHeader = req.headers.get('authorization') || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-
-  if (!isAuthorizedServiceRoleToken(token)) {
+  if (!hasSchedulerCredential(req.headers, SUPABASE_SERVICE_ROLE_KEY)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
