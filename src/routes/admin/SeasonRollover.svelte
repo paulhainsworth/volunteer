@@ -113,10 +113,12 @@
     copyError = '';
     try {
       // One insert, so either every shift is created or none is.
-      const { data, error: insertError } = await supabase.from('volunteer_roles').insert(copyPlan.rows).select('id');
+      const { error: insertError } = await supabase.from('volunteer_roles').insert(copyPlan.rows);
       if (insertError) throw insertError;
-      copySuccess = `Copied ${data?.length ?? copyPlan.rows.length} shifts to ${copyToYear}. Review them under Roles.`;
-      targetShifts = await readSeasonShifts(copyToYear);
+      const count = copyPlan.rows.length;
+      // Track the new rows locally so a second copy skips them without another read that could fail.
+      targetShifts = [...targetShifts, ...copyPlan.rows];
+      copySuccess = `Copied ${count} ${count === 1 ? 'shift' : 'shifts'} to ${copyToYear}. Review them under Roles.`;
       copyConfirmed = false;
     } catch {
       copyError = 'Could not copy the shifts. Nothing was created. Try again.';
