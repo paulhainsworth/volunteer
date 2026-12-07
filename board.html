@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="color-scheme"]').content = 'light';
+        }
+      } catch {
+        // Keep the default when browser storage is unavailable.
+      }
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Board of Directors</title>
+    <meta name="description" content="Board of Directors of the Berkeley Bicycle Club." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/board" />
+    <meta property="og:title" content="Board of Directors" />
+    <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
+    <meta property="og:description" content="Board of Directors of the Berkeley Bicycle Club." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/board" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Racers climbing Grizzly Peak Boulevard during the Berkeley Hills Road Race" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Board of Directors" />
+    <meta name="twitter:description" content="Board of Directors of the Berkeley Bicycle Club." />
+    <meta name="twitter:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://volunteer.berkeleyomnium.com/board#webpage",
+        "url": "https://volunteer.berkeleyomnium.com/board",
+        "name": "Board of Directors"
+      }
+    </script>
+  </head>
+  <body>
+    <script src="/route-boot.js"></script>
+    <main id="crawl-summary">
+      <h1>Board of Directors</h1>
+      <h2>Todd Brydon</h2>
+      <p>Board Member</p>
+      <h2>Justin Sowa</h2>
+      <p>Board Member</p>
+      <h2>Jason Tang</h2>
+      <p>Board Member</p>
+      <h2>Maya Wolf</h2>
+      <p>Co-President</p>
+      <h2>Todd Edmister</h2>
+      <p>Board Member</p>
+      <h2>Paul Hainsworth</h2>
+      <p>Co-President</p>
+      <h2>Beth Zacherle</h2>
+      <p>Board Member</p>
+      <h2>Christopher Lee</h2>
+      <p>Board Member</p>
+      <h2>Hussein Jamsheed</h2>
+      <p>Board Member</p>
+      <h2>Deepak</h2>
+      <p>Treasurer</p>
+    </main>
+    <script>
+      document.getElementById('crawl-summary')?.remove();
+    </script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

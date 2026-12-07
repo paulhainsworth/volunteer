@@ -10,61 +10,35 @@
   // Routes
   import Home from './routes/Home.svelte';
   import Login from './routes/auth/Login.svelte';
-  
-  // Volunteer routes
-  import BrowseRoles from './routes/volunteer/BrowseRoles.svelte';
-  import VolunteerSignup from './routes/volunteer/Signup.svelte';
-  import SignWaiver from './routes/volunteer/SignWaiver.svelte';
-  import MySignups from './routes/volunteer/MySignups.svelte';
-  import Handoff from './routes/volunteer/Handoff.svelte';
+  import { wrap } from 'svelte-spa-router/wrap';
   import { takePendingHandoff } from './lib/handoffs';
-  
-  // Admin routes
-  import AdminDashboard from './routes/admin/Dashboard.svelte';
-  import RolesList from './routes/admin/RolesList.svelte';
-  import VolunteersList from './routes/admin/VolunteersList.svelte';
-  import SeasonRollover from './routes/admin/SeasonRollover.svelte';
-  import Communications from './routes/admin/Communications.svelte';
-  import WebsiteMessages from './routes/admin/WebsiteMessages.svelte';
-  import Domains from './routes/admin/Domains.svelte';
-  
-  // Volunteer Leader routes
-  import LeaderDashboard from './routes/leader/Dashboard.svelte';
-  import DomainInvite from './routes/invite/Domain.svelte';
-  
-  // Profile
-  import Profile from './routes/Profile.svelte';
-  import Onboarding from './routes/Onboarding.svelte';
-  
-  // Board
-  import Board from './routes/Board.svelte';
-  import KidsClinic from './routes/KidsClinic.svelte';
-  import Contacts from './routes/Contacts.svelte';
+
+  const load = (loader) => wrap({ asyncComponent: loader });
 
   const routes = {
     '/': Home,
     '/auth/login': Login,
-    '/volunteer': BrowseRoles,
-    '/volunteer/waiver': SignWaiver,
-    '/signup/:id': VolunteerSignup,
-    '/signup/:id/*': VolunteerSignup,
-    '/my-signups': MySignups,
-    '/handoff/:id': Handoff,
-    '/profile': Profile,
-    '/onboarding': Onboarding,
-    '/leader': LeaderDashboard,
-    '/invite/:domainId': DomainInvite,
-    '/admin': AdminDashboard,
-    '/admin/roles': RolesList,
-    '/admin/roles/:id': RolesList,
-    '/admin/volunteers': VolunteersList,
-    '/admin/volunteers/season': SeasonRollover,
-    '/admin/domains': Domains,
-    '/admin/communications': Communications,
-    '/admin/communications/website-messages': WebsiteMessages,
-    '/board': Board,
-    '/kids': KidsClinic,
-    '/contacts': Contacts
+    '/volunteer': load(() => import('./routes/volunteer/BrowseRoles.svelte')),
+    '/volunteer/waiver': load(() => import('./routes/volunteer/SignWaiver.svelte')),
+    '/signup/:id': load(() => import('./routes/volunteer/Signup.svelte')),
+    '/signup/:id/*': load(() => import('./routes/volunteer/Signup.svelte')),
+    '/my-signups': load(() => import('./routes/volunteer/MySignups.svelte')),
+    '/handoff/:id': load(() => import('./routes/volunteer/Handoff.svelte')),
+    '/profile': load(() => import('./routes/Profile.svelte')),
+    '/onboarding': load(() => import('./routes/Onboarding.svelte')),
+    '/leader': load(() => import('./routes/leader/Dashboard.svelte')),
+    '/invite/:domainId': load(() => import('./routes/invite/Domain.svelte')),
+    '/admin': load(() => import('./routes/admin/Dashboard.svelte')),
+    '/admin/roles': load(() => import('./routes/admin/RolesList.svelte')),
+    '/admin/roles/:id': load(() => import('./routes/admin/RolesList.svelte')),
+    '/admin/volunteers': load(() => import('./routes/admin/VolunteersList.svelte')),
+    '/admin/volunteers/season': load(() => import('./routes/admin/SeasonRollover.svelte')),
+    '/admin/domains': load(() => import('./routes/admin/Domains.svelte')),
+    '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
+    '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
+    '/board': load(() => import('./routes/Board.svelte')),
+    '/kids': load(() => import('./routes/KidsClinic.svelte')),
+    '/contacts': load(() => import('./routes/Contacts.svelte'))
   };
 
   onMount(() => {

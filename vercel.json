@@ -16,11 +16,19 @@
     },
     {
       "source": "/kids",
-      "destination": "/index.html"
+      "destination": "/kids.html"
     },
     {
       "source": "/kids/",
-      "destination": "/index.html"
+      "destination": "/kids.html"
+    },
+    {
+      "source": "/board",
+      "destination": "/board.html"
+    },
+    {
+      "source": "/board/",
+      "destination": "/board.html"
     },
     {
       "source": "/contacts",

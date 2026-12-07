@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="color-scheme"]').content = 'light';
+        }
+      } catch {
+        // Keep the default when browser storage is unavailable.
+      }
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Free Kids Skills Clinic and Race</title>
+    <meta name="description" content="Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium. Sunday April 19, 2026. Ohlone Park (McGee/Hearst)." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/kids" />
+    <meta property="og:title" content="Free Kids Skills Clinic and Race" />
+    <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
+    <meta property="og:description" content="Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium. Sunday April 19, 2026. Ohlone Park (McGee/Hearst)." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/kids" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Racers climbing Grizzly Peak Boulevard during the Berkeley Hills Road Race" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Free Kids Skills Clinic and Race" />
+    <meta name="twitter:description" content="Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium. Sunday April 19, 2026. Ohlone Park (McGee/Hearst)." />
+    <meta name="twitter:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://volunteer.berkeleyomnium.com/kids#webpage",
+        "url": "https://volunteer.berkeleyomnium.com/kids",
+        "name": "Free Kids Skills Clinic and Race",
+        "description": "Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium. Sunday April 19, 2026. Ohlone Park (McGee/Hearst)."
+      }
+    </script>
+  </head>
+  <body>
+    <script src="/route-boot.js"></script>
+    <main id="crawl-summary">
+      <h1>Free Kids Skills Clinic and Race</h1>
+      <p>Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium</p>
+      <p>Sunday April 19, 2026</p>
+      <p>Ohlone Park (McGee/Hearst)</p>
+    </main>
+    <script>
+      document.getElementById('crawl-summary')?.remove();
+    </script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
