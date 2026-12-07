@@ -5,6 +5,8 @@
   import { supabase } from '../../lib/supabaseClient';
   import { readVolunteerSeason } from '../../lib/volunteerSeason';
   import { withSupabaseReadTimeout } from '../../lib/utils/withTimeout';
+  import { formatEventDateInPacific } from '../../lib/utils/timeDisplay';
+  import { buildSeasonCopy, seasonEventDays, seasonFilter } from '../../lib/seasonCopy';
 
   let activeYear = null;
   let nextYear;
@@ -16,6 +18,21 @@
   let error = '';
   let success = '';
 
+  let copyFromYear;
+  let loadedCopyYear;
+  let sourceShifts = [];
+  let targetShifts = [];
+  let eventDays = [];
+  let copyConfirmed = false;
+  let copyError = '';
+  let copySuccess = '';
+
+  $: copyToYear = loadedCopyYear ? loadedCopyYear + 1 : undefined;
+  $: newDates = Object.fromEntries(eventDays.map((day) => [day.date, day.newDate]));
+  $: dateProblems = eventDays.filter((day) => !day.newDate || !day.newDate.startsWith(`${copyToYear}-`));
+  $: copyPlan = loadedCopyYear ? buildSeasonCopy(sourceShifts, newDates, targetShifts) : { rows: [], skipped: 0 };
+  $: monthOnly = sourceShifts.filter((shift) => !shift.event_date).length;
+  $: if (copyFromYear !== loadedCopyYear) copyConfirmed = false;
   onMount(async () => {
     const session = await auth.ensureAdminRouteReady();
     if (!session.isAdmin) {
@@ -27,6 +44,7 @@
       if (!season) throw new Error('Roster season settings are unavailable. Check the database setup.');
       activeYear = season.active_year;
       nextYear = Math.max(new Date().getFullYear(), activeYear ?? 0) + 1;
+      copyFromYear = nextYear - 1;
       ready = true;
     } catch (err) {
       error = err.message || 'Could not load the roster season.';
@@ -54,6 +72,54 @@
       previewYear = requestedYear;
     } catch {
       error = 'Could not preview the rollover. Try again.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function readSeasonShifts(year) {
+    const { data, error: readError } = await withSupabaseReadTimeout(
+      () => supabase.from('volunteer_roles').select('*').or(seasonFilter(year)).order('event_date').order('start_time'),
+      'volunteerSeason.copyRead'
+    );
+    if (readError) throw readError;
+    return data ?? [];
+  }
+
+  async function loadCopySource() {
+    if (busy) return;
+    busy = true;
+    copyError = '';
+    copySuccess = '';
+    copyConfirmed = false;
+    const year = copyFromYear;
+    try {
+      const [source, target] = await Promise.all([readSeasonShifts(year), readSeasonShifts(year + 1)]);
+      sourceShifts = source;
+      targetShifts = target;
+      eventDays = seasonEventDays(source);
+      loadedCopyYear = year;
+    } catch {
+      loadedCopyYear = undefined;
+      copyError = 'Could not load that season’s shifts. Try again.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function copyShifts() {
+    if (busy || !copyConfirmed || dateProblems.length || !copyPlan.rows.length || copyFromYear !== loadedCopyYear) return;
+    busy = true;
+    copyError = '';
+    try {
+      // One insert, so either every shift is created or none is.
+      const { data, error: insertError } = await supabase.from('volunteer_roles').insert(copyPlan.rows).select('id');
+      if (insertError) throw insertError;
+      copySuccess = `Copied ${data?.length ?? copyPlan.rows.length} shifts to ${copyToYear}. Review them under Roles.`;
+      targetShifts = await readSeasonShifts(copyToYear);
+      copyConfirmed = false;
+    } catch {
+      copyError = 'Could not copy the shifts. Nothing was created. Try again.';
     } finally {
       busy = false;
     }
@@ -93,16 +159,76 @@
   <a class="back" href="#/admin/volunteers">Back to Users</a>
   <h1>Season rollover</h1>
   <p class="intro">
-    Choose the first year to show on the active roster. Earlier dated shifts move to history.
+    Copy last season’s shifts to new dates, then choose the first year to show on the active roster. Earlier dated shifts move to history.
     Regular volunteers with only earlier confirmed shifts move to the archived list until they
     take a new shift. Accounts, waivers, and leadership assignments are preserved.
   </p>
 
   {#if ready}
+    <form on:submit|preventDefault={loadCopySource}>
+      <h2 id="copy-heading">Copy shifts from a past season</h2>
+      <p class="hint">Copies each shift with its domain, leader, times, and spots into the next year. Signups are not copied.</p>
+      <label for="copy-from-year">Copy shifts from</label>
+      <div class="form-row">
+        <input id="copy-from-year" type="number" min="2001" max="2099" required bind:value={copyFromYear} disabled={busy} />
+        <button type="submit" class="btn" disabled={busy}>Load shifts</button>
+      </div>
+    </form>
+
+    {#if loadedCopyYear && copyFromYear === loadedCopyYear}
+      <section aria-labelledby="copy-plan">
+        <h2 id="copy-plan">Copy {loadedCopyYear} shifts to {copyToYear}</h2>
+        {#if !sourceShifts.length}
+          <p class="hint">No dated or month-only shifts found in {loadedCopyYear}.</p>
+        {:else}
+          {#if eventDays.length}
+            <p class="hint">Each event day moves to the same weekday next year. Change a date if the event moves.</p>
+            <ul class="days">
+              {#each eventDays as day (day.date)}
+                <li>
+                  <label for={`new-date-${day.date}`}>New date for {formatEventDateInPacific(day.date, 'long')} ({day.shifts} {day.shifts === 1 ? 'shift' : 'shifts'})</label>
+                  <input id={`new-date-${day.date}`} type="date" required bind:value={day.newDate} disabled={busy}
+                    aria-invalid={dateProblems.includes(day)} aria-describedby={dateProblems.includes(day) ? `date-error-${day.date}` : undefined} />
+                  {#if dateProblems.includes(day)}
+                    <p class="error" id={`date-error-${day.date}`}>Choose a date in {copyToYear}.</p>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <ul>
+            <li>{copyPlan.rows.length} {copyPlan.rows.length === 1 ? 'shift' : 'shifts'} will be created.</li>
+            {#if monthOnly}<li>Month-only shifts keep their month in {copyToYear}.</li>{/if}
+            {#if copyPlan.skipped}<li>{copyPlan.skipped} already {copyPlan.skipped === 1 ? 'exists' : 'exist'} in {copyToYear} and will be skipped.</li>{/if}
+          </ul>
+          {#if copyPlan.rows.length}
+            <details>
+              <summary>Shifts to create</summary>
+              <ul class="plan">
+                {#each copyPlan.rows as row, index (index)}
+                  <li>{row.name} · {row.event_date ? formatEventDateInPacific(row.event_date, 'long') : row.completion_month.slice(0, 7)}</li>
+                {/each}
+              </ul>
+            </details>
+            <label class="confirm">
+              <input type="checkbox" bind:checked={copyConfirmed} disabled={busy} />
+              Confirm copying {copyPlan.rows.length} {copyPlan.rows.length === 1 ? 'shift' : 'shifts'} to {copyToYear}
+            </label>
+            <button type="button" class="btn" on:click={copyShifts} disabled={busy || !copyConfirmed || dateProblems.length > 0}>
+              Copy {copyPlan.rows.length} {copyPlan.rows.length === 1 ? 'shift' : 'shifts'}
+            </button>
+          {/if}
+        {/if}
+      </section>
+    {/if}
+    {#if copySuccess}<p class="success" role="status">{copySuccess}</p>{/if}
+    {#if copyError}<p class="error" role="alert">{copyError}</p>{/if}
+
     {#if activeYear}
       <p class="active-season">The active roster starts in <strong>{activeYear}</strong>.</p>
     {/if}
     <form on:submit|preventDefault={previewRollover}>
+      <h2 id="start-heading">Start a new roster year</h2>
       <label for="next-roster-year">New roster year</label>
       <div class="form-row">
         <input id="next-roster-year" type="number" min={activeYear ? activeYear + 1 : 2001} max="2100" required bind:value={nextYear} disabled={busy || activeYear === 2100} />
@@ -174,15 +300,59 @@
     font-weight: 600;
   }
 
-  input[type="number"] {
+  h2 {
+    font-size: 1.15rem;
+    margin: 0 0 0.5rem;
+  }
+
+  .hint {
+    color: var(--text-muted);
+    margin: 0 0 0.75rem;
+  }
+
+  .days {
+    list-style: none;
+    margin: 0 0 1rem;
+    padding: 0;
+    color: inherit;
+  }
+
+  .days li {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .days .error {
+    margin: 0;
+  }
+
+  .plan {
+    max-height: 16rem;
+    overflow-y: auto;
+  }
+
+  details {
+    margin-bottom: 1rem;
+  }
+
+  input[type="number"],
+  input[type="date"] {
     background: var(--bg-primary);
     color: var(--text-primary);
     border: 1px solid var(--input-border);
     border-radius: 6px;
     min-height: 44px;
-    width: 8rem;
     padding: 0.5rem;
     font-size: 1rem;
+  }
+
+  input[type="number"] {
+    width: 8rem;
+  }
+
+  input[type="date"] {
+    max-width: 14rem;
   }
 
   ul {

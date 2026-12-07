@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Season copy
+
+Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "copies last season|previews and starts the 2027 roster"`. A pass means each event day defaults to the same weekday about a year later, including the early-January case, an out-of-year date blocks copying with a field error, one insert creates the planned shifts with domain and leader kept and database-managed fields dropped, and a repeated copy creates nothing. Admin access to inserts is enforced by the existing role policies.
+
 ## Admin dashboard shortcuts
 
 Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "dashboard|waiver reminders|expands and collapses a role"` for the dashboard and its destination controls. A staffing link must expand and focus only the selected shift roster. The waiver shortcut must select eligible recipients, start with a blank message, and make no mail requests when opened.

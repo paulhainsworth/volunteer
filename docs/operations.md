@@ -4,7 +4,9 @@ Use the [production readiness roadmap](../PRODUCTION_READINESS_ROADMAP.md) for r
 
 ## Start a new volunteer roster year
 
-As an administrator, open **Users → Season rollover**, enter the first active roster year, and select **Preview rollover**. Review the shift, volunteer, and staff counts. Confirm and start the new roster when you are ready. For 2027, shifts scheduled before January 1, 2027 move to history. Fully undated shifts stay available and can be scheduled separately.
+To reuse last year's shifts, first open **Users → Season rollover**, enter the year in **Copy shifts from**, and select **Load shifts**. Each event day defaults to the same weekday about a year later, such as Saturday, June 13, 2026 to Saturday, June 12, 2027. Change any date if the event moves. Month-only shifts keep their month. Review the count and list, confirm, and select **Copy**. The shifts are created together with the same domain, leader, times, location, and spots, and without signups. A shift already present in the new year with the same name, date, and start time is skipped, so copying twice adds nothing.
+
+Then start the new roster. On the same page, enter the first active roster year, and select **Preview rollover**. Review the shift, volunteer, and staff counts. Confirm and start the new roster when you are ready. For 2027, shifts scheduled before January 1, 2027 move to history. Fully undated shifts stay available and can be scheduled separately.
 
 Volunteers with only prior confirmed shifts move to **Users → View archived volunteers** and are excluded from the default mailing lists. A confirmed active-season signup brings them back. Admins and volunteer leaders keep their roles and team assignments. Accounts, signups, and waivers stay on file. The roster year and the year in website messages are set independently.
 

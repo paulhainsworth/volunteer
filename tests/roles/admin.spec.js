@@ -233,6 +233,81 @@ test('admin previews and starts the 2027 roster while keeping staff and returnin
   await expect(priorVolunteer).toBeVisible();
 });
 
+test('admin copies last season’s shifts to the same weekend next year, with editable dates', async ({ page, backend }) => {
+  const shift = (id, name, fields) => ({
+    id: `00000000-0000-4000-8000-0000000002${id}`, name, description: `${name} duties`, start_time: '08:00:00', end_time: '10:00:00',
+    location: 'Grizzly Peak', positions_total: 2, leader_id: 'leader-1', domain_id: 'domain-1', created_by: 'old-admin',
+    created_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', event_date: null, completion_month: null, ...fields,
+  });
+  const lastSeason = [
+    shift('01', 'New Year ride marshal', { event_date: '2026-01-01' }),
+    shift('02', 'Registration', { event_date: '2026-06-13' }),
+    shift('03', 'Course marshal', { event_date: '2026-06-13', domain_id: 'domain-2', leader_id: null }),
+    shift('04', 'Takedown', { event_date: '2026-06-14' }),
+    shift('05', 'Source hay bales', { completion_month: '2026-05-01', start_time: null, end_time: null }),
+  ];
+  const alreadyCopied = [shift('10', 'Takedown', { event_date: '2027-06-13' })];
+  const inserted = [];
+  backend.handle('GET', roles, (request, url) => {
+    const filter = url.searchParams.get('or') ?? '';
+    return { body: filter.includes('2026-01-01') ? lastSeason : [...alreadyCopied, ...inserted] };
+  });
+  backend.handle('POST', roles, (request) => {
+    const rows = request.postDataJSON();
+    inserted.push(...rows);
+    return { status: 201, body: rows.map((row, index) => ({ id: `new-${index}` })) };
+  });
+
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  await page.goto('/#/admin/volunteers/season');
+  await expect(page.getByLabel('Copy shifts from')).toHaveValue(String(new Date().getFullYear()));
+  await page.getByLabel('Copy shifts from').fill('2026');
+  await page.getByRole('button', { name: 'Load shifts' }).click();
+
+  const plan = page.getByRole('region', { name: 'Copy 2026 shifts to 2027' });
+  const saturday = plan.getByLabel(/New date for Saturday, June 13, 2026 \(2 shifts\)/);
+  const sunday = plan.getByLabel(/New date for Sunday, June 14, 2026 \(1 shift\)/);
+  await expect(saturday).toHaveValue('2027-06-12');
+  await expect(sunday).toHaveValue('2027-06-13');
+  // 52 weeks after Jan 1 is still in the same year, so the default moves one more week.
+  await expect(plan.getByLabel(/New date for Thursday, January 1, 2026/)).toHaveValue('2027-01-07');
+  await expect(plan).toContainText('4 shifts will be created.');
+  await expect(plan).toContainText('1 already exists in 2027 and will be skipped.');
+  await expect(plan).toContainText('Month-only shifts keep their month in 2027.');
+
+  await saturday.fill('2026-06-20');
+  await expect(plan.getByText('Choose a date in 2027.')).toBeVisible();
+  await expect(saturday).toHaveAttribute('aria-invalid', 'true');
+  await saturday.fill('2027-06-19');
+  await expect(plan.getByText('Choose a date in 2027.')).toHaveCount(0);
+
+  const copy = plan.getByRole('button', { name: 'Copy 4 shifts' });
+  await expect(copy).toBeDisabled();
+  expect(backend.calls('POST', roles)).toBe(0);
+  await plan.getByLabel('Confirm copying 4 shifts to 2027').check();
+  await copy.click();
+  await expect(page.getByRole('status')).toContainText('Copied 4 shifts to 2027.');
+  expect(backend.calls('POST', roles)).toBe(1);
+
+  expect(inserted.map(({ name, event_date, completion_month }) => [name, event_date, completion_month])).toEqual([
+    ['New Year ride marshal', '2027-01-07', null],
+    ['Registration', '2027-06-19', null],
+    ['Course marshal', '2027-06-19', null],
+    ['Source hay bales', null, '2027-05-01'],
+  ]);
+  expect(inserted[1]).toMatchObject({ leader_id: 'leader-1', domain_id: 'domain-1', start_time: '08:00:00', positions_total: 2, location: 'Grizzly Peak' });
+  expect(inserted[2]).toMatchObject({ leader_id: null, domain_id: 'domain-2' });
+  for (const row of inserted) {
+    for (const field of ['id', 'created_at', 'updated_at', 'created_by']) expect(row).not.toHaveProperty(field);
+  }
+
+  // Copying again finds every shift already in 2027 and creates nothing.
+  await expect(plan).toContainText('0 shifts will be created.');
+  await expect(plan).toContainText('5 already exist in 2027 and will be skipped.');
+  await expect(plan.getByRole('button', { name: /Copy \d+ shift/ })).toHaveCount(0);
+});
+
 test('admin finds past assignments across active and archived volunteers', async ({ page, backend }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
   await signInFixture(page, backend, 'admin');
