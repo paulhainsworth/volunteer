@@ -5,7 +5,7 @@
   import { supabase } from '../../lib/supabaseClient';
   import { readVolunteerSeason } from '../../lib/volunteerSeason';
   import { withSupabaseReadTimeout } from '../../lib/utils/withTimeout';
-  import { formatEventDateInPacific } from '../../lib/utils/timeDisplay';
+  import { formatEventDateInPacific, getTodayDateInPacific } from '../../lib/utils/timeDisplay';
   import { buildSeasonCopy, seasonEventDays, seasonFilter } from '../../lib/seasonCopy';
 
   let activeYear = null;
@@ -44,12 +44,27 @@
       if (!season) throw new Error('Roster season settings are unavailable. Check the database setup.');
       activeYear = season.active_year;
       nextYear = Math.max(new Date().getFullYear(), activeYear ?? 0) + 1;
-      copyFromYear = nextYear - 1;
+      copyFromYear = await latestPastSeason();
       ready = true;
     } catch (err) {
       error = err.message || 'Could not load the roster season.';
     }
   });
+
+  /** The year of the most recent shift that has already happened, which is usually the season to copy. */
+  async function latestPastSeason() {
+    try {
+      const { data } = await withSupabaseReadTimeout(
+        () => supabase.from('volunteer_roles').select('event_date').lt('event_date', getTodayDateInPacific())
+          .order('event_date', { ascending: false }).limit(1),
+        'volunteerSeason.latestPast'
+      );
+      if (data?.[0]?.event_date) return Number(data[0].event_date.slice(0, 4));
+    } catch {
+      // The year field stays editable, so fall back to the current year.
+    }
+    return new Date().getFullYear();
+  }
 
   $: if (nextYear !== previewYear) confirmed = false;
 
@@ -112,13 +127,15 @@
     busy = true;
     copyError = '';
     try {
-      // One insert, so either every shift is created or none is.
-      const { error: insertError } = await supabase.from('volunteer_roles').insert(copyPlan.rows);
-      if (insertError) throw insertError;
-      const count = copyPlan.rows.length;
-      // Track the new rows locally so a second copy skips them without another read that could fail.
+      // The server copies in one locked transaction and skips shifts that already exist.
+      const { data: count, error: copyRequestError } = await supabase.rpc('copy_volunteer_shifts', { p_shifts: copyPlan.rows });
+      if (copyRequestError) throw copyRequestError;
+      const alreadyThere = copyPlan.rows.length - count;
+      // Track the rows locally so the plan shows them as copied without another read that could fail.
       targetShifts = [...targetShifts, ...copyPlan.rows];
-      copySuccess = `Copied ${count} ${count === 1 ? 'shift' : 'shifts'} to ${copyToYear}. Review them under Roles.`;
+      copySuccess = `Copied ${count} ${count === 1 ? 'shift' : 'shifts'} to ${copyToYear}.`
+        + (alreadyThere > 0 ? ` ${alreadyThere} had just been added by someone else and were skipped.` : '')
+        + ' Review them under Roles.';
       copyConfirmed = false;
     } catch {
       copyError = 'Could not copy the shifts. Nothing was created. Try again.';

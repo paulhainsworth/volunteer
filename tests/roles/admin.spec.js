@@ -248,21 +248,25 @@ test('admin copies last season’s shifts to the same weekend next year, with ed
   ];
   const alreadyCopied = [shift('10', 'Takedown', { event_date: '2027-06-13' })];
   const inserted = [];
+  const copyEndpoint = '/rest/v1/rpc/copy_volunteer_shifts';
   backend.handle('GET', roles, (request, url) => {
+    // The latest shift that already happened sets the default season to copy.
+    if (url.searchParams.get('limit') === '1') return { body: [{ event_date: '2026-06-14' }] };
     const filter = url.searchParams.get('or') ?? '';
     return { body: filter.includes('2026-01-01') ? lastSeason : [...alreadyCopied, ...inserted] };
   });
-  backend.handle('POST', roles, (request) => {
-    const rows = request.postDataJSON();
+  backend.handle('POST', copyEndpoint, (request) => {
+    const rows = request.postDataJSON().p_shifts;
     inserted.push(...rows);
-    return { status: 201, body: rows.map((row, index) => ({ id: `new-${index}` })) };
+    return { body: rows.length };
   });
+  // Rolling over first must not change which season is offered for copying.
+  backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
 
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/my-signups$/);
   await page.goto('/#/admin/volunteers/season');
-  await expect(page.getByLabel('Copy shifts from')).toHaveValue(String(new Date().getFullYear()));
-  await page.getByLabel('Copy shifts from').fill('2026');
+  await expect(page.getByLabel('Copy shifts from')).toHaveValue('2026');
   await page.getByRole('button', { name: 'Load shifts' }).click();
 
   const plan = page.getByRole('region', { name: 'Copy 2026 shifts to 2027' });
@@ -284,11 +288,11 @@ test('admin copies last season’s shifts to the same weekend next year, with ed
 
   const copy = plan.getByRole('button', { name: 'Copy 4 shifts' });
   await expect(copy).toBeDisabled();
-  expect(backend.calls('POST', roles)).toBe(0);
+  expect(backend.calls('POST', copyEndpoint)).toBe(0);
   await plan.getByLabel('Confirm copying 4 shifts to 2027').check();
   await copy.click();
   await expect(page.getByRole('status')).toContainText('Copied 4 shifts to 2027.');
-  expect(backend.calls('POST', roles)).toBe(1);
+  expect(backend.calls('POST', copyEndpoint)).toBe(1);
 
   expect(inserted.map(({ name, event_date, completion_month }) => [name, event_date, completion_month])).toEqual([
     ['New Year ride marshal', '2027-01-07', null],

@@ -48,7 +48,9 @@ Run `npx --no-install playwright test tests/accessibility tests/organizer`. The 
 
 ## Season copy
 
-Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "copies last season|previews and starts the 2027 roster"`. A pass means each event day defaults to the same weekday about a year later, including the early-January case, an out-of-year date blocks copying with a field error, one insert creates the planned shifts with domain and leader kept and database-managed fields dropped, and a repeated copy creates nothing. Admin access to inserts is enforced by the existing role policies.
+Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "copies last season|previews and starts the 2027 roster"`. A pass means each event day defaults to the same weekday about a year later, including the early-January case, an out-of-year date blocks copying with a field error, the copy request sends the planned shifts with domain and leader kept and database-managed fields dropped, a repeated copy creates nothing, and the default source year is the season of the latest past shift even after a rollover.
+
+The database rule runs in `npm test -- tests/database/migrations.spec.js`. A pass means two administrators copying the same shifts at once insert each one once, a volunteer is refused, anonymous users cannot call the function, and the server ignores `id` and `created_by` sent by the browser.
 
 ## Admin dashboard shortcuts
 

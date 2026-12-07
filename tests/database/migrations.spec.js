@@ -540,3 +540,52 @@ test('a roster rollover preserves historical signups and staff while closing old
     'public|Season active fixture,Season flexible fixture', 'history|3', 'waivers|1', 'leaders|2', 'returning|0',
   ]));
 });
+
+test('concurrent season copies insert each shift once and only administrators may copy', async () => {
+  const admin = '00000000-0000-4000-8000-0000000000c1';
+  const otherAdmin = '00000000-0000-4000-8000-0000000000c2';
+  const volunteer = '00000000-0000-4000-8000-0000000000c3';
+  const setup = sql('patched', ['-c', `
+    INSERT INTO auth.users (id, email) VALUES
+      ('${admin}', 'copy-admin@example.invalid'), ('${otherAdmin}', 'copy-admin-2@example.invalid'), ('${volunteer}', 'copy-volunteer@example.invalid');
+    UPDATE profiles SET role = 'admin' WHERE id IN ('${admin}', '${otherAdmin}');
+    INSERT INTO volunteer_roles (name, event_date, start_time, end_time, positions_total) VALUES
+      ('Copy takedown', '2098-06-13', '15:00', '17:00', 2);
+  `]);
+  expect(setup.status, setup.stderr).toBe(0);
+
+  const shifts = JSON.stringify([
+    { id: '00000000-0000-4000-8000-0000000000cf', created_by: volunteer, name: 'Copy registration', event_date: '2098-06-12', start_time: '07:00:00', end_time: '09:00:00', positions_total: 3 },
+    { name: 'copy registration ', event_date: '2098-06-12', start_time: '07:00:00', positions_total: 3 },
+    { name: 'Copy marshal', event_date: '2098-06-12', start_time: '08:00:00', end_time: '12:00:00', positions_total: 4 },
+    { name: 'Copy hay bales', event_date: null, completion_month: '2098-05-01', start_time: null, positions_total: 1 },
+    { name: 'Copy takedown', event_date: '2098-06-13', start_time: '15:00:00', positions_total: 2 },
+  ]);
+  function copyAs(id, delay = 0) {
+    return ['-Atc', `BEGIN; SET LOCAL ROLE authenticated;
+      SELECT set_config('request.jwt.claim.sub', '${id}', true);
+      SELECT copy_volunteer_shifts('${shifts}'::jsonb);
+      SELECT pg_sleep(${delay}); COMMIT;`];
+  }
+
+  const refused = sql('patched', copyAs(volunteer));
+  expect(refused.status).not.toBe(0);
+  expect(refused.stderr).toContain('Only administrators can copy volunteer shifts');
+
+  const run = promisify(execFile);
+  const outcomes = await Promise.all([admin, otherAdmin].map((id) =>
+    run('docker', sqlArgs('patched', copyAs(id, 0.25)), { timeout: 10000 })
+  ));
+  const copied = outcomes.map(({ stdout }) => Number(stdout.split('\n').find((line) => /^\d+$/.test(line))));
+  expect(copied.sort()).toEqual([0, 3]);
+
+  const rows = sql('patched', ['-Atc', `SELECT
+    (SELECT count(*) FROM volunteer_roles WHERE name ILIKE 'copy registration%'),
+    (SELECT count(*) FROM volunteer_roles WHERE name = 'Copy takedown'),
+    (SELECT count(*) FROM volunteer_roles WHERE id = '00000000-0000-4000-8000-0000000000cf'),
+    (SELECT count(*) FROM volunteer_roles WHERE name LIKE 'Copy %' AND created_by = '${volunteer}'),
+    (SELECT completion_month FROM volunteer_roles WHERE name = 'Copy hay bales'),
+    has_function_privilege('anon', 'public.copy_volunteer_shifts(jsonb)', 'EXECUTE');`]);
+  expect(rows.status, rows.stderr).toBe(0);
+  expect(rows.stdout.trim()).toBe('1|1|0|0|2098-05-01|f');
+});
