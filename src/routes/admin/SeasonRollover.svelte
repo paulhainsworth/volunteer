@@ -134,7 +134,7 @@
       // Track the rows locally so the plan shows them as copied without another read that could fail.
       targetShifts = [...targetShifts, ...copyPlan.rows];
       copySuccess = `Copied ${count} ${count === 1 ? 'shift' : 'shifts'} to ${copyToYear}.`
-        + (alreadyThere > 0 ? ` ${alreadyThere} had just been added by someone else and were skipped.` : '')
+        + (alreadyThere > 0 ? ` ${alreadyThere} ${alreadyThere === 1 ? 'was' : 'were'} just added by someone else and skipped.` : '')
         + ' Review them under Roles.';
       copyConfirmed = false;
     } catch {
