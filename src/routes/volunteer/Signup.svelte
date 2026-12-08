@@ -1,4 +1,7 @@
 <script>
+  import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
+  import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
+  import { fetchMyShiftNameSharing, fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { tick } from 'svelte';
   import { roles } from '../../lib/stores/roles';
   import { signups } from '../../lib/stores/signups';
@@ -22,6 +25,7 @@
   let loading = true;
   let error = '';
   let role = null;
+  let publicNames = [];
   let phone = '';
   let waiverText = '';
   let waiverAgreed = false;
@@ -118,6 +122,7 @@
     loading = true;
     error = '';
     confirmedSignupId = null;
+    publicNames = [];
     awaitingVerification = false;
     alreadySignedUp = false;
     existingSignupId = null;
@@ -135,6 +140,9 @@
       const next = await roles.fetchRole(id);
       if (token !== shiftLoad) return;
       role = next;
+      void fetchPublicShiftNames([next]).then((names) => {
+        if (token === shiftLoad) publicNames = names.get(id) ?? [];
+      }).catch(() => {});
 
       if (!$auth.user) {
         affiliations.fetchAffiliations().catch(() => {});
@@ -445,6 +453,12 @@
       <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
     </div>
     <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
+    {#await fetchMyShiftNameSharing() then preferences}
+      {#if preferences.has(confirmedSignupId)}
+        <ShiftNamePreference preference={preferences.get(confirmedSignupId)} />
+      {/if}
+    {:catch}
+    {/await}
     <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
@@ -499,6 +513,8 @@
             {role.positions_filled} / {role.positions_total} spots filled
           </div>
         </div>
+
+        <ShiftVolunteerNames names={publicNames} />
 
         {#if role.description}
           <div class="description">

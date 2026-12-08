@@ -76,6 +76,10 @@ See [Vercel rewrites](../vercel.json), [Supabase function configuration](../supa
 
 The disposable [database rehearsal](../tests/database/migrations.spec.js) verifies schema checkpoints and preservation of a legacy signup and waiver. Run it with `npm test -- tests/database/migrations.spec.js`.
 
+## Public shift name rollout
+
+Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shift_name_sharing.sql) before deploying the frontend. Existing signups start private. An adult can share their first name and last initial for an individual confirmed upcoming shift. After deploying to a test environment, opt in from a synthetic adult signup, check the signed-out shift card and details, and remove the name from My Signups. Verify that a synthetic minor signup offers no sharing control and that cancelling a shared shift removes its name.
+
 ## Volunteer analytics rollout
 
 GA4 stream `G-ZYDWGPB1SB` stays off until a production build sets `VITE_VOLUNTEER_ANALYTICS=true`. When enabled, the site can load the Google tag after opt-in for anonymous visits to the home and shift-browse pages on `https://volunteer.berkeleyomnium.com`. The app sends fixed page URLs and titles without visitor URLs, referrers, or signup details. It stores the visitor’s choice in this browser. Analytics settings lets visitors withdraw consent and deletes the two host-only GA cookies. [Google consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode) · [Google policy on personally identifiable information](https://support.google.com/analytics/answer/6366371)

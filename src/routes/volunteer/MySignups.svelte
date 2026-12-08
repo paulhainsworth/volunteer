@@ -1,4 +1,6 @@
 <script>
+  import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
+  import { fetchMyShiftNameSharing } from '../../lib/shiftNameSharing';
   import { onDestroy, onMount } from 'svelte';
   import { signups as signupsStore } from '../../lib/stores/signups';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
@@ -22,6 +24,7 @@
   let error = '';
   let cancellingId = null;
   let mySignups = [];
+  let namePreferences = new Map();
   let showCancelModal = false;
   let cancellingSignup = null;
   let showContactLeaderModal = false;
@@ -117,6 +120,11 @@
       if (fetchError) throw fetchError;
 
       mySignups = data || [];
+      if (mySignups.length) {
+        void fetchMyShiftNameSharing().then((preferences) => {
+          if (active) namePreferences = preferences;
+        }).catch(() => {});
+      }
       await refreshPendingHandoffs();
       // Volunteers are redirected above; staff are only prompted when they have a shift to work.
       if (profile.role !== 'volunteer' && mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
@@ -356,6 +364,10 @@
                   Offered to <strong>{offer.recipient_email}</strong>. The shift stays yours until they accept.
                   <button type="button" class="link-button" on:click={() => withdrawHandoff(offer)}>Cancel hand-off</button>
                 </p>
+              {/if}
+
+              {#if namePreferences.has(signup.id)}
+                <ShiftNamePreference preference={namePreferences.get(signup.id)} />
               {/if}
 
               <div class="signup-actions">
