@@ -3,6 +3,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { auth } from '../../lib/stores/auth';
   import { assignVolunteerAsLeader } from '../../lib/organizerVolunteerSignup';
+  import { removeVolunteerFromShift } from '../../lib/rosterWrites';
   import { fetchEmergencyContacts } from '../../lib/profileAccess';
   import { affiliations } from '../../lib/stores/affiliations';
   import { supabase } from '../../lib/supabaseClient';
@@ -718,12 +719,7 @@ const shareTimers = {};
     };
 
     try {
-      const { error: deleteError } = await supabase
-        .from('signups')
-        .delete()
-        .eq('id', signup.id);
-
-      if (deleteError) throw deleteError;
+      await removeVolunteerFromShift(signup.id);
 
       await fetchMyRoles();
       addStates = {

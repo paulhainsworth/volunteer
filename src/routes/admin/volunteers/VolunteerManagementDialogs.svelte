@@ -7,6 +7,7 @@
   import { supabase } from '../../../lib/supabaseClient';
   import { isArchivedShift } from '../../../lib/volunteerSeason';
   import { createVolunteerAsAdmin } from '../../../lib/adminVolunteerSignup';
+  import { assignVolunteerToShift, removeVolunteerFromShift } from '../../../lib/rosterWrites';
   import {
     formatRoleScheduleDate,
     formatTimeRange,
@@ -175,17 +176,7 @@
     if (!editingUser) return;
 
     try {
-      const { data, error: signupError } = await supabase
-        .from('signups')
-        .insert({
-          role_id: roleId,
-          volunteer_id: editingUser.id,
-          status: 'confirmed',
-          phone: editingUser.phone || null
-        })
-        .select();
-
-      if (signupError) throw signupError;
+      await assignVolunteerToShift({ volunteerId: editingUser.id, roleId, phone: editingUser.phone });
 
       // Refresh signups
       await loadRolesAndSignups(editingUser.id);
@@ -209,12 +200,7 @@
     if (!confirmed) return;
 
     try {
-      const { error: deleteError } = await supabase
-        .from('signups')
-        .update({ status: 'cancelled' })
-        .eq('id', signupId);
-
-      if (deleteError) throw deleteError;
+      await removeVolunteerFromShift(signupId);
 
       // Refresh signups and volunteer list
       await loadRolesAndSignups(editingUser.id);
