@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { readEventName } from '../_shared/event-name.ts'
 
 import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
 
@@ -116,7 +117,7 @@ function escapeHtml(value: string) {
     .replace(/'/g, '&#39;')
 }
 
-function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
+function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[], eventName: string) {
   const roleItems = roles.length
     ? roles
         .map((role) => {
@@ -144,7 +145,7 @@ function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
         <table width="620" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:620px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:20px;font-weight:700;">2026 Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:20px;font-weight:700;">${eventName}</div>
               <div style="color:#dbeafe;font-size:14px;margin-top:4px;">Daily volunteer summary</div>
             </td>
           </tr>
@@ -450,7 +451,7 @@ serve(async (req) => {
 
     const subjectDate = formatEventDate(summaryDate)
     const subject = `Daily volunteer summary for ${subjectDate}`
-    const html = buildEmailHtml(metrics, openCriticalRoles)
+    const html = buildEmailHtml(metrics, openCriticalRoles, await readEventName(supabaseAdmin))
 
     for (let index = 0; index < admins.length; index += 1) {
       const admin = admins[index]

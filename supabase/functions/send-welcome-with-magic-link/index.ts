@@ -4,6 +4,7 @@
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { readEventName } from '../_shared/event-name.ts'
 import { allowedMailRedirect } from '../_shared/auth-mail-redirect.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
@@ -20,17 +21,17 @@ function escapeHref(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 }
 
-const OMNIUM_SITE_URL = 'https://berkeleybikeclub.org/2026-berkeley-omnium'
+const OMNIUM_SITE_URL = 'https://berkeleyomnium.com/'
 
 /** Lower-risk template: solid colors, no gradients/emoji. See docs/magic-link-email-revised.html */
-function buildMagicLinkHtml(actionLink: string): string {
+function buildMagicLinkHtml(actionLink: string, eventName: string): string {
   const href = escapeHref(actionLink)
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Log in to 2026 Berkeley Omnium Volunteer Hub</title>
+  <title>Log in to ${eventName} Volunteer Hub</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
 
@@ -41,7 +42,7 @@ function buildMagicLinkHtml(actionLink: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:520px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:18px;font-weight:700;">2026 Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:18px;font-weight:700;">${eventName}</div>
               <div style="color:#b4d4f0;font-size:13px;margin-top:4px;">Volunteer Hub</div>
             </td>
           </tr>
@@ -81,7 +82,7 @@ function buildMagicLinkHtml(actionLink: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by 2026 Berkeley Omnium Volunteer Hub, Berkeley CA
+              Sent by ${eventName} Volunteer Hub, Berkeley CA
             </td>
           </tr>
         </table>
@@ -95,7 +96,7 @@ function buildMagicLinkHtml(actionLink: string): string {
 }
 
 /** Welcome email: one-time first message with welcome copy + magic link. */
-function buildWelcomeHtml(actionLink: string, promptWaiverAndEmergencyContact?: boolean): string {
+function buildWelcomeHtml(actionLink: string, eventName: string, promptWaiverAndEmergencyContact?: boolean): string {
   const href = escapeHref(actionLink)
   const siteHref = escapeHref(OMNIUM_SITE_URL)
   const waiverPromptBlock = promptWaiverAndEmergencyContact
@@ -108,7 +109,7 @@ function buildWelcomeHtml(actionLink: string, promptWaiverAndEmergencyContact?: 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Welcome to 2026 Berkeley Omnium Volunteer Hub</title>
+  <title>Welcome to ${eventName} Volunteer Hub</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
 
@@ -119,7 +120,7 @@ function buildWelcomeHtml(actionLink: string, promptWaiverAndEmergencyContact?: 
         <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:520px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:18px;font-weight:700;">2026 Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:18px;font-weight:700;">${eventName}</div>
               <div style="color:#b4d4f0;font-size:13px;margin-top:4px;">Volunteer Hub</div>
             </td>
           </tr>
@@ -127,7 +128,7 @@ function buildWelcomeHtml(actionLink: string, promptWaiverAndEmergencyContact?: 
             <td style="padding:32px 32px 24px;">
               <p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#111827;">Welcome to the Volunteer Hub</p>
               <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
-                Thanks for signing up to help at 2026 Berkeley Omnium. Your support as a volunteer is what makes Berkeley Omnium possible! 100% of race proceeds from the Omnium are donated to six East Bay high school mountain bike teams. In 2025, we donated $22,000 in race proceeds to help these teams get more kids on bikes, mostly supporting their loaner bike programs so that students who can't afford a bike can still ride with the teams. Thank you for your support!
+                Thanks for signing up to help at ${eventName}. Your support as a volunteer is what makes Berkeley Omnium possible! 100% of race proceeds from the Omnium are donated to six East Bay high school mountain bike teams. In 2025, we donated $22,000 in race proceeds to help these teams get more kids on bikes, mostly supporting their loaner bike programs so that students who can't afford a bike can still ride with the teams. Thank you for your support!
               </p>
               <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
                 To learn more about the event, check out the <a href="${siteHref}" style="color:#1a56b0;text-decoration:underline;">Omnium site here</a>.
@@ -167,7 +168,7 @@ function buildWelcomeHtml(actionLink: string, promptWaiverAndEmergencyContact?: 
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by 2026 Berkeley Omnium Volunteer Hub, Berkeley CA
+              Sent by ${eventName} Volunteer Hub, Berkeley CA
             </td>
           </tr>
         </table>
@@ -274,7 +275,8 @@ serve(async (req) => {
       )
     }
 
-    const html = buildWelcomeHtml(actionLink, !!promptWaiverAndEmergencyContact)
+    const eventName = await readEventName(supabaseAdmin)
+    const html = buildWelcomeHtml(actionLink, eventName, !!promptWaiverAndEmergencyContact)
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -285,7 +287,7 @@ serve(async (req) => {
       body: JSON.stringify({
         from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
         to: [normalizedEmail],
-        subject: 'Welcome to 2026 Berkeley Omnium',
+        subject: `Welcome to ${eventName}`,
         html,
       }),
     })
