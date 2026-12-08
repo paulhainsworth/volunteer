@@ -49,9 +49,11 @@
   let isProspectiveVolunteer = false;
   let websiteMessages;
 
-  // Race dates
-  const BHRR_DATE = '2026-04-18'; // Saturday April 18, 2026
-  const BSC_DATE = '2026-04-19'; // Sunday April 19, 2026
+  // Published Omnium dates by season. Keep earlier dates for rosters that have not rolled over.
+  const raceDatesByYear = {
+    2026: { bhrr: '2026-04-18', bsc: '2026-04-19' },
+    2027: { bhrr: '2027-04-17', bsc: '2027-04-18' }
+  };
   let copyMessage = '';
   let copyMessageTimeout = null;
   let restoreFocusEl = null;
@@ -329,13 +331,7 @@
         if (!matchesName && !matchesDescription && !matchesLocation) return false;
       }
 
-      if (raceDayFilter === 'bhrr' || raceDayFilter === 'bsc') {
-        if (raceForRole(role) !== raceDayFilter) return false;
-      } else {
-        const roleDate = normalizeDate(role.event_date);
-        if (raceDayFilter === 'pre-race' && roleDate && roleDate >= BHRR_DATE) return false;
-        if (raceDayFilter === 'post-race' && roleDate && roleDate <= BSC_DATE) return false;
-      }
+      if (raceDayFilter !== 'all' && eventDayForRole(role) !== raceDayFilter) return false;
 
       // Status filter
       const total = role.positions_total ?? 0;
@@ -428,16 +424,29 @@
     return (a.name || '').localeCompare(b.name || '');
   }
 
-  function raceForRole(role) {
+  function eventDayForRole(role) {
+    const date = normalizeDate(role.event_date);
+    if (!date) return 'other';
+
+    const raceDates = raceDatesByYear[date.slice(0, 4)];
+    if (raceDates) {
+      if (date < raceDates.bhrr) return 'pre-race';
+      if (date === raceDates.bhrr) return 'bhrr';
+      if (date === raceDates.bsc) return 'bsc';
+      if (date > raceDates.bsc) return 'post-race';
+    }
+
     for (const name of [role.name, role.domain?.name]) {
       if (/\b(BHRR|Hills Road Race)\b/i.test(name ?? '')) return 'bhrr';
       if (/\b(BSC|Streets Criterium)\b/i.test(name ?? '')) return 'bsc';
     }
 
-    const roleDate = normalizeDate(role.event_date);
-    if (roleDate === BHRR_DATE) return 'bhrr';
-    if (roleDate === BSC_DATE) return 'bsc';
     return 'other';
+  }
+
+  function raceForRole(role) {
+    const day = eventDayForRole(role);
+    return day === 'bhrr' || day === 'bsc' ? day : 'other';
   }
 
   /** Unauthenticated hub: list shifts that still need people, separated by race day. */
