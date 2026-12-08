@@ -66,6 +66,7 @@
         {/if}
       </div>
     {/if}
+    <a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a>
   </header>
 
   <ul class="volunteer-photos" aria-label="Volunteers at past races">
@@ -129,6 +130,13 @@
     font-size: clamp(1.0625rem, 2.2vw, 1.25rem);
     color: var(--text-primary);
     max-width: 56ch;
+  }
+
+  .friend-shifts-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
   }
 
   .cta-buttons {

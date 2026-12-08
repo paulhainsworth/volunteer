@@ -412,7 +412,8 @@
         const matchesName = role.name.toLowerCase().includes(query);
         const matchesDescription = role.description?.toLowerCase().includes(query);
         const matchesLocation = role.location?.toLowerCase().includes(query);
-        if (!matchesName && !matchesDescription && !matchesLocation) return false;
+        const matchesVolunteer = publicNames.get(role.id)?.some((name) => name.toLowerCase().includes(query));
+        if (!matchesName && !matchesDescription && !matchesLocation && !matchesVolunteer) return false;
       }
 
       if (raceDayFilter !== 'all' && eventDayForRole(role, derivedRaceDates) !== raceDayFilter) return false;
@@ -727,6 +728,7 @@
     {:else}
       <h1>Volunteer shifts</h1>
       <p>Find a shift that fits your schedule.</p>
+      <p class="jobs-link"><a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a></p>
     {/if}
     <!-- Shown to everyone, signed in or not, on the homepage and on /volunteer. -->
     <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
@@ -783,7 +785,7 @@
 
     <label class="filter-field filter-search">
       <span>Search shifts</span>
-      <input type="search" placeholder="Search shifts..." bind:value={searchQuery} />
+      <input type="search" placeholder="Shift or volunteer name" bind:value={searchQuery} />
     </label>
 
     <label class="filter-field">
@@ -934,7 +936,7 @@
                   <span class="icon" aria-hidden="true">★</span>
                   <span>Leader: {getDomainMeta(role).leaderName}</span>
                 </div>
-                <ShiftVolunteerNames names={signedUpNames(role)} compact />
+                <ShiftVolunteerNames names={signedUpNames(role)} confirmedCount={role.positions_filled} compact />
                 <a class="job-guide" href={guide.url}
                   target={guide.page ? undefined : '_blank'}
                   rel={guide.page ? undefined : 'noopener'}
@@ -1093,7 +1095,7 @@
                       <span class="icon" aria-hidden="true">★</span>
                       <span>Leader: {getDomainMeta(role).leaderName}</span>
                     </div>
-                    <ShiftVolunteerNames names={signedUpNames(role)} compact />
+                    <ShiftVolunteerNames names={signedUpNames(role)} confirmedCount={role.positions_filled} compact />
                     <a class="job-guide" href={guide.url}
                       target={guide.page ? undefined : '_blank'}
                       rel={guide.page ? undefined : 'noopener'}
@@ -1213,7 +1215,7 @@
           </div>
         </div>
 
-        <ShiftVolunteerNames names={signedUpNames(selectedRole)} />
+        <ShiftVolunteerNames names={signedUpNames(selectedRole)} confirmedCount={selectedRole.positions_filled} />
 
         {#if selectedRole.description}
           <div class="description-section">
@@ -1383,6 +1385,13 @@
   .jobs-link a:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
+  }
+
+  .friend-shifts-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
   }
 
   .roles-index-link {

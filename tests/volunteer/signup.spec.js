@@ -112,7 +112,12 @@ test('volunteer cancellation removes the assignment from My Signups', async ({ p
 });
 
 test('signed-in volunteers can confirm one assignment and see it in My Signups', async ({ page, backend }) => {
-  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.addInitScript(() => {
+    localStorage.setItem('theme', 'light');
+    Object.defineProperty(navigator, 'share', {
+      value: async (invitation) => { window.testInvitation = invitation; },
+    });
+  });
   await signInFixture(page, backend);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/#\/my-signups$/);
@@ -139,6 +144,11 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   await expect(page.getByRole('button', { name: 'Invite a friend' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show my name' })).toBeVisible();
   expect(backend.calls('POST', '/rest/v1/rpc/set_my_shift_name_sharing')).toBe(0);
+  await page.getByRole('button', { name: 'Invite a friend' }).click();
+  expect(await page.evaluate(() => window.testInvitation)).toMatchObject({
+    url: new URL(`/#/signup/${role.id}`, page.url()).href,
+    text: expect.stringContaining('8:00 AM – 10:00 AM'),
+  });
   await expect(page.getByRole('heading', { name: 'Shifts that still need people' })).toBeVisible();
   const confirmationDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Add to Calendar' }).click();
@@ -153,6 +163,10 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   const savedCalendar = await readFile(await (await savedDownload).path(), 'utf8');
   expect(savedCalendar).toContain('UID:fixture-assignment@volunteer-manager');
   expect(backend.calls('POST', confirmation)).toBe(1);
+
+  await page.goto(`/#/signup/${role.id}`);
+  await expect(page.getByRole('heading', { name: "You're signed up!" })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show my name' })).toBeVisible();
 });
 
 test('a road race signup suggests a shift at the criterium and opens the list on that race', async ({ page, backend }) => {

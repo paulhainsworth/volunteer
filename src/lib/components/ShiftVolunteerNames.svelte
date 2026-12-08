@@ -1,6 +1,7 @@
 <script>
   export let names = [];
   export let compact = false;
+  export let confirmedCount = 0;
   $: visibleCount = compact ? 4 : names.length;
 </script>
 
@@ -9,6 +10,10 @@
     <strong>Signed up:</strong> {names.slice(0, visibleCount).join(', ')}{#if names.length > visibleCount}
       <span> and {names.length - visibleCount} more</span>
     {/if}
+  </p>
+{:else if confirmedCount > 0}
+  <p class="volunteer-names">
+    <strong>Signed up:</strong> {confirmedCount} {confirmedCount === 1 ? 'volunteer' : 'volunteers'}
   </p>
 {/if}
 

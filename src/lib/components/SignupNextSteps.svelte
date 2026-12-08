@@ -2,6 +2,9 @@
   import { notify } from '../stores/notifications';
   import { downloadRoleCalendar } from '../utils/downloadRoleCalendar';
   import { raceCardLabels } from '../raceDays';
+  import { fetchMyShiftNameSharing } from '../shiftNameSharing';
+  import { formatRoleScheduleDate, formatTimeRange } from '../utils/timeDisplay';
+  import ShiftNamePreference from './ShiftNamePreference.svelte';
 
   export let role;
   /** The shift's event day from raceEventDay: 'bhrr', 'bsc', 'pre-race', 'post-race' or 'other'. */
@@ -15,7 +18,11 @@
     const url = `${window.location.origin}/#/signup/${role.id}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: role.name, text: `Volunteer with me at the Berkeley Omnium: ${role.name}`, url });
+        const schedule = [formatRoleScheduleDate(role, 'long'), formatTimeRange(role)]
+          .filter((part) => part !== 'Flexible')
+          .join(' · ');
+        const details = schedule ? ` (${schedule})` : '';
+        await navigator.share({ title: role.name, text: `Volunteer with me at the Berkeley Omnium for ${role.name}${details}.`, url });
         return;
       }
       await navigator.clipboard.writeText(url);
@@ -28,6 +35,15 @@
 </script>
 
 <section class="next-steps" aria-labelledby="next-steps-title">
+  {#if signupId}
+    {#key signupId}
+      {#await fetchMyShiftNameSharing().catch(() => new Map()) then preferences}
+        {#if preferences.has(signupId)}
+          <ShiftNamePreference preference={preferences.get(signupId)} />
+        {/if}
+      {/await}
+    {/key}
+  {/if}
   <h2 id="next-steps-title">What's next</h2>
   <div class="next-actions">
     {#if role.event_date}

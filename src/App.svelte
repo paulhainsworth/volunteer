@@ -20,6 +20,7 @@
     '/': Home,
     '/auth/login': Login,
     '/volunteer': load(() => import('./routes/volunteer/BrowseRoles.svelte')),
+    '/volunteer/friends': load(() => import('./routes/volunteer/FriendShifts.svelte')),
     '/roles': load(() => import('./routes/volunteer/RoleGuide.svelte')),
     '/roles/:id': load(() => import('./routes/volunteer/RoleGuide.svelte')),
     '/volunteer/waiver': load(() => import('./routes/volunteer/SignWaiver.svelte')),
