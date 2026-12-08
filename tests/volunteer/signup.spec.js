@@ -137,7 +137,10 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
     return { body: { signup: saved, created: true } };
   });
   await page.goto(`/#/signup/${role.id}`);
-  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  const confirm = page.getByRole('button', { name: 'Confirm Signup' });
+  const otherShifts = page.getByRole('region', { name: 'Other open shifts' });
+  expect((await confirm.boundingBox()).y).toBeLessThan((await otherShifts.boundingBox()).y);
+  await confirm.click();
   await expect(page.getByText("You're all set!")).toBeVisible();
   // The confirmation stays up with next steps instead of jumping away.
   await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
@@ -339,12 +342,15 @@ test('a signup page lists other open shifts and opens the one you pick', async (
   ]);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/#/signup/${role.id}`);
   const others = page.getByRole('region', { name: 'Other open shifts' });
   const feedLink = others.getByRole('link', { name: /Feed Zone/ });
   const registrationLink = others.getByRole('link', { name: /Registration/ });
   await expect(feedLink).toBeVisible();
   await expect(registrationLink).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Email me the link' });
+  expect((await submit.boundingBox()).y).toBeLessThan((await others.boundingBox()).y);
   await expect(others.getByText('3 spots open')).toBeVisible();
   await expect(others.getByRole('link', { name: /Past Packet Pickup/ })).toHaveCount(0);
   await expect(others.getByRole('link', { name: /Full Course Marshal/ })).toHaveCount(0);
@@ -353,7 +359,6 @@ test('a signup page lists other open shifts and opens the one you pick', async (
 
   await page.getByRole('button', { name: 'See other shifts' }).click();
   await expect(others).toBeInViewport();
-  await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   await feedLink.click();
