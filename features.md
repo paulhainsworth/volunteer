@@ -1,6 +1,6 @@
 # Features
 
-The volunteer hub helps clubs staff the events they name, track signups, and collect waivers. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. It also handles kids’ clinic registration and NICA coach coordination.
+The volunteer hub helps a club staff an event it names, track signups, and collect waivers. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. Adding another club's event is not built. It also handles kids’ clinic registration and NICA coach coordination.
 
 | Area | What the app supports | What the test suite checks |
 | --- | --- | --- |

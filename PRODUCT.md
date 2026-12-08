@@ -14,13 +14,13 @@ Volunteer leaders staff the domains they are assigned and use the contact direct
 
 ## Product Purpose
 
-A club uses this hub to staff the events it names. The club and event on the hub today are the Berkeley Bicycle Club and the Berkeley Omnium, and another club may add an event it names. The public job is to turn an open shift into a confirmed signup with the required waiver. Organizer tools exist so the club can see what is filled, what is critical, and who is coming back next season.
+The hub staffs the Berkeley Omnium for the Berkeley Bicycle Club today. A club may add an event it names, including another club, and that addition is not built. The public job is to turn an open shift into a confirmed signup with the required waiver. Organizer tools exist so the club can see what is filled, what is critical, and who is coming back next season.
 
 Success is a volunteer who found a fitting shift and holds a confirmed seat, and a club that can see remaining gaps before race weekend. No numeric success target is recorded.
 
 ## Positioning
 
-This hub staffs events for the clubs that add them. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. A neighboring signup tool could not truthfully claim this coupling: Omnium shifts whose proceeds support named East Bay youth cycling teams, a kids' clinic registration with its own waiver, NICA coach and team-roster exports, and public copy the club publishes from inside the app.
+The hub staffs the Berkeley Omnium for the Berkeley Bicycle Club today. A neighboring signup tool could not truthfully claim this coupling: Omnium shifts whose proceeds support named East Bay youth cycling teams, a kids' clinic registration with its own waiver, NICA coach and team-roster exports, and public copy the club publishes from inside the app.
 
 A club may add an event it names, including a club other than the Berkeley Bicycle Club. The team or club a volunteer picks at signup is a separate list and does not make that club an event organizer.
 
@@ -59,7 +59,7 @@ Constraints:
 
 ## Brand Commitments
 
-The product name is Berkeley Omnium Volunteer Hub. Clubs add the events they name here. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium, a two-day race weekend of the Berkeley Hills Road Race and the Berkeley Streets Criterium. Public copy states that the Omnium supports East Bay youth cycling. The club publishes homepage and welcome copy through website messages. No visual system, palette, or type commitment is recorded here.
+The product name is Berkeley Omnium Volunteer Hub. A club may add an event it names here. That addition is not built. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium, a two-day race weekend of the Berkeley Hills Road Race and the Berkeley Streets Criterium. Public copy states that the Omnium supports East Bay youth cycling. The club publishes homepage and welcome copy through website messages. No visual system, palette, or type commitment is recorded here.
 
 ## Evidence on Hand
 

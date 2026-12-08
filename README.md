@@ -180,7 +180,7 @@ npm run preview  # Test production build locally
 
 ## 🤝 Contributing
 
-Clubs add the events they name on this hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. To run a separate copy:
+A club may add an event it names on this hub, including a club other than the Berkeley Bicycle Club. That addition is not built. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. To run a separate copy:
 
 1. Fork the repository
 2. Update branding and copy
