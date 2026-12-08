@@ -85,13 +85,12 @@ Deno.test('volunteer notification uses trusted activity fields and private indiv
   }
 });
 
-Deno.test('cancellation notice adds the configured organizers once each', async () => {
+async function sendCancellation(leaders: string[], blindCopies: string[]) {
   const reference = '00000000-0000-4000-8000-000000000082';
-  const deliveries: { to: string[] }[] = [];
-  Deno.env.set('CANCELLATION_NOTICE_EMAILS', ' organizer@example.invalid , Leader@example.invalid ');
+  const deliveries: { to: string[]; bcc?: string[] }[] = [];
   setClient(() => ({
     auth: { getUser: () => ({ data: { user: { id: 'fixture-volunteer' } } }) },
-    rpc: () => ({ data: { recipients: ['leader@example.invalid'], volunteerName: 'Fixture', roleName: 'Course Marshal', roleId: reference } }),
+    rpc: () => ({ data: { recipients: leaders, blindCopies, volunteerName: 'Fixture', roleName: 'Course Marshal', roleId: reference } }),
   }));
   const fetchBefore = globalThis.fetch;
   try {
@@ -104,10 +103,26 @@ Deno.test('cancellation notice adds the configured organizers once each', async 
       headers: { Authorization: 'Bearer synthetic-volunteer-session' },
       body: JSON.stringify({ notification: { kind: 'cancellation', reference } }),
     }));
-    equal(response.status, 200);
-    equal(deliveries.map((delivery) => delivery.to[0]).sort().join(','), 'leader@example.invalid,organizer@example.invalid');
+    return { status: response.status, deliveries };
   } finally {
     globalThis.fetch = fetchBefore;
-    Deno.env.delete('CANCELLATION_NOTICE_EMAILS');
   }
+}
+
+Deno.test('a cancellation is one email to the leader with admin accounts blind-copied', async () => {
+  // The leader is also an admin here, so they get the message once.
+  const { status, deliveries } = await sendCancellation(['leader@example.invalid'],
+    ['admin@example.invalid', 'Leader@example.invalid']);
+  equal(status, 200);
+  equal(deliveries.length, 1);
+  equal(deliveries[0].to.join(','), 'leader@example.invalid');
+  equal(deliveries[0].bcc?.join(','), 'admin@example.invalid');
+});
+
+Deno.test('a cancellation for a role with no leader goes to the admins', async () => {
+  const { status, deliveries } = await sendCancellation([], ['admin@example.invalid']);
+  equal(status, 200);
+  equal(deliveries.length, 1);
+  equal(deliveries[0].to.join(','), 'admin@example.invalid');
+  equal(deliveries[0].bcc, undefined);
 });

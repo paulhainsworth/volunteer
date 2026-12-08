@@ -157,7 +157,7 @@ Apply the [shift hand-off migration](../supabase/migrations/20261130000100_add_s
 
 ## Cancellation notice recipients
 
-When a volunteer cancels, the role's leader gets the notice. A role with no leader notifies no one unless organizer addresses are set. To copy organizers on every cancellation, set the `send-email` secret: `supabase secrets set CANCELLATION_NOTICE_EMAILS=first@example.org,second@example.org --project-ref <ref>`. Apply migration `20261208120000` and redeploy `send-email` together; the old function sends nothing for a role without a leader.
+When a volunteer cancels, the role's leader gets one email with every account that has the admin role blind-copied, so the leader doesn't see their addresses. A role with no leader sends it to the admins directly. Apply migration `20261208140000` and redeploy `send-email` together.
 
 ## Generic email rollout
 
