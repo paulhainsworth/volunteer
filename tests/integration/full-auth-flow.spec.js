@@ -65,6 +65,15 @@ test('first login without an emergency contact opens the shift list, and the sig
   expect(backend.calls('POST', confirmation)).toBe(1);
 });
 
+test('a saved contact without a phone is asked for again on the signup form', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_phone: ' ' } });
+  backend.reply('GET', '/rest/v1/volunteer_roles', shift);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: shift.id, cnt: 0 }]);
+  await page.goto(`/#/signup/${shift.id}`);
+  // The server refuses a signup without both a name and a phone, so the form asks first.
+  await expect(page.getByLabel(/Emergency Contact Phone/)).toBeVisible();
+});
+
 test('a contact that does not save stops the signup before a seat is confirmed', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_name: null } });
   await expect(page).toHaveURL(/#\/volunteer$/);

@@ -65,7 +65,9 @@
   let emergencyPhone = '';
   let emergencyRelationship = '';
   // A profile that hasn't loaded is not treated as missing a contact, so a saved one is never overwritten.
-  $: needsEmergencyContact = isAuthenticated && !!$auth.profile && !$auth.profile.emergency_contact_name;
+  // Matches the server rule: a self-signup needs both a contact name and phone.
+  $: needsEmergencyContact = isAuthenticated && !!$auth.profile &&
+    !($auth.profile.emergency_contact_name?.trim() && $auth.profile.emergency_contact_phone?.trim());
 
   // Consent for the signed-in confirmation step
   let isMinor = false;
