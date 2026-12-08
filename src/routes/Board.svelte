@@ -175,11 +175,11 @@
   </div>
 
   <div class="board-members">
-    {#each boardMembers as member}
+    {#each boardMembers as member, index}
       <article class="board-member">
         {#if member.image}
           <div class="member-image">
-            <img src={member.image} alt={member.name} loading="lazy" />
+            <img src={member.image} alt={member.name} width="300" height="375" loading={index < 2 ? 'eager' : 'lazy'} />
           </div>
         {/if}
         
@@ -290,6 +290,9 @@
   .member-image img {
     width: 100%;
     height: auto;
+    /* Reserve the space before the photo loads; the photos differ in shape. */
+    aspect-ratio: 4 / 5;
+    object-position: center top;
     border-radius: 8px;
     object-fit: cover;
   }
