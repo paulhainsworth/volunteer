@@ -6,7 +6,7 @@
 
 {#if names.length}
   <p class="volunteer-names">
-    <strong>Volunteering:</strong> {names.slice(0, visibleCount).join(', ')}{#if names.length > visibleCount}
+    <strong>Signed up:</strong> {names.slice(0, visibleCount).join(', ')}{#if names.length > visibleCount}
       <span> and {names.length - visibleCount} more</span>
     {/if}
   </p>

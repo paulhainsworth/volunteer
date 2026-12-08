@@ -772,3 +772,30 @@ test('quick filters narrow the list in one tap and stay in sync with the menus',
   await page.getByLabel('Availability').selectOption('all');
   await expect(quick.getByRole('button', { name: 'Most needed' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('the shift leader and roster stay on the card for a visitor', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [{ role_id: role.id, display_name: 'Robin Cho' }]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
+  await expect(page.getByText('Signed up:')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  await expect(details.getByText('Leader: Robin Cho')).toBeVisible();
+  await expect(details.getByText('Signed up:')).toHaveCount(0);
+});
+
+test('the shift leader and roster include confirmed names for an admin', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+  backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [{ role_id: role.id, display_name: 'Robin Cho' }]);
+  backend.reply('POST', '/rest/v1/rpc/get_staff_shift_roster', [{ role_id: role.id, display_name: 'Ada Lovelace' }]);
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
+  await expect(page.getByText('Signed up: Ada Lovelace').first()).toBeVisible();
+});

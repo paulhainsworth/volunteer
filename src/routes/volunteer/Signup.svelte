@@ -2,6 +2,7 @@
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
   import { fetchMyShiftNameSharing, fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
   import { tick } from 'svelte';
   import { roles } from '../../lib/stores/roles';
   import { signups } from '../../lib/stores/signups';
@@ -26,6 +27,9 @@
   let error = '';
   let role = null;
   let publicNames = [];
+  let leaderName = '';
+  let staffNames = [];
+  let staffKey = '';
   let phone = '';
   let waiverText = '';
   let waiverAgreed = false;
@@ -125,6 +129,9 @@
     error = '';
     confirmedSignupId = null;
     publicNames = [];
+    leaderName = '';
+    staffNames = [];
+    staffKey = '';
     awaitingVerification = false;
     alreadySignedUp = false;
     existingSignupId = null;
@@ -144,6 +151,9 @@
       role = next;
       void fetchPublicShiftNames([next]).then((names) => {
         if (token === shiftLoad) publicNames = names.get(id) ?? [];
+      }).catch(() => {});
+      void fetchPublicShiftLeaders([next]).then((names) => {
+        if (token === shiftLoad) leaderName = names.get(id)?.[0] || '';
       }).catch(() => {});
 
       if (!$auth.user) {
@@ -179,6 +189,30 @@
   }
 
   $: if (roleId) loadShiftPage(roleId);
+
+  async function loadStaffNames(shift, userId) {
+    try {
+      const names = await fetchStaffShiftRoster([shift]);
+      if (userId === $auth.user?.id && shift.id === role?.id) staffNames = names.get(shift.id) ?? [];
+    } catch {
+      if (userId === $auth.user?.id && shift.id === role?.id) staffNames = [];
+    }
+  }
+
+  // Auth can finish after the shift, so ask once the viewer is allowed to see the roster.
+  $: {
+    const userId = $auth.user?.id;
+    const key = role && isShiftStaff($auth.profile) ? `${userId}:${role.id}:${role.positions_filled}` : '';
+    if (key && key !== staffKey) {
+      staffKey = key;
+      void loadStaffNames(role, userId);
+    } else if (!key && staffKey) {
+      staffKey = '';
+      staffNames = [];
+    }
+  }
+
+  $: shownNames = staffNames.length ? staffNames : publicNames;
 
   $: isAuthenticated = !!$auth.user;
 
@@ -514,9 +548,13 @@
             <strong>Availability:</strong>
             {role.positions_filled} / {role.positions_total} spots filled
           </div>
+          <div class="detail">
+            <strong>Leader:</strong>
+            {leaderName || 'Not assigned'}
+          </div>
         </div>
 
-        <ShiftVolunteerNames names={publicNames} />
+        <ShiftVolunteerNames names={shownNames} />
 
         {#if role.description}
           <div class="description">

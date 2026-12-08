@@ -36,6 +36,8 @@ export const test = base.extend({
     const handlers = new Map([
       ['GET /rest/v1/website_messages', () => ({ body: null })],
       ['POST /rest/v1/rpc/get_public_shift_names', () => ({ body: [] })],
+      ['POST /rest/v1/rpc/get_public_shift_leaders', () => ({ body: [] })],
+      ['POST /rest/v1/rpc/get_staff_shift_roster', () => ({ body: [] })],
       ['POST /rest/v1/rpc/get_my_shift_name_sharing', () => ({ body: [] })],
       ['GET /rest/v1/volunteer_season', () => ({ body: [{ active_year: null }] })],
     ]);

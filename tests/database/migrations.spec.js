@@ -938,3 +938,70 @@ test('public shift names require consent from the adult signup owner', () => {
   ]));
   expect(lines.filter((line) => line.startsWith('display|'))).toEqual([`display|${shift}|Jamie R.`]);
 });
+
+test('a shift leader is public and the roster is limited to that shift staff', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [admin, robin, nia, jamie, sam, hidden, domainShift, directShift, hiddenShift, domain, signup] =
+    ['601', '602', '603', '604', '605', '606', '611', '612', '613', '621', '631'].map(id);
+  const asked = `ARRAY['${domainShift}', '${directShift}', '${hiddenShift}']::uuid[]`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'roster-admin@example.invalid', '{}'),
+      ('${robin}', 'roster-robin@example.invalid', '{}'),
+      ('${nia}', 'roster-nia@example.invalid', '{}'),
+      ('${jamie}', 'roster-jamie@example.invalid', '{}'),
+      ('${sam}', 'roster-sam@example.invalid', '{}'),
+      ('${hidden}', 'roster-hidden@example.invalid', '{}');
+    UPDATE public.profiles SET first_name = 'Robin', last_name = 'Cho', role = 'volunteer_leader' WHERE id = '${robin}';
+    UPDATE public.profiles SET first_name = 'Nia', last_name = 'Cole', role = 'volunteer_leader' WHERE id = '${nia}';
+    UPDATE public.profiles SET first_name = 'Jamie', last_name = 'Rivera' WHERE id = '${jamie}';
+    UPDATE public.profiles SET first_name = 'Sam', last_name = 'Patel' WHERE id = '${sam}';
+    UPDATE public.profiles SET first_name = 'pat@example.invalid', last_name = 'Hidden' WHERE id = '${hidden}';
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.volunteer_leader_domains (id, name, leader_id) VALUES
+      ('${domain}', 'Roster fixture team', '${robin}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, domain_id, leader_id) VALUES
+      ('${domainShift}', 'Domain roster fixture', '2099-04-17', 2, '${domain}', '${sam}'),
+      ('${directShift}', 'Direct roster fixture', '2099-04-17', 2, NULL, '${sam}'),
+      ('${hiddenShift}', 'Hidden roster fixture', '2099-04-17', 2, NULL, '${hidden}');
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('${signup}', '${jamie}', '${domainShift}', 'confirmed');
+
+    SELECT 'anon-leaders|' || has_function_privilege('anon', 'public.get_public_shift_leaders(uuid[])', 'EXECUTE');
+    SELECT 'anon-roster|' || has_function_privilege('anon', 'public.get_staff_shift_roster(uuid[])', 'EXECUTE');
+    SELECT 'auth-roster|' || has_function_privilege('authenticated', 'public.get_staff_shift_roster(uuid[])', 'EXECUTE');
+    SET LOCAL ROLE anon;
+    SELECT 'leader|' || role_id || '|' || display_name
+      FROM public.get_public_shift_leaders(${asked});
+    SELECT 'oversized|' || count(*) FROM public.get_public_shift_leaders(array_fill('${domainShift}'::uuid, ARRAY[101]));
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${jamie}', true);
+    SELECT 'volunteer-roster|' || count(*) FROM public.get_staff_shift_roster(${asked});
+    SELECT set_config('request.jwt.claim.sub', '${nia}', true);
+    SELECT 'other-roster|' || count(*) FROM public.get_staff_shift_roster(${asked});
+    SELECT set_config('request.jwt.claim.sub', '${robin}', true);
+    SELECT 'domain-roster|' || display_name FROM public.get_staff_shift_roster(ARRAY['${domainShift}']::uuid[]);
+    SELECT set_config('request.jwt.claim.sub', '${sam}', true);
+    SELECT 'direct-roster|' || display_name FROM public.get_staff_shift_roster(ARRAY['${domainShift}']::uuid[]);
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    SELECT 'admin-roster|' || display_name FROM public.get_staff_shift_roster(ARRAY['${domainShift}']::uuid[]);
+    RESET ROLE;
+    UPDATE public.signups SET status = 'cancelled' WHERE id = '${signup}';
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    SELECT 'cancelled-roster|' || count(*) FROM public.get_staff_shift_roster(${asked});
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  const lines = results.stdout.trim().split('\n');
+  expect(lines).toEqual(expect.arrayContaining([
+    'anon-leaders|true', 'anon-roster|false', 'auth-roster|true',
+    `leader|${domainShift}|Robin Cho`, `leader|${directShift}|Sam Patel`, 'oversized|0',
+    'volunteer-roster|0', 'other-roster|0', 'domain-roster|Jamie Rivera',
+    'direct-roster|Jamie Rivera', 'admin-roster|Jamie Rivera', 'cancelled-roster|0',
+  ]));
+  expect(lines.filter((line) => line.startsWith('leader|'))).toHaveLength(2);
+  expect(lines.some((line) => line.includes('@'))).toBe(false);
+});

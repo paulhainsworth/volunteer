@@ -3,6 +3,7 @@
   import VolunteerStories from '../../lib/components/VolunteerStories.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
   import { onMount } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
@@ -197,6 +198,40 @@
 
   let shiftListLoad = 0;
   let publicNames = new Map();
+  let publicLeaders = new Map();
+  let staffRosters = new Map();
+  let listedRoles = [];
+  let staffRosterKey = '';
+
+  function signedUpNames(role) {
+    const staff = staffRosters.get(role.id);
+    if (staff?.length) return staff;
+    return publicNames.get(role.id) ?? [];
+  }
+
+  async function loadStaffRoster(rolesData, userId) {
+    try {
+      const names = await fetchStaffShiftRoster(rolesData);
+      if (userId === $auth.user?.id) staffRosters = names;
+    } catch {
+      if (userId === $auth.user?.id) staffRosters = new Map();
+    }
+  }
+
+  // Auth can finish after the shift list, so ask for the roster once the viewer is staff.
+  $: {
+    const userId = $auth.user?.id;
+    const key = personalSummaryReady && isShiftStaff($auth.profile) && listedRoles.length
+      ? `${userId}:${listedRoles.map((role) => role.id).join(',')}`
+      : '';
+    if (key && key !== staffRosterKey) {
+      staffRosterKey = key;
+      void loadStaffRoster(listedRoles, userId);
+    } else if (!key && staffRosterKey) {
+      staffRosterKey = '';
+      staffRosters = new Map();
+    }
+  }
 
   function shiftListErrorMessage(err) {
     const message = err?.message || '';
@@ -211,6 +246,10 @@
     error = '';
     loading = true;
     publicNames = new Map();
+    publicLeaders = new Map();
+    staffRosters = new Map();
+    staffRosterKey = '';
+    listedRoles = [];
     let timeoutId;
     const timeoutPromise = new Promise((_, reject) => {
       timeoutId = setTimeout(() => {
@@ -220,8 +259,12 @@
     try {
       const rolesData = (await Promise.race([roles.fetchRoles(), timeoutPromise])) || [];
       if (requestId !== shiftListLoad) return [];
+      listedRoles = rolesData;
       void fetchPublicShiftNames(rolesData).then((names) => {
         if (requestId === shiftListLoad) publicNames = names;
+      }).catch(() => {});
+      void fetchPublicShiftLeaders(rolesData).then((names) => {
+        if (requestId === shiftListLoad) publicLeaders = names;
       }).catch(() => {});
       return rolesData;
     } catch (err) {
@@ -270,7 +313,9 @@
   function getDomainMeta(role) {
     const domainName = role.domain?.name || 'General Opportunities';
     const leader = role.domain?.leader || role.direct_leader;
-    const leaderName = [leader?.first_name, leader?.last_name].filter(Boolean).join(' ').trim() || 'Volunteer Leader TBD';
+    const leaderName = publicLeaders.get(role.id)?.[0]
+      || [leader?.first_name, leader?.last_name].filter(Boolean).join(' ').trim()
+      || 'Not assigned';
     return {
       name: domainName,
       leaderName,
@@ -885,7 +930,11 @@
                     </div>
                   {/if}
                 </div>
-                <ShiftVolunteerNames names={publicNames.get(role.id) ?? []} compact />
+                <div class="detail-inline">
+                  <span class="icon" aria-hidden="true">★</span>
+                  <span>Leader: {getDomainMeta(role).leaderName}</span>
+                </div>
+                <ShiftVolunteerNames names={signedUpNames(role)} compact />
                 <a class="job-guide" href={guide.url}
                   target={guide.page ? undefined : '_blank'}
                   rel={guide.page ? undefined : 'noopener'}
@@ -960,7 +1009,7 @@
                 {#if whenLabel}
                   <p class="domain-when">{whenLabel}</p>
                 {/if}
-                <p>Led by {domain.leaderName}</p>
+                <p>Leader: {domain.leaderName}</p>
               </div>
             </div>
             <div class="domain-summary">
@@ -1040,7 +1089,11 @@
                         </div>
                       {/if}
                     </div>
-                    <ShiftVolunteerNames names={publicNames.get(role.id) ?? []} compact />
+                    <div class="detail-inline">
+                      <span class="icon" aria-hidden="true">★</span>
+                      <span>Leader: {getDomainMeta(role).leaderName}</span>
+                    </div>
+                    <ShiftVolunteerNames names={signedUpNames(role)} compact />
                     <a class="job-guide" href={guide.url}
                       target={guide.page ? undefined : '_blank'}
                       rel={guide.page ? undefined : 'noopener'}
@@ -1155,12 +1208,12 @@
             <span class="icon" aria-hidden="true">🤝</span>
             <div>
               <strong>Team</strong>
-              <p>{domainMeta.name} • Led by {domainMeta.leaderName}</p>
+              <p>{domainMeta.name} • Leader: {domainMeta.leaderName}</p>
             </div>
           </div>
         </div>
 
-        <ShiftVolunteerNames names={publicNames.get(selectedRole.id) ?? []} />
+        <ShiftVolunteerNames names={signedUpNames(selectedRole)} />
 
         {#if selectedRole.description}
           <div class="description-section">
