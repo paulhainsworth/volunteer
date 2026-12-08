@@ -724,7 +724,7 @@
 <div class="browse-roles">
   <div class="header" class:embedded>
     {#if embedded}
-      <h2>Volunteer shifts</h2>
+      <h2 id="homepage-volunteer-shifts" tabindex="-1">Volunteer shifts</h2>
     {:else}
       <h1>Volunteer shifts</h1>
       <p>Find a shift that fits your schedule.</p>
@@ -1134,6 +1134,7 @@
     </div>
   {/if}
   <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
+  <slot name="before-stories" />
   <VolunteerStories />
 </div>
 

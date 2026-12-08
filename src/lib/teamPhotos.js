@@ -1,6 +1,6 @@
 // A photo for each volunteer team, matched by team name. Photos come from berkeleyomnium.com and the event organizers.
 // Teams without a photo of their own job get a photo of the race they serve.
-const photos = {
+export const teamPhotos = {
   feedZone: { src: '/images/volunteers/volunteers-01', focus: '58% 22%',
     alt: 'A smiling volunteer handing up water bottles at a feed zone' },
   bhrrRegistration: { src: '/images/teams/bhrr-registration', focus: '50% 67%', avif: false,
@@ -42,11 +42,11 @@ const rules = [
 export function teamPhoto(teamName = '', shiftName = '') {
   const name = String(teamName);
   const photoName = `${name} ${shiftName ?? ''}`;
-  if (/\bBHRR\b/i.test(photoName) && /registration/i.test(photoName)) return photos.bhrrRegistration;
-  if (/\bfollow[ -]+car\b/i.test(photoName)) return photos.followCar;
+  if (/\bBHRR\b/i.test(photoName) && /registration/i.test(photoName)) return teamPhotos.bhrrRegistration;
+  if (/\bfollow[ -]+car\b/i.test(photoName)) return teamPhotos.followCar;
   const isCriterium = /^BSC\b/i.test(name);
   const rule = rules.find(([pattern]) => pattern.test(name));
-  if (rule) return photos[rule[1]];
-  if (/marshal/i.test(name)) return isCriterium ? photos.criterium : photos.roadMarshal;
-  return isCriterium ? photos.criterium : photos.roadRace;
+  if (rule) return teamPhotos[rule[1]];
+  if (/marshal/i.test(name)) return isCriterium ? teamPhotos.criterium : teamPhotos.roadMarshal;
+  return isCriterium ? teamPhotos.criterium : teamPhotos.roadRace;
 }

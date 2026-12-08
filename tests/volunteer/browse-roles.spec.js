@@ -52,10 +52,65 @@ test('both shift listings thank volunteers and link to five club stories', async
     const jobs = page.getByRole('link', { name: 'Duties, time commitment, and required checks' });
     await jobs.focus();
     await page.keyboard.press('Tab');
+    if (route === '/') {
+      await expect(page.getByRole('button', { name: 'Browse volunteer shifts' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toBeFocused();
+      await page.keyboard.press('Tab');
+    }
     await expect(links.first()).toBeFocused();
     expect(await stories.evaluate((section) => section.scrollWidth <= section.clientWidth)).toBe(true);
   }
 });
+
+for (const { width, height, theme, motion } of [
+  { width: 390, height: 844, theme: 'dark', motion: 'reduce' },
+  { width: 1280, height: 900, theme: 'light', motion: 'no-preference' },
+]) {
+  test(`homepage impact traces a shift to youth cycling in ${theme} mode`, async ({ page, backend }) => {
+    backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+    await page.goto('/#/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const shifts = page.getByRole('heading', { level: 2, name: 'Volunteer shifts' });
+    const impact = page.getByRole('region', { name: 'What your shift makes possible' });
+    const stories = page.getByRole('region', { name: 'Thank you to our volunteers' });
+    const steps = impact.getByRole('list');
+    await expect(steps.getByRole('heading')).toHaveText(['Take a shift', 'Help run race weekend', 'Support local riders']);
+    expect((await shifts.boundingBox()).y).toBeLessThan((await impact.boundingBox()).y);
+    expect((await impact.boundingBox()).y).toBeLessThan((await stories.boundingBox()).y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+    await expect(steps).not.toHaveClass(/in-view/);
+    await steps.scrollIntoViewIfNeeded();
+    await expect(steps).toHaveClass(/in-view/);
+    const first = steps.getByRole('listitem').first();
+    const last = steps.getByRole('listitem').last();
+    const firstBox = await first.boundingBox();
+    const lastBox = await last.boundingBox();
+    if (width < 640) expect(lastBox.y).toBeGreaterThan(firstBox.y);
+    else expect(lastBox.x).toBeGreaterThan(firstBox.x);
+    expect(await first.evaluate((step) => getComputedStyle(step, '::before').animationName))
+      .toEqual(motion === 'reduce' ? 'none' : expect.stringContaining('trace-step'));
+    const photos = impact.getByRole('img');
+    await expect(photos).toHaveCount(3);
+    for (const photo of await photos.all()) {
+      await expect.poll(() => photo.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
+    }
+
+    await impact.getByRole('button', { name: 'Browse volunteer shifts' }).press('Enter');
+    await expect(shifts).toBeFocused();
+    await expect(shifts).toBeInViewport();
+    await expect(page).toHaveURL('/#/');
+
+    await page.goto('/#/volunteer');
+    await expect(page.getByRole('heading', { level: 1, name: 'Volunteer shifts' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'What your shift makes possible' })).toHaveCount(0);
+  });
+}
 
 test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
