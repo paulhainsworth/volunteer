@@ -157,7 +157,7 @@
   $: pagePhases = page ? phasesOf(page) : [];
   $: pageLevel = page ? experienceLevel(page) : 1;
   $: pageFirstTimers = page ? welcomesFirstTimers(page) : false;
-  $: photo = page ? teamPhoto(page.name) : null;
+  $: photo = page ? teamPhoto(pageId === 'registration' ? 'BHRR registration' : page.name) : null;
 
   function scrollToShifts() {
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -295,7 +295,7 @@
       </div>
       {#if photo}
         <picture class="hero-photo">
-          <source srcset={`${photo.src}.avif`} type="image/avif" />
+          {#if photo.avif !== false}<source srcset={`${photo.src}.avif`} type="image/avif" />{/if}
           <img src={`${photo.src}.jpg`} alt={photo.alt} style:object-position={photo.focus} decoding="async" />
         </picture>
       {/if}

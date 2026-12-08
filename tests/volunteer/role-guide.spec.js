@@ -164,3 +164,75 @@ test('a failed shift list can be tried again', async ({ page, backend }) => {
   await expect(page.getByRole('link', { name: new RegExp(role.name) })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('the BHRR registration photo loads on the job page and the correct shift', async ({ page, backend }) => {
+  const bhrr = { ...role, name: 'BHRR Registration' };
+  const bsc = {
+    ...role, id: '00000000-0000-4000-8000-000000000048', name: 'BSC Registration',
+    domain: { id: '00000000-0000-4000-8000-000000000049', name: 'BSC Registration' },
+  };
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([bhrr, bsc]));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+
+  const imagePath = '/images/teams/bhrr-registration.jpg';
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/roles/registration');
+    const photo = page.getByRole('img', { name: 'Riders queue at registration tents at the Berkeley Hills Road Race' });
+    await expect(photo).toBeVisible();
+    await expect(photo).toHaveAttribute('src', imagePath);
+    await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBe(665);
+    await expect(photo).toHaveCSS('object-position', '50% 67%');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await page.getByRole('button', { name: /BSC Registration/ }).click();
+  for (const [shift, path] of [[bhrr, imagePath], [bsc, '/images/volunteers/volunteers-03.jpg']]) {
+    const card = page.locator('.role-card.compact').filter({ hasText: shift.name });
+    await card.getByRole('button', { name: 'Info', exact: true }).click();
+    const details = page.getByRole('dialog', { name: shift.name, exact: true });
+    const photo = details.getByRole('img');
+    await expect(photo).toHaveAttribute('src', path);
+    await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(details).toBeHidden();
+  }
+});
+
+test('the follow car photo loads on both driving job pages and its shift details', async ({ page, backend }) => {
+  const follow = { ...role, name: 'BHRR Follow-car driver' };
+  const sag = {
+    ...role, id: '00000000-0000-4000-8000-000000000051', name: 'BHRR Sag',
+    domain: { id: '00000000-0000-4000-8000-000000000052', name: 'BHRR Sag' },
+  };
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([follow, sag]));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+
+  const imagePath = '/images/teams/bhrr-follow-car.jpg';
+  const alt = 'Riders line up beside a follow car before the Berkeley Hills Road Race';
+  for (const [job, width] of [['follow-car', 390], ['full-race-follow-car', 1280]]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/#/roles/${job}`);
+    const photo = page.getByRole('img', { name: alt });
+    await expect(photo).toBeVisible();
+    await expect(photo).toHaveAttribute('src', imagePath);
+    await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBe(768);
+    await expect(photo).toHaveCSS('object-position', '50% 68%');
+  }
+
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  const card = page.locator('.role-card.compact').filter({ hasText: follow.name });
+  await card.getByRole('button', { name: 'Info', exact: true }).click();
+  const details = page.getByRole('dialog', { name: follow.name, exact: true });
+  await expect(details.getByRole('img', { name: alt })).toHaveAttribute('src', imagePath);
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+
+  await page.getByRole('button', { name: /BHRR Sag/ }).click();
+  await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Info', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByRole('img'))
+    .toHaveAttribute('src', '/images/teams/follow-car.jpg');
+});

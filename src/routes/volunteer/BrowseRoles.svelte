@@ -77,7 +77,7 @@
   }
   $: activeExtraFilters = Number(filterDuration !== 'all');
   let selectedRole = null; // For modal
-  $: infoPhoto = teamPhoto(selectedRole?.domain?.name);
+  $: infoPhoto = teamPhoto(selectedRole?.domain?.name, selectedRole?.name);
   $: infoGuide = jobGuide(selectedRole);
   let expandedDomains = new Set(); // Track which domains are expanded
   let domainsInitialized = false; // Track if we've initialized domains
@@ -1002,7 +1002,7 @@
               <span class="toggle-icon" aria-hidden="true">{isExpanded ? '▼' : '►'}</span>
               <!-- Decorative here: the team name labels the row, and the Info window describes the photo. -->
               <picture class="team-photo">
-                <source srcset={`${photo.src}.avif`} type="image/avif" />
+                {#if photo.avif !== false}<source srcset={`${photo.src}.avif`} type="image/avif" />{/if}
                 <img src={`${photo.src}.jpg`} alt="" width="96" height="72" loading="lazy" decoding="async"
                   style:object-position={photo.focus} />
               </picture>
@@ -1153,7 +1153,7 @@
       <button class="modal-close" on:click={closeModal} aria-label="Close">×</button>
       
       <picture class="shift-photo">
-        <source srcset={`${infoPhoto.src}.avif`} type="image/avif" />
+        {#if infoPhoto.avif !== false}<source srcset={`${infoPhoto.src}.avif`} type="image/avif" />{/if}
         <img src={`${infoPhoto.src}.jpg`} alt={infoPhoto.alt} width="1200" height="675" decoding="async"
           style:object-position={infoPhoto.focus} />
       </picture>
