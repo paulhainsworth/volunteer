@@ -144,7 +144,7 @@ function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
         <table width="620" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:620px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:20px;font-weight:700;">2026 Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:20px;font-weight:700;">Berkeley Omnium</div>
               <div style="color:#dbeafe;font-size:14px;margin-top:4px;">Daily volunteer summary</div>
             </td>
           </tr>

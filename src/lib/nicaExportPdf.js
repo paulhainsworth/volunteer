@@ -117,7 +117,7 @@ export function generateNicaTeamVolunteerPdfBlob(beneficiary, affiliationsList, 
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text(`2026 Berkeley Omnium — ${beneficiary.label} Volunteers`, pageW / 2, 42, { align: 'center' });
+  doc.text(`Berkeley Omnium — ${beneficiary.label} Volunteers`, pageW / 2, 42, { align: 'center' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(80, 86, 94);

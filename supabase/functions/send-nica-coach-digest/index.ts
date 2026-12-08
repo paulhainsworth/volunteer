@@ -136,7 +136,7 @@ async function buildPdfBase64(
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(13)
-  doc.text(`2026 Berkeley Omnium — ${beneficiaryLabel} Volunteers`, pageW / 2, 42, { align: 'center' })
+  doc.text(`Berkeley Omnium — ${beneficiaryLabel} Volunteers`, pageW / 2, 42, { align: 'center' })
 
   const head = [[
     'email',
@@ -508,7 +508,7 @@ serve(async (req) => {
     <tr><td align="center">
       <table width="620" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #e5e7eb;max-width:620px;">
         <tr><td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-          <div style="color:#fff;font-size:20px;font-weight:700;">2026 Berkeley Omnium</div>
+          <div style="color:#fff;font-size:20px;font-weight:700;">Berkeley Omnium</div>
           <div style="color:#dbeafe;font-size:14px;margin-top:4px;">NICA volunteer digest</div>
         </td></tr>
         <tr><td style="padding:32px;">

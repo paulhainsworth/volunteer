@@ -30,12 +30,12 @@
   let sending = false;
   let currentWaiverVersion = null;
 
-  const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for 2026 Berkeley Omnium';
+  const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for Berkeley Omnium';
   /** Placeholder replaced after HTML escape with <a href="...">link</a> (no giant URL in body). */
   const MAGIC_LINK_ANCHOR_TOKEN = '__COMM_MAGIC_LINK_ANCHOR__';
   const WAIVER_REMINDER_BODY = `Hi {volunteer_name},
 
-You're signed up to volunteer at the 2026 Berkeley Omnium — thank you! We need you to sign our liability waiver before the event.
+You're signed up to volunteer at the Berkeley Omnium — thank you! We need you to sign our liability waiver before the event.
 
 Click this {magic_link_word} to sign in (no password). We'll ask for your emergency contact if we don't have it yet, then take you to the waiver.
 

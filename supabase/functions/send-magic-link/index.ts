@@ -27,7 +27,7 @@ function buildMagicLinkHtml(actionLink: string): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Log in to 2026 Berkeley Omnium Volunteer Hub</title>
+  <title>Log in to Berkeley Omnium Volunteer Hub</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
 
@@ -38,7 +38,7 @@ function buildMagicLinkHtml(actionLink: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:520px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:18px;font-weight:700;">2026 Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:18px;font-weight:700;">Berkeley Omnium</div>
               <div style="color:#b4d4f0;font-size:13px;margin-top:4px;">Volunteer Hub</div>
             </td>
           </tr>
@@ -78,7 +78,7 @@ function buildMagicLinkHtml(actionLink: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by 2026 Berkeley Omnium Volunteer Hub, Berkeley CA
+              Sent by Berkeley Omnium Volunteer Hub, Berkeley CA
             </td>
           </tr>
         </table>
@@ -230,7 +230,7 @@ serve(async (req) => {
       body: JSON.stringify({
         from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
         to: [normalizedEmail],
-        subject: 'Log in to 2026 Berkeley Omnium Volunteer Hub',
+        subject: 'Log in to Berkeley Omnium Volunteer Hub',
         html,
       }),
     })
