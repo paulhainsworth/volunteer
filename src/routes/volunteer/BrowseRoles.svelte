@@ -1,5 +1,6 @@
 <script>
   import { confirmDiscard } from '../../lib/stores/notifications';
+  import VolunteerStories from '../../lib/components/VolunteerStories.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { onMount } from 'svelte';
@@ -1078,6 +1079,7 @@
     </div>
   {/if}
   <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
+  <VolunteerStories />
 </div>
 
 {#if selectedRole}
