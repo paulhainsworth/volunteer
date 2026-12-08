@@ -391,5 +391,7 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
     await page.getByRole('button', { name: /General Opportunities/ }).click();
     await page.getByRole('button', { name: 'Sign Up', exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+    await page.getByRole('link', { name: 'Browse Roles', exact: true }).click();
+    await expect(page).toHaveURL(/#\/volunteer$/);
   });
 }
