@@ -1,0 +1,29 @@
+(function () {
+  try {
+    var path = location.pathname;
+    if (path.endsWith('/index.html')) {
+      path = path.slice(0, -'/index.html'.length) || '/';
+    } else if (path.endsWith('.html')) {
+      path = path.slice(0, -'.html'.length);
+    }
+    if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+    if (!path) path = '/';
+    if (location.hash && location.hash !== '#') return;
+    if (path === '/kids') {
+      location.hash = '/kids';
+      return;
+    }
+    if (path === '/board') {
+      location.hash = '/board';
+      return;
+    }
+    if (path === '/contacts') {
+      var contactsEnd = new Date('2026-04-19T23:59:59.999-07:00').getTime();
+      if (Date.now() <= contactsEnd) {
+        location.hash = '/contacts';
+      } else {
+        location.replace('/#/');
+      }
+    }
+  } catch (e) {}
+})();

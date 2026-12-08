@@ -151,7 +151,7 @@
   <footer class="kids-footer">
     <div class="footer-logos">
       <div class="cal-cycling">Cal <span class="cal-script">Cycling</span></div>
-      <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="footer-bbc" />
+      <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="footer-bbc" width="189" height="56" />
     </div>
     <p class="footer-contact">
       <strong>Questions?</strong>

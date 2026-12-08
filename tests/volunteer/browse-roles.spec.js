@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, role } from '../helpers/browser.js';
 
 test('loads fill counts, filters roles, and opens signup', async ({ page, backend }) => {
@@ -133,11 +134,86 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   await expect(page.getByText('$28,610')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
+  await expect(page.locator('.nav-brand-link')).toHaveAttribute('href', '#/');
   await expect(page).toHaveTitle('Berkeley Omnium Volunteer Hub');
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling.');
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/apple-touch-icon.png');
   const favicon = await page.request.get('/favicon.svg');
   expect(favicon.ok()).toBe(true);
   expect(favicon.headers()['content-type']).toContain('image/svg+xml');
+  const touchIcon = await page.request.get('/apple-touch-icon.png');
+  expect(touchIcon.ok()).toBe(true);
+  expect(touchIcon.headers()['content-type']).toContain('image/png');
+
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://volunteer.berkeleyomnium.com/og-image.jpg');
+  const shareImage = await page.request.get('/og-image.jpg');
+  expect(shareImage.ok()).toBe(true);
+  expect(shareImage.headers()['content-type']).toContain('image/jpeg');
+  const pageSchema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(pageSchema['@type']).toBe('WebPage');
+  expect(pageSchema.url).toBe('https://volunteer.berkeleyomnium.com/');
+  expect(pageSchema.publisher.name).toBe('Berkeley Bicycle Club');
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toHaveCount(1);
+
+  const robots = await page.request.get('/robots.txt');
+  expect(robots.ok()).toBe(true);
+  expect(robots.headers()['content-type']).toContain('text/plain');
+  const robotsText = await robots.text();
+  expect(robotsText).toContain('Sitemap: https://volunteer.berkeleyomnium.com/sitemap.xml');
+  expect(robotsText).not.toContain('<html');
+
+  const sitemap = await page.request.get('/sitemap.xml');
+  expect(sitemap.ok()).toBe(true);
+  expect(sitemap.headers()['content-type']).toContain('xml');
+  const sitemapText = await sitemap.text();
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/</loc>');
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/kids</loc>');
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/board</loc>');
+  expect(sitemapText).not.toContain('<html');
+
+  const rewrites = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).rewrites;
+  const sources = rewrites.map((rule) => rule.source);
+  expect(sources).toEqual([
+    '/volunteer',
+    '/volunteer/:path*',
+    '/kids',
+    '/kids/',
+    '/board',
+    '/board/',
+    '/contacts',
+    '/contacts/',
+  ]);
+  expect(sources).not.toContain('/(.*)');
+  expect(rewrites.find((rule) => rule.source === '/kids').destination).toBe('/kids.html');
+  expect(rewrites.find((rule) => rule.source === '/board').destination).toBe('/board.html');
+});
+
+test('kids and board pages keep their own canonical URL', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  await page.goto('/kids.html');
+  await expect(page).toHaveURL(/\/kids\.html#\/kids$/);
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Free Kids Skills Clinic and Race' })).toHaveCount(1);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/kids');
+
+  await page.route('https://images.squarespace-cdn.com/**', (request) => request.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>',
+  }));
+  await page.goto('/board.html');
+  await expect(page).toHaveURL(/\/board\.html#\/board$/);
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Board of Directors' })).toHaveCount(1);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/board');
+  await expect(page.locator('.nav-brand-link')).toHaveAttribute('href', '/#/');
+  await expect(page.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/#/auth/login');
+  await page.locator('.nav-brand-link').click();
+  await expect(page).toHaveURL(/\/#\/$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
+  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
 });
 
 for (const [status, response, message] of [
