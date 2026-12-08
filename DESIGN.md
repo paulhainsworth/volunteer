@@ -208,6 +208,10 @@ Spacing steps are extra-small, small, medium, large, and extra-large. Reach for 
 
 At 1100px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
 
+## Imagery
+
+The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Photos stay off admin, signup, and roster screens.
+
 ## Elevation & Depth
 
 Surfaces are flat at rest. Depth is a background step plus a 1px hairline. A shadow is a response: the medium shadow on a hovered shift card or homepage button, the large shadow on the open mobile menu and a few overlays, the small shadow on a minor raised control. Theme color changes fade over 0.3s. Hover color and lift use 0.2s.

@@ -7,6 +7,16 @@
   import { getCriticalOpenSpots } from '../lib/utils/criticalSpots';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../lib/websiteMessages';
 
+  // Photos and alt text come from berkeleyomnium.com. Focus keeps faces in frame when a tile crops the photo.
+  const volunteerPhotos = [
+    { name: 'volunteers-01', width: 1000, height: 667, focus: '58% 22%', caption: 'Hand up bottles at the feed zone',
+      alt: 'A smiling volunteer handing up water bottles at a feed zone' },
+    { name: 'volunteers-03', width: 1200, height: 800, focus: '50% 30%', caption: 'Check riders in at registration',
+      alt: 'Volunteers and racers filling out forms at a sign-in table under a canopy' },
+    { name: 'volunteers-02', width: 1086, height: 724, focus: '50% 25%', caption: 'Help run the race on course',
+      alt: 'A race announcer with a microphone talking beside a rider at the Berkeley Streets Criterium' },
+  ];
+
   let websiteMessages;
   let homeRoles = [];
   let rolesLoading = true;
@@ -134,7 +144,7 @@
 <div class="home">
   <header class="hero">
     <h1>Find a volunteer shift</h1>
-    <p class="tagline">Help put on the Berkeley Omnium. Find a shift that fits your schedule.</p>
+    <p class="tagline">Volunteers run the Berkeley Omnium, and the proceeds go to six East Bay high school mountain bike teams. Find a shift that fits your schedule, and let's grow the sport together.</p>
     {#if !$auth.user}
       <p class="stakes">Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. Your first visit asks for an emergency contact.</p>
       <div class="cta-buttons">
@@ -153,6 +163,21 @@
       </div>
     {/if}
   </header>
+
+  <ul class="volunteer-photos" aria-label="Volunteers at past races">
+    {#each volunteerPhotos as photo, index (photo.name)}
+      <li>
+        <figure>
+          <picture>
+            <source srcset={`/images/volunteers/${photo.name}.avif`} type="image/avif" />
+            <img src={`/images/volunteers/${photo.name}.jpg`} alt={photo.alt} width={photo.width} height={photo.height}
+              loading={index === 0 ? 'eager' : 'lazy'} decoding="async" style:object-position={photo.focus} />
+          </picture>
+          <figcaption>{photo.caption}</figcaption>
+        </figure>
+      </li>
+    {/each}
+  </ul>
 
   {#if !$auth.user}
     <section class="roles-section" aria-labelledby="shifts-title" aria-busy={rolesLoading}>
@@ -198,7 +223,7 @@
     </section>
 
     <p class="support">
-      Proceeds from the Berkeley Omnium support East Bay youth cycling.
+      Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.
       <a href="https://berkeleyomnium.com/impact">Where the proceeds go</a>
     </p>
     {#if websiteMessages?.homepage_thanks}
@@ -465,9 +490,55 @@
     color: var(--text-secondary);
   }
 
+  .volunteer-photos {
+    list-style: none;
+    margin: 1rem 0 1.5rem;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .volunteer-photos figure {
+    margin: 0;
+  }
+
+  .volunteer-photos img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+  }
+
+  .volunteer-photos figcaption {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+  }
+
   @media (max-width: 768px) {
     .hero {
       padding-top: 1rem;
+    }
+  }
+
+  /* On phones one wider photo keeps the shift list near the top. */
+  @media (max-width: 600px) {
+    .volunteer-photos {
+      grid-template-columns: 1fr;
+    }
+
+    .volunteer-photos li:not(:first-child) {
+      display: none;
+    }
+
+    .volunteer-photos img {
+      aspect-ratio: 16 / 9;
     }
   }
 </style>

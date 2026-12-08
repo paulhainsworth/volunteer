@@ -150,7 +150,7 @@ test('admin updates the event year and publishes website messages', async ({ pag
   await expect(page).toHaveURL(/#\/auth\/login$/);
   await page.goto('/#/');
   await expect(page.getByText('Your 2027 shift helps East Bay riders.')).toBeVisible();
-  await expect(page.getByText('Proceeds from the Berkeley Omnium support East Bay youth cycling.')).toBeVisible();
+  await expect(page.getByText('Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.')).toBeVisible();
 
   backend.reply('GET', roles, [{ ...role, critical_positions_required: 1 }]);
   await page.goto('/#/volunteer');
