@@ -35,11 +35,62 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebPage",
-        "@id": "https://volunteer.berkeleyomnium.com/kids#webpage",
-        "url": "https://volunteer.berkeleyomnium.com/kids",
-        "name": "Free Kids Skills Clinic and Race",
-        "description": "Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2027 Berkeley Omnium. Sunday April 18, 2027. Ohlone Park (McGee/Hearst)."
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://volunteer.berkeleyomnium.com/kids#webpage",
+            "url": "https://volunteer.berkeleyomnium.com/kids",
+            "name": "Free Kids Skills Clinic and Race",
+            "description": "Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2027 Berkeley Omnium. Sunday April 18, 2027. Ohlone Park (McGee/Hearst).",
+            "about": {
+              "@id": "https://volunteer.berkeleyomnium.com/kids#clinic-2027"
+            },
+            "publisher": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            }
+          },
+          {
+            "@type": "SportsEvent",
+            "@id": "https://volunteer.berkeleyomnium.com/kids#clinic-2027",
+            "name": "2027 Berkeley Omnium Kids Skills Clinic and Race",
+            "description": "A free kids bike skills clinic hosted by Trek, followed by a kids race with medals, presented by Berkeley Bicycle Club and Cal Cycling as part of the Berkeley Omnium. Recommended for ages 5 to 10.",
+            "startDate": "2027-04-18T11:00:00-07:00",
+            "eventStatus": "https://schema.org/EventScheduled",
+            "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+            "isAccessibleForFree": true,
+            "audience": {
+              "@type": "PeopleAudience",
+              "suggestedMinAge": 5,
+              "suggestedMaxAge": 10
+            },
+            "location": {
+              "@type": "Place",
+              "name": "Ohlone Park",
+              "address": {
+                "@type": "PostalAddress",
+                "streetAddress": "McGee Avenue and Hearst Avenue",
+                "addressLocality": "Berkeley",
+                "addressRegion": "CA",
+                "addressCountry": "US"
+              }
+            },
+            "image": "https://volunteer.berkeleyomnium.com/og-image.jpg",
+            "url": "https://volunteer.berkeleyomnium.com/kids",
+            "organizer": {
+              "@type": "SportsOrganization",
+              "@id": "https://berkeleyomnium.com/#organizer",
+              "name": "Berkeley Bicycle Club",
+              "url": "https://berkeleybikeclub.org/"
+            },
+            "superEvent": {
+              "@type": "EventSeries",
+              "@id": "https://berkeleyomnium.com/#berkeley-omnium",
+              "name": "Berkeley Omnium",
+              "url": "https://berkeleyomnium.com/"
+            },
+            "endDate": "2027-04-18T12:00:00-07:00"
+          }
+        ]
       }
     </script>
   </head>
