@@ -55,7 +55,8 @@
   let emergencyName = '';
   let emergencyPhone = '';
   let emergencyRelationship = '';
-  $: needsEmergencyContact = isAuthenticated && !$auth.profile?.emergency_contact_name;
+  // A profile that hasn't loaded is not treated as missing a contact, so a saved one is never overwritten.
+  $: needsEmergencyContact = isAuthenticated && !!$auth.profile && !$auth.profile.emergency_contact_name;
 
   // Consent for the signed-in confirmation step
   let isMinor = false;
@@ -315,6 +316,11 @@
       return;
     }
 
+    if (!profile) {
+      error = "Your profile didn't load. Refresh the page and try again.";
+      return;
+    }
+
     if (needsEmergencyContact && (!emergencyName.trim() || !emergencyPhone.trim())) {
       error = 'Enter an emergency contact name and phone';
       return;
@@ -361,8 +367,11 @@
             emergency_contact_phone: emergencyPhone.trim(),
             emergency_contact_relationship: emergencyRelationship || null
           })
-          .eq('id', user.id);
-        if (contactError) throw contactError;
+          .eq('id', user.id)
+          .select('id')
+          .single();
+        // .single() fails when no row was updated, so a seat is never confirmed without a saved contact.
+        if (contactError) throw new Error('Your emergency contact could not be saved. Try again.');
         await auth.hydrateFromSession();
       }
 

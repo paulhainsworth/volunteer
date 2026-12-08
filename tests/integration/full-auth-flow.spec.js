@@ -65,6 +65,23 @@ test('first login without an emergency contact opens the shift list, and the sig
   expect(backend.calls('POST', confirmation)).toBe(1);
 });
 
+test('a contact that does not save stops the signup before a seat is confirmed', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_name: null } });
+  await expect(page).toHaveURL(/#\/volunteer$/);
+  const confirmation = '/rest/v1/rpc/confirm_volunteer_signup';
+  backend.reply('GET', '/rest/v1/volunteer_roles', shift);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: shift.id, cnt: 0 }]);
+  backend.reply('POST', confirmation, { signup: { id: 'fixture-assignment' }, created: true });
+  // No row updated, as when the profile row is hidden or missing: PostgREST answers .single() with 406.
+  backend.reply('PATCH', '/rest/v1/profiles', { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }, 406);
+  await page.goto(`/#/signup/${shift.id}`);
+  await page.getByLabel(/Emergency Contact Name/).fill('Test Contact');
+  await page.getByLabel(/Emergency Contact Phone/).fill('5550100');
+  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  await expect(page.getByText('Your emergency contact could not be saved. Try again.')).toBeVisible();
+  expect(backend.calls('POST', confirmation)).toBe(0);
+});
+
 test('My Signups asks for an emergency contact on the welcome page first', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/website_messages', {
     event_year: 2027,

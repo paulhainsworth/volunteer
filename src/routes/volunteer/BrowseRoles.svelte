@@ -142,16 +142,9 @@
         const r = rolesData.find((x) => x.id === signupId);
         if (r) {
           if ($auth.user) {
-            try {
-              const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-              const alreadySignedUp = mySignups.some((s) => s.role_id === signupId || s.role?.id === signupId);
-              if (alreadySignedUp) {
-                push(`/signup/${signupId}`);
-                return;
-              }
-            } catch (_) {
-              /* fall through to PII modal */
-            }
+            // Signed-in volunteers use the signup page, which asks for anything their profile lacks.
+            push(`/signup/${signupId}`);
+            return;
           }
           piiRole = r;
           showPiiModal = true;
