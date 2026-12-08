@@ -94,6 +94,8 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
   // My Signups loads the volunteer's pending shift hand-offs.
   backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
+  // The shift list shows how many volunteers from your team have signed up.
+  backend.handleDefault('POST', '/rest/v1/rpc/get_my_team_volunteer_count', () => ({ body: [] }));
   if (role === 'volunteer_leader') {
     backend.handleDefault('GET', '/rest/v1/team_club_affiliations', () => ({ body: [] }));
     backend.handleDefault('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
