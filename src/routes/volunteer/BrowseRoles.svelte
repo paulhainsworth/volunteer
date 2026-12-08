@@ -21,8 +21,10 @@
     formatEstimateDuration,
     formatRoleScheduleDate,
     getApproxDaysUntilScheduleEnd,
-    getRoleScheduleSortTime
+    getRoleScheduleSortTime,
+    isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
+  import { supabase } from '../../lib/supabaseClient';
   import { createVolunteerAccount } from '../../lib/volunteerSignup';
   import { signups } from '../../lib/stores/signups';
   import { affiliations } from '../../lib/stores/affiliations';
@@ -65,6 +67,23 @@
   let domainsInitialized = false; // Track if we've initialized domains
   let isProspectiveVolunteer = false;
   let websiteMessages;
+  // Signed-in visitors: shifts they hold, how many are upcoming, and their team's season count.
+  let mySignupRoleIds = new Set();
+  let myUpcomingCount = null;
+  let myTeam = null;
+
+  async function loadPersonalSummary() {
+    try {
+      const mine = (await signups.fetchMySignups($auth.user.id)) ?? [];
+      mySignupRoleIds = new Set(mine.map((signup) => signup.role_id));
+      myUpcomingCount = mine.filter((signup) => signup.role && !isRoleScheduleInPast(signup.role)).length;
+    } catch (err) {
+      console.error('Your signups did not load:', err);
+    }
+    const { data, error: teamError } = await supabase.rpc('get_my_team_volunteer_count');
+    if (teamError) console.error('Team count did not load:', teamError);
+    else myTeam = data?.[0] ?? null;
+  }
 
   // Published Omnium dates by season. Keep earlier dates for rosters that have not rolled over.
   const raceDatesByYear = {
@@ -129,6 +148,7 @@
       }
     }
 
+    if ($auth.user) void loadPersonalSummary();
     const rolesData = await loadShiftList();
 
     // If arrived with ?info=ROLE_ID (e.g. from homepage featured role) → open Role Info modal
@@ -711,6 +731,26 @@
     <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
   </div>
 
+  {#if $auth.user}
+    <section class="welcome" aria-label="Your volunteering">
+      <p class="welcome-title">Hi {$auth.profile?.first_name || 'there'}!</p>
+      {#if myUpcomingCount > 0}
+        <p>You have {myUpcomingCount} upcoming shift{myUpcomingCount === 1 ? '' : 's'}. <a href="#/my-signups">See your shifts</a></p>
+      {:else if myUpcomingCount === 0}
+        <p>You haven't picked a shift yet. Choose one below. Shifts marked ⚠ need people most.</p>
+      {/if}
+      {#if myTeam}
+        <p class="welcome-team">
+          {#if myTeam.volunteer_count > 0}
+            {myTeam.volunteer_count} {myTeam.volunteer_count === 1 ? 'volunteer' : 'volunteers'} from {myTeam.team_name} {myTeam.volunteer_count === 1 ? 'has' : 'have'} signed up this season.
+          {:else}
+            No one from {myTeam.team_name} has signed up yet this season. Be the first.
+          {/if}
+        </p>
+      {/if}
+    </section>
+  {/if}
+
   <div bind:this={raceSwitchAnchor}></div>
   <div class="race-switch" role="group" aria-label="Show shifts for">
     {#each raceSwitchOptions as option (option.value)}
@@ -821,6 +861,7 @@
             {@const criticalOpenSpots = getCriticalOpenSpots(role)}
             {@const guide = jobGuide(role)}
             {@const eventDay = eventDayForRole(role, derivedRaceDates)}
+            {@const isMine = mySignupRoleIds.has(role.id)}
 
             <div class="role-card compact">
               <div class="role-main">
@@ -831,7 +872,11 @@
                     {/if}
                     {role.name}
                   </h4>
-                  <span class="status-badge {status.class}">{status.label}</span>
+                  {#if isMine}
+                    <span class="status-badge mine">You're signed up</span>
+                  {:else}
+                    <span class="status-badge {status.class}">{status.label}</span>
+                  {/if}
                 </div>
 
                 <div class="role-details-compact">
@@ -885,13 +930,17 @@
               </div>
 
               <div class="role-actions-compact">
-                <button
-                  class="btn btn-primary btn-compact"
-                  on:click={() => handleSignup(role)}
-                  disabled={isFull}
-                >
-                  {isFull ? 'Full' : 'Sign Up'}
-                </button>
+                {#if isMine}
+                  <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}">Your shift</a>
+                {:else}
+                  <button
+                    class="btn btn-primary btn-compact"
+                    on:click={() => handleSignup(role)}
+                    disabled={isFull}
+                  >
+                    {isFull ? 'Full' : 'Sign Up'}
+                  </button>
+                {/if}
 
                 <button
                   class="btn btn-secondary btn-compact"
@@ -964,6 +1013,7 @@
                 {@const criticalOpenSpots = getCriticalOpenSpots(role)}
                 {@const guide = jobGuide(role)}
                 {@const eventDay = eventDayForRole(role, derivedRaceDates)}
+                {@const isMine = mySignupRoleIds.has(role.id)}
 
                 <div class="role-card compact">
                   <div class="role-main">
@@ -974,7 +1024,11 @@
                         {/if}
                         {role.name}
                       </h3>
-                      <span class="status-badge {status.class}">{status.label}</span>
+                      {#if isMine}
+                        <span class="status-badge mine">You're signed up</span>
+                      {:else}
+                        <span class="status-badge {status.class}">{status.label}</span>
+                      {/if}
                     </div>
 
                     <div class="role-details-compact">
@@ -1028,13 +1082,17 @@
                   </div>
 
                   <div class="role-actions-compact">
-                    <button
-                      class="btn btn-primary btn-compact"
-                      on:click={() => handleSignup(role)}
-                      disabled={isFull}
-                    >
-                      {isFull ? 'Full' : 'Sign Up'}
-                    </button>
+                    {#if isMine}
+                      <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}">Your shift</a>
+                    {:else}
+                      <button
+                        class="btn btn-primary btn-compact"
+                        on:click={() => handleSignup(role)}
+                        disabled={isFull}
+                      >
+                        {isFull ? 'Full' : 'Sign Up'}
+                      </button>
+                    {/if}
                     
                     <button
                       class="btn btn-secondary btn-compact"
@@ -1737,6 +1795,37 @@
   .status-badge.full {
     background: var(--bg-tertiary);
     color: var(--text-muted);
+  }
+
+  .status-badge.mine {
+    background: var(--primary-button-bg);
+    color: white;
+  }
+
+  .welcome {
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.25rem;
+    border-left: 4px solid var(--primary-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+  }
+
+  .welcome p {
+    margin: 0.25rem 0 0;
+    color: var(--text-secondary);
+    text-wrap: pretty;
+  }
+
+  .welcome .welcome-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  .welcome a {
+    color: var(--primary-color);
+    font-weight: 600;
   }
 
   .role-details {

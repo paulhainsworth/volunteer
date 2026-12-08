@@ -675,6 +675,50 @@ test('a roster rollover preserves historical signups and staff while closing old
   ]));
 });
 
+test('a volunteer sees only their own team count for the active season', () => {
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO public.team_club_affiliations (id, name) VALUES
+      ('00000000-0000-4000-8000-000000000301', 'Fixture Team A'),
+      ('00000000-0000-4000-8000-000000000302', 'Fixture Team B');
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000311', 'team-a-1@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000312', 'team-a-2@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000313', 'team-a-old@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000314', 'team-b@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000315', 'no-team@example.invalid', '{}');
+    UPDATE public.profiles SET team_club_affiliation_id = '00000000-0000-4000-8000-000000000301'
+      WHERE id IN ('00000000-0000-4000-8000-000000000311', '00000000-0000-4000-8000-000000000312', '00000000-0000-4000-8000-000000000313');
+    UPDATE public.profiles SET team_club_affiliation_id = '00000000-0000-4000-8000-000000000302'
+      WHERE id = '00000000-0000-4000-8000-000000000314';
+    UPDATE public.profiles SET team_club_affiliation_id = NULL WHERE id = '00000000-0000-4000-8000-000000000315';
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total) VALUES
+      ('00000000-0000-4000-8000-000000000321', 'Team count old fixture', '2026-04-18', 5),
+      ('00000000-0000-4000-8000-000000000322', 'Team count active fixture', '2027-04-17', 5),
+      ('00000000-0000-4000-8000-000000000323', 'Team count second fixture', '2027-04-18', 5);
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES
+      ('00000000-0000-4000-8000-000000000311', '00000000-0000-4000-8000-000000000322', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000311', '00000000-0000-4000-8000-000000000323', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000312', '00000000-0000-4000-8000-000000000322', 'cancelled'),
+      ('00000000-0000-4000-8000-000000000313', '00000000-0000-4000-8000-000000000321', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000314', '00000000-0000-4000-8000-000000000322', 'confirmed');
+    UPDATE public.volunteer_season SET active_year = 2027;
+    SELECT 'anon|' || has_function_privilege('anon', 'public.get_my_team_volunteer_count()', 'EXECUTE');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000312', true);
+    SELECT 'team-a|' || team_name || '|' || volunteer_count FROM public.get_my_team_volunteer_count();
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000314', true);
+    SELECT 'team-b|' || team_name || '|' || volunteer_count FROM public.get_my_team_volunteer_count();
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000315', true);
+    SELECT 'no-team|' || count(*) FROM public.get_my_team_volunteer_count();
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n')).toEqual(expect.arrayContaining([
+    'anon|false', 'team-a|Fixture Team A|1', 'team-b|Fixture Team B|1', 'no-team|0',
+  ]));
+});
+
 test('concurrent season copies insert each shift once and only administrators may copy', async () => {
   const admin = '00000000-0000-4000-8000-0000000000c1';
   const otherAdmin = '00000000-0000-4000-8000-0000000000c2';

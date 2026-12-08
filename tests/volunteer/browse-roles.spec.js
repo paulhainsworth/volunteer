@@ -326,6 +326,42 @@ test('signed-in volunteers see the link to the jobs at each race', async ({ page
     .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
 });
 
+test('signed-in volunteers see a greeting, their shift count, their team count, and their shifts marked', async ({ page, backend }) => {
+  const other = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Feed zone' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, other]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 4 }]);
+  await page.goto('/#/volunteer');
+  const welcome = page.getByRole('region', { name: 'Your volunteering' });
+  await expect(welcome).toContainText('Hi Test!');
+  await expect(welcome).toContainText('You have 1 upcoming shift.');
+  await expect(welcome).toContainText('4 volunteers from Fixture Club have signed up this season.');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  const mine = page.locator('.role-card').filter({ hasText: role.name });
+  await expect(mine.getByText("You're signed up")).toBeVisible();
+  await expect(mine.getByRole('link', { name: 'Your shift' })).toHaveAttribute('href', `#/signup/${role.id}`);
+  const open = page.locator('.role-card').filter({ hasText: 'Feed zone' });
+  await expect(open.getByRole('button', { name: 'Sign Up' })).toBeVisible();
+});
+
+test('a signed-in volunteer without shifts is invited to pick one and be first from their team', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 0 }]);
+  await page.goto('/#/volunteer');
+  const welcome = page.getByRole('region', { name: 'Your volunteering' });
+  await expect(welcome).toContainText("You haven't picked a shift yet.");
+  await expect(welcome).toContainText('No one from Fixture Club has signed up yet this season. Be the first.');
+});
+
 test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
