@@ -293,26 +293,31 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   await expect(page).toHaveURL(/#\/$/);
 });
 
-test('each shift links to its job on berkeleyomnium.com, falling back to the job list', async ({ page, backend }) => {
+test('each shift links to its job page, falling back to the job list', async ({ page, backend }) => {
   const haybales = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Hay bales' };
-  backend.reply('GET', '/rest/v1/volunteer_roles', [role, haybales]);
+  const sag = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'Sag vehicle' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, haybales, sag]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
   await page.getByRole('button', { name: /General Opportunities/ }).click();
 
-  const marshal = page.getByRole('link', { name: /What this job involves: Course marshal, on berkeleyomnium\.com/ });
-  await expect(marshal).toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles#course-marshal');
-  await expect(marshal).toHaveAttribute('target', '_blank');
-  await expect(marshal).toHaveAttribute('rel', 'noopener');
-  // A shift with no matching job links to the whole job list.
-  await expect(page.getByRole('link', { name: /^See all volunteer jobs/ }))
-    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles');
+  const marshal = page.getByRole('link', { name: 'What this job involves: Course marshal', exact: true });
+  await expect(marshal).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(marshal).not.toHaveAttribute('target', '_blank');
+  const directory = 'https://berkeleyomnium.com/volunteer/roles';
+  const fallbacks = page.getByRole('link', { name: 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab' });
+  await expect(fallbacks).toHaveCount(2);
+  for (const link of await fallbacks.all()) {
+    await expect(link).toHaveAttribute('href', directory);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener');
+  }
 
   await page.getByRole('button', { name: 'Info', exact: true }).first().click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
-  await expect(details.getByRole('link', { name: /What this job involves: Course marshal/ }))
-    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles#course-marshal');
+  await expect(details.getByRole('link', { name: 'What this job involves: Course marshal', exact: true }))
+    .toHaveAttribute('href', '#/roles/course-marshal');
 });
 
 test('signed-in volunteers see the link to the jobs at each race', async ({ page, backend }) => {
@@ -324,6 +329,48 @@ test('signed-in volunteers see the link to the jobs at each race', async ({ page
   await page.goto('/#/volunteer');
   await expect(page.getByRole('link', { name: 'See the jobs at each race on berkeleyomnium.com' }))
     .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
+});
+
+test('signed-in volunteers see a greeting, their shift count, their team count, and their shifts marked', async ({ page, backend }) => {
+  const other = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Feed zone' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, other]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 4 }]);
+  await page.goto('/#/volunteer');
+  const welcome = page.getByRole('region', { name: 'Your volunteering' });
+  await expect(welcome).toContainText('Hi Test!');
+  await expect(welcome).toContainText('You have 1 upcoming shift.');
+  await expect(welcome).toContainText('4 volunteers from Fixture Club have signed up this season.');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  const mine = page.locator('.role-card').filter({ hasText: role.name });
+  await expect(mine.getByText("You're signed up")).toBeVisible();
+  await expect(mine.getByRole('link', { name: `Your shift: ${role.name}` })).toHaveAttribute('href', `#/signup/${role.id}`);
+  const open = page.locator('.role-card').filter({ hasText: 'Feed zone' });
+  await expect(open.getByRole('button', { name: 'Sign Up' })).toBeVisible();
+
+  // After a reload, sign-in finishes after the page mounts; the summary still loads.
+  await page.reload();
+  await expect(welcome).toContainText('You have 1 upcoming shift.');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(mine.getByText("You're signed up")).toBeVisible();
+});
+
+test('a signed-in volunteer without shifts is invited to pick one and be first from their team', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 0 }]);
+  await page.goto('/#/volunteer');
+  const welcome = page.getByRole('region', { name: 'Your volunteering' });
+  await expect(welcome).toContainText("You haven't picked a shift yet. Choose one below. Shifts with critical spots need people most.");
+  await expect(welcome).toContainText('No one from Fixture Club has signed up yet this season. Be the first.');
 });
 
 test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {

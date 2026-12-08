@@ -20,6 +20,7 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
   backend.reply('GET', '/rest/v1/waiver_settings', waiver);
   backend.reply('GET', '/auth/v1/user', user);
   backend.reply('GET', '/rest/v1/shift_handoffs', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', []);
   backend.handle('GET', signupPath, () => ({ body: assignments }));
   backend.handle('POST', ownProfile, () => ({
     body: { ...profile, emergency_contact_name: emergencyContact },
@@ -99,11 +100,13 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
     await evidence('4-signup-form');
     await page.getByRole('button', { name: 'Confirm Signup' }).click();
     await expect(page.getByText("You're all set!")).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add to Calendar' })).toBeVisible();
     await expect.poll(() => notifications).toContain('confirmation');
     await evidence('4-confirmed');
   });
 
   await test.step('5. Reload My Signups', async () => {
+    await page.getByRole('link', { name: 'View My Signups' }).click();
     await expect(page).toHaveURL(/#\/my-signups$/);
     await page.reload();
     await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();

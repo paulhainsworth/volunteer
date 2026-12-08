@@ -4,6 +4,9 @@
   import { signups } from '../../lib/stores/signups';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
+  import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
+  import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
+  import { deriveRaceDatesByYear, raceEventDay } from '../../lib/raceDays';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
@@ -12,6 +15,7 @@
   import { notify } from '../../lib/stores/notifications';
   import { supabasePublic } from '../../lib/supabasePublic';
   import { supabase } from '../../lib/supabaseClient';
+  import { jobGuide } from '../../lib/jobGuides';
 
   export let params = {};
 
@@ -24,14 +28,19 @@
   let signatureName = '';
   let minorAssent = '';
   let submitting = false;
-  let success = false;
+  let confirmedSignupId = null;
   let needsWaiver = false;
   let isAuthenticated = false;
   let hasLoadedUserData = false;
   let loadingUserData = false;
   let alreadySignedUp = false;
+  let existingSignupId = null;
   let otherShifts = [];
   let otherShiftsLoaded = false;
+  // Every shift in the list, used to work out race dates for a season without published ones.
+  let allShifts = [];
+  // Shifts the signed-in volunteer already holds stay out of the open shift list.
+  let heldRoleIds = new Set();
   let shiftLoad = 0;
   const OTHER_SHIFT_LIMIT = 8;
 
@@ -108,9 +117,10 @@
     const token = ++shiftLoad;
     loading = true;
     error = '';
-    success = false;
+    confirmedSignupId = null;
     awaitingVerification = false;
     alreadySignedUp = false;
+    existingSignupId = null;
     submitting = false;
     hasLoadedUserData = false;
 
@@ -134,7 +144,9 @@
         await loadAuthenticatedData();
         if (token !== shiftLoad) return;
         const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-        alreadySignedUp = mySignups.some((s) => s.role_id === id || s.role?.id === id);
+        heldRoleIds = new Set(mySignups.map((s) => s.role_id));
+        existingSignupId = mySignups.find((s) => s.role_id === id || s.role?.id === id)?.id ?? null;
+        alreadySignedUp = !!existingSignupId;
       }
       loadOtherShifts(next, token);
     } catch (err) {
@@ -164,7 +176,9 @@
     (async () => {
       await loadAuthenticatedData();
       const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-      alreadySignedUp = mySignups.some((s) => s.role_id === roleId || s.role?.id === roleId);
+      heldRoleIds = new Set(mySignups.map((s) => s.role_id));
+      existingSignupId = mySignups.find((s) => s.role_id === roleId || s.role?.id === roleId)?.id ?? null;
+      alreadySignedUp = !!existingSignupId;
     })();
   }
 
@@ -213,7 +227,7 @@
     try {
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
-        .select('id, name, event_date, completion_month, start_time, end_time, positions_total')
+        .select('id, name, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
       if (token !== shiftLoad) return;
@@ -221,6 +235,7 @@
         otherShifts = [];
         return;
       }
+      allShifts = data;
       const others = data.filter((shift) => shift.id !== current.id);
       const counts = {};
       if (others.length > 0) {
@@ -248,7 +263,8 @@
     document.getElementById('other-shifts')?.scrollIntoView({ block: 'start' });
   }
 
-  $: otherShiftGroups = groupOtherShifts(otherShifts);
+  $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
+  $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
 
   function firstGuestIssue() {
     const f = guestForm;
@@ -357,6 +373,8 @@
     }
 
     submitting = true;
+    const submittedRoleId = roleId;
+    const submittedShift = shiftLoad;
 
     try {
       if (needsEmergencyContact) {
@@ -384,23 +402,22 @@
         parent_guardian_phone: isMinor ? parentGuardianPhone : null,
         parent_signature_name: isMinor ? parentSignatureName : null
       } : null;
-      const { created } = await signups.confirmSignup(roleId, phone, consent);
+      const { signup, created } = await signups.confirmSignup(submittedRoleId, phone, consent);
       if (created) {
-        sendGuestWelcomeEmail(user.id, roleId, user.email, profile?.first_name)
+        sendGuestWelcomeEmail(user.id, submittedRoleId, user.email, profile?.first_name)
           .catch((err) => console.error('Welcome email failed:', err));
-        sendVolunteerNotification('confirmation', roleId).catch((err) => console.error('Confirmation email failed:', err));
+        sendVolunteerNotification('confirmation', submittedRoleId).catch((err) => console.error('Confirmation email failed:', err));
         if (isMinor && parentGuardianEmail.trim()) {
-          sendVolunteerNotification('guardian_signup', roleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
+          sendVolunteerNotification('guardian_signup', submittedRoleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
         }
       }
 
-      success = true;
-
-      // Redirect to my signups after a moment
-      setTimeout(() => {
-        push('/my-signups');
-      }, 2000);
+      if (submittedShift === shiftLoad) {
+        confirmedSignupId = signup.id;
+        window.scrollTo(0, 0);
+      }
     } catch (err) {
+      if (submittedShift !== shiftLoad) return;
       error = err.message;
       submitting = false;
     }
@@ -421,17 +438,19 @@
       <h2>Check your email to finish signing up</h2>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
     </div>
-  {:else if success}
-    <div class="success-card">
+  {:else if confirmedSignupId}
+    <div class="success-card" role="status">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
-      <p>You've successfully signed up for this volunteer role.</p>
-      <p>We'll send you a reminder before the event.</p>
+      <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
     </div>
+    <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
+    <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
     {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${duration} hours)` : '')}
+    {@const guide = jobGuide(role)}
 
     <div class="signup-container">
       <h1>Sign Up to Volunteer</h1>
@@ -487,31 +506,15 @@
             <p>{role.description}</p>
           </div>
         {/if}
+
+        {#if guide.page}
+          <p class="role-page-link"><a href="#/roles/{guide.page}">Duties, time commitment, and required checks</a></p>
+        {/if}
       </div>
 
-      <section class="other-shifts" id="other-shifts" aria-labelledby="other-shifts-title">
-        <div class="other-shifts-head">
-          <h2 id="other-shifts-title">Other open shifts</h2>
-          <a class="other-shifts-all" href="#/volunteer">Browse all shifts</a>
-        </div>
-        {#if otherShiftsLoaded && otherShiftGroups.length === 0}
-          <p class="other-shifts-empty">No other shifts are open right now. The full list shows every day and team.</p>
-        {:else}
-          {#each otherShiftGroups as group (group.key)}
-            <h3 class="other-shift-day">{group.label}</h3>
-            <ul class="other-shift-list">
-              {#each group.shifts as shift (shift.id)}
-                <li>
-                  <a href="#/signup/{shift.id}">
-                    <span class="other-shift-name">{shift.name}</span>
-                    <span class="other-shift-meta">{formatTimeRange(shift)} · {spotsOpen(shift)} spot{spotsOpen(shift) === 1 ? '' : 's'} open</span>
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          {/each}
-        {/if}
-      </section>
+      {#if !alreadySignedUp}
+        <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} />
+      {/if}
 
       {#if !isAuthenticated}
         <div class="guest-signup">
@@ -594,8 +597,9 @@
           <div class="success-icon">✓</div>
           <h2>You're signed up!</h2>
           <p>You're already registered for this role. We'll send you a reminder before the event.</p>
-          <a href="#/my-signups" class="btn btn-primary">View My Signups</a>
         </div>
+        <SignupNextSteps {role} {eventDay} signupId={existingSignupId} />
+        <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
       {:else if loadingUserData && !hasLoadedUserData}
         <div class="loading secondary">Preparing your signup form...</div>
       {:else}
@@ -927,89 +931,6 @@
     outline-offset: 2px;
   }
 
-  .other-shifts {
-    margin: 0 0 2rem;
-  }
-
-  .other-shifts-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.75rem 1rem;
-    flex-wrap: wrap;
-  }
-
-  .other-shifts-head h2 {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 1.15rem;
-  }
-
-  .other-shifts-all {
-    color: var(--primary-color);
-    font-weight: 600;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .other-shifts-all:focus-visible,
-  .other-shift-list a:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
-  }
-
-  .other-shifts-empty {
-    margin: 0.75rem 0 0;
-    color: var(--text-secondary);
-    text-wrap: pretty;
-  }
-
-  .other-shift-day {
-    margin: 1rem 0 0.4rem;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    font-weight: 600;
-  }
-
-  .other-shift-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .other-shift-list a {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.75rem;
-    min-height: 44px;
-    padding: 0.75rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    text-decoration: none;
-  }
-
-  .other-shift-list a:hover {
-    border-color: var(--primary-color);
-  }
-
-  .other-shift-name {
-    min-width: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-
-  .other-shift-meta {
-    color: var(--text-secondary);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-
   .signup-stakes {
     margin: 0 0 1rem 0;
     max-width: 65ch;
@@ -1048,6 +969,22 @@
   .description p {
     margin: 0.5rem 0 0 0;
     line-height: 1.5;
+  }
+
+  .role-page-link {
+    margin: 1rem 0 0;
+  }
+
+  .role-page-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .role-page-link a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .form-section {
@@ -1257,15 +1194,6 @@
   @media (max-width: 768px) {
     .form-row {
       grid-template-columns: 1fr;
-    }
-
-    .other-shift-list a {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .other-shift-meta {
-      text-align: left;
     }
 
     .error-card,

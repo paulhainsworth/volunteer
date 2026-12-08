@@ -10,12 +10,12 @@
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
+  import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
   import {
     formatTimeRange,
     calculateDuration,
     formatRoleScheduleDate,
-    isRoleScheduleInPast,
-    buildRoleCalendarFile
+    isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
 
   let loading = true;
@@ -246,24 +246,6 @@
     }
   }
 
-  function downloadCalendar(signup) {
-    const role = signup.role;
-    const icsContent = buildRoleCalendarFile(role, { uid: signup.id });
-    if (!icsContent) {
-      notify('This role has no calendar date. Add it to your calendar manually if needed.', { tone: 'error' });
-      return;
-    }
-
-    const blob = new Blob([icsContent], { type: 'text/calendar' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${role.name.replace(/\s+/g, '-')}.ics`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-
   function getEffectiveLeader(role) {
     // Domain leader takes precedence over direct leader
     if (role.domain?.leader) {
@@ -377,12 +359,15 @@
               {/if}
 
               <div class="signup-actions">
-                <button
-                  class="btn btn-sm btn-secondary"
-                  on:click={() => downloadCalendar(signup)}
-                >
-                  Add to Calendar
-                </button>
+                {#if role.event_date}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-secondary"
+                    on:click={() => downloadRoleCalendar(role, signup.id)}
+                  >
+                    Add to Calendar
+                  </button>
+                {/if}
 
                 <button
                   class="btn btn-sm btn-secondary"

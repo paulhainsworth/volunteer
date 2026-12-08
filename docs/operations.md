@@ -18,7 +18,11 @@ In **Users**, select an **Assigned shift** to find everyone with a confirmed sig
 
 Sign in as an administrator and open **Communications → Edit website messages**. Set the event year, edit the welcome and thank-you copy, and select **Publish messages**. Use `{year}` in a message to insert the saved event year. Clear the Volunteer Opportunities banner or homepage thank-you to hide it. The Opportunities banner appears to signed-out visitors when open critical shifts match their filters.
 
-Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [BrowseRoles.svelte](../src/routes/volunteer/BrowseRoles.svelte) when preparing a new season. Until a season's dates are added, the shift list works them out from shifts whose name or team says BHRR or BSC (see [raceDays.js](../src/lib/raceDays.js)), and each shift card names its race on its own line. Update shift schedules and automated email copy separately.
+Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [raceDays.js](../src/lib/raceDays.js) when preparing a new season. Until a season's dates are added, the shift list works them out from shifts whose name or team says BHRR or BSC (see `deriveRaceDatesByYear` in the same file), and each shift card names its race on its own line. Update shift schedules and automated email copy separately.
+
+## Add a team or club to the volunteer list
+
+Volunteers pick a team or club when they sign up, from `team_club_affiliations`. There is no admin screen for this list. Add a team with a migration like [the Grizzly Peak and San Jose migration](../supabase/migrations/20261207120000_add_grizzly_peak_and_san_jose_clubs.sql): it inserts the names and renumbers `sort_order` so Berkeley Bicycle Club and Cal Cycling stay first and the rest follow alphabetically. Apply it to staging, then production, with `supabase db push`.
 
 ## Sign-in mail rollout
 
@@ -29,7 +33,7 @@ Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600
 | Role | Rehearsal |
 | --- | --- |
 | Organizer | Import a representative roles CSV, review the public list and fill counts, assign a leader to a domain, and verify the intended notification arrives. See the [CSV format](../CSV_FORMAT.md) and [domain guide](../DOMAINS_USAGE_GUIDE.md). |
-| Volunteer | Open the volunteer list, request a magic link, sign up with an emergency contact and the waiver on the signup form, reload My Signups, and cancel a test assignment. Check both roster and capacity after cancellation. |
+| Volunteer | Open the volunteer list, request a magic link, and sign up with an emergency contact and the waiver on the signup form. Check that the confirmation offers a calendar file for a dated shift. Open My Signups, reload, and cancel a test assignment. Check both roster and capacity after cancellation. |
 | Returning volunteer | Open a shift while signed out and request a sign-in link using a test account with a saved profile. Follow the email link, check that the same shift opens with the saved phone number, and confirm the signup. |
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |
@@ -47,6 +51,8 @@ Automatic Vercel Git deployments are paused for `main` and preview branches in [
 3. For database or function changes, record the migration baseline, affected functions and policy changes, and recovery plan. Apply and verify them in an approved test environment first.
 4. Confirm the intended Auth redirects, mail and Slack settings, and active scheduler. Record configuration names and deployment versions in the release notes. Keep credential values in the designated secret store.
 5. After promotion, verify the approved release targets with an authorized smoke check and record the outcome. Use the previous frontend deployment for frontend recovery. For database and function changes, follow the separately reviewed recovery plan.
+
+Apply the [team count migration](../supabase/migrations/20261208000000_add_my_team_volunteer_count.sql) before promoting the shift list that shows it. Without it, the greeting still loads and only the team line is missing.
 
 Apply the [optional assent migration](../supabase/migrations/20261118000200_allow_optional_minor_assent.sql) before promoting its frontend. The updated role form can submit a blank minor signature when guardian consent is complete.
 
@@ -69,6 +75,16 @@ See [Vercel rewrites](../vercel.json), [Supabase function configuration](../supa
 5. Verify alert routing from an independent scheduler. Resume automatic Vercel deployment after the hosted release is confirmed.
 
 The disposable [database rehearsal](../tests/database/migrations.spec.js) verifies schema checkpoints and preservation of a legacy signup and waiver. Run it with `npm test -- tests/database/migrations.spec.js`.
+
+## Volunteer analytics rollout
+
+GA4 stream `G-ZYDWGPB1SB` stays off until a production build sets `VITE_VOLUNTEER_ANALYTICS=true`. When enabled, the site can load the Google tag after opt-in for anonymous visits to the home and shift-browse pages on `https://volunteer.berkeleyomnium.com`. The app sends fixed page URLs and titles without visitor URLs, referrers, or signup details. It stores the visitor’s choice in this browser. Analytics settings lets visitors withdraw consent and deletes the two host-only GA cookies. [Google consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode) · [Google policy on personally identifiable information](https://support.google.com/analytics/answer/6366371)
+
+Before enabling the production build:
+
+1. In GA4, confirm the measurement ID belongs to this site. Turn off Enhanced Measurement on the stream, including form interactions and history-based page views. Verify Google Signals, advertising personalization, and advertising destinations are off. Confirm the site's privacy notice covers analytics and review how the operator will document and retain consent where required. [Enhanced Measurement](https://support.google.com/analytics/answer/9216061) · [Google EU user consent policy](https://www.google.com/about/company/user-consent-policy/)
+2. Run the [offline analytics checks](../TEST_PLAN.md#volunteer-analytics). In an isolated browser after deployment, inspect the Network panel and cookies before consent, after refusal, after opt-in, and after withdrawal. Verify that the loaded tag sends only intended data, including while navigating into sign-in, signup, and clinic routes. Use synthetic URLs and inputs.
+3. Confirm the intended page views in the property and verify Global Privacy Control blocks the tag. If the live check fails, remove the enable flag and rebuild.
 
 ## Triage by symptom
 

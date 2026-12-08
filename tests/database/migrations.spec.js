@@ -89,6 +89,19 @@ test('canonical bootstrap provisions a fresh local Supabase database', () => {
   expect(repeated.stderr).toContain('Bootstrap requires an empty volunteer schema');
 });
 
+test('the team or club list includes the added clubs in alphabetical order after the first two', () => {
+  const list = sql('fresh', ['-Atc', `SELECT string_agg(sort_order || ' ' || name, '|' ORDER BY sort_order)
+    FROM public.team_club_affiliations`]);
+  expect(list.status, list.stderr).toBe(0);
+  expect(list.stdout.trim().split('|')).toEqual([
+    '1 Berkeley Bicycle Club', '2 Cal Cycling', '3 Albany High School Mountain Bike Team',
+    '4 Berkeley Mountain Bike Association', '5 El Cerrito High School', '6 Grizzly Peak Cyclists',
+    '7 Kai Velo Racing', '8 Monarch Racing Development', '9 N/A', '10 Oakland Composite',
+    '11 Oakland Technical High School MTB', '12 Revolution Racing', '13 San Jose Bicycle Club',
+    '14 Skyline High School Mountain Bike Team', '15 Super Sprinkles',
+  ]);
+});
+
 test('the read-only baseline report handles absent and present migration history', () => {
   const report = '/repo/scripts/sql/CHECK_DATABASE_BASELINE.sql';
   const withoutHistory = sql('fresh', ['-Atf', report]);
@@ -672,6 +685,50 @@ test('a roster rollover preserves historical signups and staff while closing old
   expect(results.stdout.trim().split('\n')).toEqual(expect.arrayContaining([
     'f|f', 'leader|0', 'volunteer|0', 'preview|2|1|2', 'started|2027',
     'public|Season active fixture,Season flexible fixture', 'history|3', 'waivers|1', 'leaders|2', 'returning|0',
+  ]));
+});
+
+test('a volunteer sees only their own team count for the active season', () => {
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO public.team_club_affiliations (id, name) VALUES
+      ('00000000-0000-4000-8000-000000000301', 'Fixture Team A'),
+      ('00000000-0000-4000-8000-000000000302', 'Fixture Team B');
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000311', 'team-a-1@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000312', 'team-a-2@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000313', 'team-a-old@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000314', 'team-b@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000315', 'no-team@example.invalid', '{}');
+    UPDATE public.profiles SET team_club_affiliation_id = '00000000-0000-4000-8000-000000000301'
+      WHERE id IN ('00000000-0000-4000-8000-000000000311', '00000000-0000-4000-8000-000000000312', '00000000-0000-4000-8000-000000000313');
+    UPDATE public.profiles SET team_club_affiliation_id = '00000000-0000-4000-8000-000000000302'
+      WHERE id = '00000000-0000-4000-8000-000000000314';
+    UPDATE public.profiles SET team_club_affiliation_id = NULL WHERE id = '00000000-0000-4000-8000-000000000315';
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total) VALUES
+      ('00000000-0000-4000-8000-000000000321', 'Team count old fixture', '2026-04-18', 5),
+      ('00000000-0000-4000-8000-000000000322', 'Team count active fixture', '2027-04-17', 5),
+      ('00000000-0000-4000-8000-000000000323', 'Team count second fixture', '2027-04-18', 5);
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES
+      ('00000000-0000-4000-8000-000000000311', '00000000-0000-4000-8000-000000000322', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000311', '00000000-0000-4000-8000-000000000323', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000312', '00000000-0000-4000-8000-000000000322', 'cancelled'),
+      ('00000000-0000-4000-8000-000000000313', '00000000-0000-4000-8000-000000000321', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000314', '00000000-0000-4000-8000-000000000322', 'confirmed');
+    UPDATE public.volunteer_season SET active_year = 2027;
+    SELECT 'anon|' || has_function_privilege('anon', 'public.get_my_team_volunteer_count()', 'EXECUTE');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000312', true);
+    SELECT 'team-a|' || team_name || '|' || volunteer_count FROM public.get_my_team_volunteer_count();
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000314', true);
+    SELECT 'team-b|' || team_name || '|' || volunteer_count FROM public.get_my_team_volunteer_count();
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000315', true);
+    SELECT 'no-team|' || count(*) FROM public.get_my_team_volunteer_count();
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n')).toEqual(expect.arrayContaining([
+    'anon|false', 'team-a|Fixture Team A|1', 'team-b|Fixture Team B|1', 'no-team|0',
   ]));
 });
 

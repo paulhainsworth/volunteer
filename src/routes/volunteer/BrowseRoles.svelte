@@ -10,7 +10,7 @@
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
-  import { deriveRaceDatesByYear, raceCardLabels } from '../../lib/raceDays';
+  import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -21,8 +21,10 @@
     formatEstimateDuration,
     formatRoleScheduleDate,
     getApproxDaysUntilScheduleEnd,
-    getRoleScheduleSortTime
+    getRoleScheduleSortTime,
+    isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
+  import { supabase } from '../../lib/supabaseClient';
   import { createVolunteerAccount } from '../../lib/volunteerSignup';
   import { signups } from '../../lib/stores/signups';
   import { affiliations } from '../../lib/stores/affiliations';
@@ -65,12 +67,32 @@
   let domainsInitialized = false; // Track if we've initialized domains
   let isProspectiveVolunteer = false;
   let websiteMessages;
+  // Signed-in visitors: shifts they hold, how many are upcoming, and their team's season count.
+  let mySignupRoleIds = new Set();
+  let myUpcomingCount = null;
+  let myTeam = null;
+  // Set once onMount has passed its redirects, so the summary loads only on a page that stays.
+  let personalSummaryReady = false;
+  let personalSummaryUser = null;
+  // Auth can finish after mount on a reload, so load whenever a signed-in user appears.
+  $: if (personalSummaryReady && $auth.user?.id && personalSummaryUser !== $auth.user.id) {
+    personalSummaryUser = $auth.user.id;
+    void loadPersonalSummary();
+  }
 
-  // Published Omnium dates by season. Keep earlier dates for rosters that have not rolled over.
-  const raceDatesByYear = {
-    2026: { bhrr: '2026-04-18', bsc: '2026-04-19' },
-    2027: { bhrr: '2027-04-17', bsc: '2027-04-18' }
-  };
+  async function loadPersonalSummary() {
+    try {
+      const mine = (await signups.fetchMySignups($auth.user.id)) ?? [];
+      mySignupRoleIds = new Set(mine.map((signup) => signup.role_id));
+      myUpcomingCount = mine.filter((signup) => signup.role && !isRoleScheduleInPast(signup.role)).length;
+    } catch (err) {
+      console.error('Your signups did not load:', err);
+    }
+    const { data, error: teamError } = await supabase.rpc('get_my_team_volunteer_count');
+    if (teamError) console.error('Team count did not load:', teamError);
+    else myTeam = data?.[0] ?? null;
+  }
+
   let copyMessage = '';
   let copyMessageTimeout = null;
   let restoreFocusEl = null;
@@ -105,6 +127,10 @@
   let awaitingVerification = false;
 
   onMount(async () => {
+    // ?race=bhrr or ?race=bsc opens the list on one race, e.g. from a signup confirmation.
+    const linkedRace = new URLSearchParams(window.location.hash.split('?')[1] || '').get('race');
+    if (raceSwitchOptions.some((option) => option.value === linkedRace)) raceDayFilter = linkedRace;
+
     if (!$auth.user) {
       void loadPublishedWebsiteMessages().then((messages) => { websiteMessages = messages; });
     }
@@ -123,6 +149,7 @@
       }
     }
 
+    personalSummaryReady = true;
     const rolesData = await loadShiftList();
 
     // If arrived with ?info=ROLE_ID (e.g. from homepage featured role) → open Role Info modal
@@ -276,43 +303,6 @@
     }, { time: Infinity, tieBreaker: 1, start: '' });
   }
 
-  // Normalize date to YYYY-MM-DD format for consistent comparison
-  function normalizeDate(dateValue) {
-    if (!dateValue) return null;
-    
-    // Trim whitespace
-    const trimmed = String(dateValue).trim();
-    
-    // If already in YYYY-MM-DD format, return as is
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      return trimmed;
-    }
-    
-    // If it contains 'T' (timestamp), extract just the date part
-    if (trimmed.includes('T')) {
-      const datePart = trimmed.split('T')[0].trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
-        return datePart;
-      }
-    }
-    
-    // Try to parse as Date
-    const dateObj = new Date(trimmed);
-    if (!isNaN(dateObj.getTime())) {
-      // Format as YYYY-MM-DD
-      const year = dateObj.getFullYear();
-      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const day = String(dateObj.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    }
-    
-    // If parsing fails, try extracting YYYY-MM-DD from string
-    const match = trimmed.match(/(\d{4}-\d{2}-\d{2})/);
-    if (match) return match[1];
-    
-    return null;
-  }
-
   function formatDateForDisplay(role) {
     return formatRoleScheduleDate(role, 'long');
   }
@@ -453,29 +443,7 @@
   }
 
   function eventDayForRole(role, derived = derivedRaceDates) {
-    const date = normalizeDate(role.event_date);
-    if (!date) return 'other';
-
-    const byDate = (raceDates) => {
-      if (date < raceDates.bhrr) return 'pre-race';
-      if (date === raceDates.bhrr) return 'bhrr';
-      if (date === raceDates.bsc) return 'bsc';
-      if (date > raceDates.bsc) return 'post-race';
-      return null;
-    };
-
-    // Organizers' published dates decide first.
-    const published = raceDatesByYear[date.slice(0, 4)];
-    if (published) return byDate(published) ?? 'other';
-
-    // Without them, a shift that names its race keeps it; dates worked out from the
-    // shifts only place the ones that don't.
-    for (const name of [role.name, role.domain?.name]) {
-      if (/\b(BHRR|Hills Road Race)\b/i.test(name ?? '')) return 'bhrr';
-      if (/\b(BSC|Streets Criterium)\b/i.test(name ?? '')) return 'bsc';
-    }
-    const estimated = derived?.[date.slice(0, 4)];
-    return (estimated && byDate(estimated)) ?? 'other';
+    return raceEventDay(role, derived);
   }
 
   function raceForRole(role, derived = derivedRaceDates) {
@@ -698,6 +666,26 @@
     <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
   </div>
 
+  {#if $auth.user}
+    <section class="welcome" aria-label="Your volunteering">
+      <p class="welcome-title">Hi {$auth.profile?.first_name || 'there'}!</p>
+      {#if myUpcomingCount > 0}
+        <p>You have {myUpcomingCount} upcoming shift{myUpcomingCount === 1 ? '' : 's'}. <a href="#/my-signups">See your shifts</a></p>
+      {:else if myUpcomingCount === 0}
+        <p>You haven't picked a shift yet. Choose one below. Shifts with critical spots need people most.</p>
+      {/if}
+      {#if myTeam}
+        <p class="welcome-team">
+          {#if myTeam.volunteer_count > 0}
+            {myTeam.volunteer_count} {myTeam.volunteer_count === 1 ? 'volunteer' : 'volunteers'} from {myTeam.team_name} {myTeam.volunteer_count === 1 ? 'has' : 'have'} signed up this season.
+          {:else}
+            No one from {myTeam.team_name} has signed up yet this season. Be the first.
+          {/if}
+        </p>
+      {/if}
+    </section>
+  {/if}
+
   <div bind:this={raceSwitchAnchor}></div>
   <div class="race-switch" role="group" aria-label="Show shifts for">
     {#each raceSwitchOptions as option (option.value)}
@@ -808,6 +796,7 @@
             {@const criticalOpenSpots = getCriticalOpenSpots(role)}
             {@const guide = jobGuide(role)}
             {@const eventDay = eventDayForRole(role, derivedRaceDates)}
+            {@const isMine = mySignupRoleIds.has(role.id)}
 
             <div class="role-card compact">
               <div class="role-main">
@@ -818,7 +807,11 @@
                     {/if}
                     {role.name}
                   </h4>
-                  <span class="status-badge {status.class}">{status.label}</span>
+                  {#if isMine}
+                    <span class="status-badge mine">You're signed up</span>
+                  {:else}
+                    <span class="status-badge {status.class}">{status.label}</span>
+                  {/if}
                 </div>
 
                 <div class="role-details-compact">
@@ -865,20 +858,26 @@
                     </div>
                   {/if}
                 </div>
-                <a class="job-guide" href={guide.url} target="_blank" rel="noopener"
-                  aria-label={guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
-                  {guide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+                <a class="job-guide" href={guide.url}
+                  target={guide.page ? undefined : '_blank'}
+                  rel={guide.page ? undefined : 'noopener'}
+                  aria-label={guide.page ? `What this job involves: ${guide.job}` : (guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+                  {guide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !guide.page}<span aria-hidden="true"> ↗</span>{/if}
                 </a>
               </div>
 
               <div class="role-actions-compact">
-                <button
-                  class="btn btn-primary btn-compact"
-                  on:click={() => handleSignup(role)}
-                  disabled={isFull}
-                >
-                  {isFull ? 'Full' : 'Sign Up'}
-                </button>
+                {#if isMine}
+                  <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
+                {:else}
+                  <button
+                    class="btn btn-primary btn-compact"
+                    on:click={() => handleSignup(role)}
+                    disabled={isFull}
+                  >
+                    {isFull ? 'Full' : 'Sign Up'}
+                  </button>
+                {/if}
 
                 <button
                   class="btn btn-secondary btn-compact"
@@ -951,6 +950,7 @@
                 {@const criticalOpenSpots = getCriticalOpenSpots(role)}
                 {@const guide = jobGuide(role)}
                 {@const eventDay = eventDayForRole(role, derivedRaceDates)}
+                {@const isMine = mySignupRoleIds.has(role.id)}
 
                 <div class="role-card compact">
                   <div class="role-main">
@@ -961,7 +961,11 @@
                         {/if}
                         {role.name}
                       </h3>
-                      <span class="status-badge {status.class}">{status.label}</span>
+                      {#if isMine}
+                        <span class="status-badge mine">You're signed up</span>
+                      {:else}
+                        <span class="status-badge {status.class}">{status.label}</span>
+                      {/if}
                     </div>
 
                     <div class="role-details-compact">
@@ -1008,20 +1012,26 @@
                         </div>
                       {/if}
                     </div>
-                    <a class="job-guide" href={guide.url} target="_blank" rel="noopener"
-                      aria-label={guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
-                      {guide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+                    <a class="job-guide" href={guide.url}
+                      target={guide.page ? undefined : '_blank'}
+                      rel={guide.page ? undefined : 'noopener'}
+                      aria-label={guide.page ? `What this job involves: ${guide.job}` : (guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+                      {guide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !guide.page}<span aria-hidden="true"> ↗</span>{/if}
                     </a>
                   </div>
 
                   <div class="role-actions-compact">
-                    <button
-                      class="btn btn-primary btn-compact"
-                      on:click={() => handleSignup(role)}
-                      disabled={isFull}
-                    >
-                      {isFull ? 'Full' : 'Sign Up'}
-                    </button>
+                    {#if isMine}
+                      <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
+                    {:else}
+                      <button
+                        class="btn btn-primary btn-compact"
+                        on:click={() => handleSignup(role)}
+                        disabled={isFull}
+                      >
+                        {isFull ? 'Full' : 'Sign Up'}
+                      </button>
+                    {/if}
                     
                     <button
                       class="btn btn-secondary btn-compact"
@@ -1039,6 +1049,7 @@
       {/each}
     </div>
   {/if}
+  <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
 </div>
 
 {#if selectedRole}
@@ -1125,9 +1136,11 @@
             <p>{selectedRole.description}</p>
           </div>
         {/if}
-        <a class="job-guide" href={infoGuide.url} target="_blank" rel="noopener"
-          aria-label={infoGuide.job ? `What this job involves: ${infoGuide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
-          {infoGuide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+        <a class="job-guide" href={infoGuide.url}
+          target={infoGuide.page ? undefined : '_blank'}
+          rel={infoGuide.page ? undefined : 'noopener'}
+          aria-label={infoGuide.page ? `What this job involves: ${infoGuide.job}` : (infoGuide.job ? `What this job involves: ${infoGuide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+          {infoGuide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !infoGuide.page}<span aria-hidden="true"> ↗</span>{/if}
         </a>
       </div>
 
@@ -1285,6 +1298,16 @@
   .jobs-link a:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
+  }
+
+  .roles-index-link {
+    margin: 1.5rem 0 2rem;
+  }
+
+  .roles-index-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .header.embedded {
@@ -1724,6 +1747,37 @@
   .status-badge.full {
     background: var(--bg-tertiary);
     color: var(--text-muted);
+  }
+
+  .status-badge.mine {
+    background: var(--primary-button-bg);
+    color: white;
+  }
+
+  .welcome {
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.25rem;
+    border-left: 4px solid var(--primary-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+  }
+
+  .welcome p {
+    margin: 0.25rem 0 0;
+    color: var(--text-secondary);
+    text-wrap: pretty;
+  }
+
+  .welcome .welcome-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  .welcome a {
+    color: var(--primary-color);
+    font-weight: 600;
   }
 
   .role-details {

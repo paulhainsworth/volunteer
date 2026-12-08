@@ -29,6 +29,7 @@ test('requests identity verification before collecting consent or assigning a se
   await submit.click();
   await expect(page.getByRole('heading', { name: 'Check your email to finish signing up' })).toBeVisible();
   await expect(page.getByText('A spot has not been reserved.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to Calendar' })).toHaveCount(0);
   expect(backend.calls('POST', confirmation)).toBe(0);
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 });
@@ -111,7 +112,9 @@ test('volunteer cancellation removes the assignment from My Signups', async ({ p
 });
 
 test('signed-in volunteers can confirm one assignment and see it in My Signups', async ({ page, backend }) => {
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
   await signInFixture(page, backend);
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/#\/my-signups$/);
   const assignments = [];
   backend.reply('GET', '/rest/v1/volunteer_roles', role);
@@ -128,9 +131,59 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   await page.goto(`/#/signup/${role.id}`);
   await page.getByRole('button', { name: 'Confirm Signup' }).click();
   await expect(page.getByText("You're all set!")).toBeVisible();
+  // The confirmation stays up with next steps instead of jumping away.
+  await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+  await expect(page.getByRole('button', { name: 'Invite a friend' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shifts that still need people' })).toBeVisible();
+  const confirmationDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add to Calendar' }).click();
+  const confirmedCalendar = await readFile(await (await confirmationDownload).path(), 'utf8');
+  expect(confirmedCalendar).toContain('UID:fixture-assignment@volunteer-manager');
+  expect(confirmedCalendar).toContain('DTSTART;TZID=America/Los_Angeles:20990418T080000');
+  await page.getByRole('link', { name: 'View My Signups' }).click();
   await expect(page).toHaveURL(/#\/my-signups$/);
   await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
+  const savedDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add to Calendar' }).click();
+  const savedCalendar = await readFile(await (await savedDownload).path(), 'utf8');
+  expect(savedCalendar).toContain('UID:fixture-assignment@volunteer-manager');
   expect(backend.calls('POST', confirmation)).toBe(1);
+});
+
+test('a road race signup suggests a shift at the criterium and opens the list on that race', async ({ page, backend }) => {
+  const roadRaceShift = { ...role, name: 'BHRR Course Marshal' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role: roadRaceShift }],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', roadRaceShift);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+  await page.goto(`/#/signup/${role.id}`);
+  await expect(page.getByText("You're signed up!")).toBeVisible();
+  const otherRace = page.getByRole('link', { name: /Help at the Berkeley Streets Criterium too/ });
+  await expect(otherRace).toHaveAttribute('href', '#/volunteer?race=bsc');
+  await otherRace.click();
+  await expect(page.getByRole('button', { name: /BSC/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shifts the volunteer already holds stay out of the open shift list', async ({ page, backend }) => {
+  const held = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Held shift' };
+  const open = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'Open shift' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [
+      { id: 'fixture-signup', role_id: role.id, status: 'confirmed', role },
+      { id: 'fixture-held', role_id: held.id, status: 'confirmed', role: held },
+    ],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.get('id') ? role : [role, held, open],
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto(`/#/signup/${role.id}`);
+  const list = page.getByRole('region', { name: 'Shifts that still need people' });
+  await expect(list.getByRole('link', { name: /Open shift/ })).toBeVisible();
+  await expect(list.getByRole('link', { name: /Held shift/ })).toHaveCount(0);
 });
 
 test('a returning volunteer can sign in from a shift and reuse their saved profile', async ({ page, backend }) => {
@@ -314,4 +367,13 @@ test.describe('calendar export from a device outside Pacific time', () => {
     expect(ics).toContain('DESCRIPTION:Bring water\\, sunscreen\\; arrive early.\\nCheck in at the tent.');
     expect(ics).toContain('LOCATION:Start/finish\\, Tilden');
   });
+});
+
+test('month-only shifts do not get a calendar date', async ({ page, backend }) => {
+  const monthlyRole = { ...role, event_date: null, completion_month: '2099-04-01' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-monthly-signup', role_id: role.id, status: 'confirmed', role: monthlyRole }],
+  });
+  await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to Calendar' })).toHaveCount(0);
 });

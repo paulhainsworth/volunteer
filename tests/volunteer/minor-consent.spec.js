@@ -162,6 +162,7 @@ for (const path of ['guest', 'browse']) {
         return { body: verifyEmail ? user : session };
       });
       backend.reply('GET', '/auth/v1/user', user);
+      backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', []);
       backend.reply('POST', ownProfile, profile);
       backend.reply('POST', waiverStatus, false);
       backend.reply('GET', '/rest/v1/signups', []);
