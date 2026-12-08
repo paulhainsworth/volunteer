@@ -11,6 +11,10 @@
       "destination": "/"
     },
     {
+      "source": "/volunteer/",
+      "destination": "/"
+    },
+    {
       "source": "/volunteer/:path*",
       "destination": "/"
     },
