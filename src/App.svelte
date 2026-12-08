@@ -12,6 +12,7 @@
   import Login from './routes/auth/Login.svelte';
   import { wrap } from 'svelte-spa-router/wrap';
   import { takePendingHandoff } from './lib/handoffs';
+  import { pageTitle } from './lib/pageTitles';
 
   const load = (loader) => wrap({ asyncComponent: loader });
 
@@ -107,7 +108,7 @@
 </script>
 
 <Layout>
-  <Router {routes} />
+  <Router {routes} on:routeLoaded={(event) => (document.title = pageTitle(event.detail.route, event.detail.params))} />
 </Layout>
 
 <AppDialogs />

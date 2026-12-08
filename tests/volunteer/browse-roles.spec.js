@@ -469,6 +469,33 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   expect(rewrites.find((rule) => rule.source === '/board').destination).toBe('/board.html');
 });
 
+test('crawlers get current text, each page gets its own title, and the footer links the club pages', async ({ page, backend }) => {
+  // What a crawler that runs no JavaScript reads.
+  const html = await (await page.request.get('/')).text();
+  expect(html).toContain('<h1>Help grow East Bay youth cycling</h1>');
+  expect(html).toContain('Saturday, April 17');
+  expect(html).toContain('You add an emergency contact when you take your first shift.');
+  expect(html).not.toContain('Your first visit asks for an emergency contact');
+  const kids = await (await page.request.get('/kids.html')).text();
+  expect(kids).toContain('Sunday April 18, 2027');
+  expect(kids).not.toContain('2026');
+
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  await expect(page).toHaveTitle('Volunteer shifts · Berkeley Omnium Volunteer Hub');
+  await page.goto('/#/roles');
+  await expect(page).toHaveTitle('Volunteer jobs · Berkeley Omnium Volunteer Hub');
+  await page.goto('/#/roles/course-marshal');
+  await expect(page).toHaveTitle('Course marshal · Volunteer jobs · Berkeley Omnium Volunteer Hub');
+  await page.goto('/#/');
+  await expect(page).toHaveTitle('Berkeley Omnium Volunteer Hub');
+
+  const footer = page.getByRole('navigation', { name: 'More from the club' });
+  await expect(footer.getByRole('link', { name: 'Kids skills clinic and race' })).toHaveAttribute('href', '/kids');
+  await expect(footer.getByRole('link', { name: 'Board of Directors' })).toHaveAttribute('href', '/board');
+});
+
 test('kids and board pages keep their own canonical URL', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', []);
   await page.goto('/kids.html');

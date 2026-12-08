@@ -141,6 +141,10 @@
   </main>
 
   <footer class="footer" hidden={isKidsLanding}>
+    <nav class="footer-links" aria-label="More from the club">
+      <a href="/kids">Kids skills clinic and race</a>
+      <a href="/board">Board of Directors</a>
+    </nav>
     <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
     <AnalyticsPreferences />
   </footer>
@@ -375,6 +379,21 @@
 
   .kids-landing {
     background: var(--bg-primary);
+  }
+
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--primary-color);
   }
 
   .footer {
