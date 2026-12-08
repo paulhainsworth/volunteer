@@ -8,7 +8,7 @@
   const messageFields = [
     { key: 'opportunities_message', label: 'Volunteer Opportunities banner', hint: 'Shown to visitors when critical shifts are open. Leave blank to hide the banner.' },
     { key: 'homepage_thanks', label: 'Homepage thank-you', hint: 'Shown in the East Bay youth cycling section. Leave blank to hide the thank-you.' },
-    { key: 'onboarding_message', label: 'New volunteer welcome message', hint: 'Shown below the heading when a new volunteer sets up their profile.' },
+    { key: 'onboarding_message', label: 'New volunteer welcome message', hint: 'Shown below the heading on the emergency contact page, for volunteers who open My Signups, the waiver, or a hand-off before adding one.' },
   ];
 
   let messages;

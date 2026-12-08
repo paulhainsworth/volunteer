@@ -1,4 +1,4 @@
-import { test, expect, ownProfile, profile, signInFixture } from '../helpers/browser.js';
+import { test, expect, ownProfile, profile, role as shift, signInFixture } from '../helpers/browser.js';
 
 for (const [role, nav] of [['volunteer', 'Browse Roles'], ['volunteer_leader', 'My Roles'], ['admin', 'Dashboard']]) {
   test(`magic link signs in the ${role} session and sign-out clears it`, async ({ page, backend }) => {
@@ -30,17 +30,53 @@ test('a signed-out visit to My Signups redirects to sign-in', async ({ page, bac
   expect(backend.calls('GET', '/rest/v1/signups')).toBe(0);
 });
 
-test('first login collects an emergency contact before opening volunteer opportunities', async ({ page, backend }) => {
+test('first login without an emergency contact opens the shift list, and the signup form asks for one', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_name: null } });
+  await expect(page).toHaveURL(/#\/volunteer$/);
+  await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
+
+  const confirmation = '/rest/v1/rpc/confirm_volunteer_signup';
+  backend.reply('GET', '/rest/v1/volunteer_roles', shift);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: shift.id, cnt: 0 }]);
+  backend.reply('POST', '/functions/v1/send-email', { success: true });
+  backend.reply('POST', confirmation, { signup: { id: 'fixture-assignment' }, created: true });
+  backend.handle('PATCH', '/rest/v1/profiles', (request) => {
+    expect(request.postDataJSON()).toEqual({
+      emergency_contact_name: 'Test Contact',
+      emergency_contact_phone: '5550100',
+      emergency_contact_relationship: 'Friend',
+    });
+    backend.reply('POST', ownProfile, profile);
+    return { body: {} };
+  });
+  await page.goto(`/#/signup/${shift.id}`);
+  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  // The required fields stop the submit and focus the first empty one.
+  await expect(page.getByLabel(/Emergency Contact Name/)).toBeFocused();
+  expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(0);
+  expect(backend.calls('POST', confirmation)).toBe(0);
+
+  await page.getByLabel(/Emergency Contact Name/).fill('Test Contact');
+  await page.getByLabel(/Emergency Contact Phone/).fill('5550100');
+  await page.getByLabel(/Relationship/).selectOption('Friend');
+  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  await expect(page.getByText("You're all set!")).toBeVisible();
+  expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(1);
+  expect(backend.calls('POST', confirmation)).toBe(1);
+});
+
+test('My Signups asks for an emergency contact on the welcome page first', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/website_messages', {
     event_year: 2027,
     onboarding_title: 'Welcome, {year} volunteers!',
     onboarding_message: 'Thank you for joining in {year}.',
   });
   await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_name: null } });
+  await expect(page).toHaveURL(/#\/volunteer$/);
+  await page.goto('/#/my-signups');
   await expect(page).toHaveURL(/#\/onboarding$/);
   await expect(page.getByRole('heading', { name: 'Welcome, 2027 volunteers!' })).toBeVisible();
   await expect(page.getByText('Thank you for joining in 2027.')).toBeVisible();
-  backend.reply('GET', '/rest/v1/volunteer_roles', []);
   backend.handle('PATCH', '/rest/v1/profiles', (request) => {
     expect(request.postDataJSON()).toMatchObject({ emergency_contact_relationship: 'Friend' });
     backend.reply('POST', ownProfile, profile);

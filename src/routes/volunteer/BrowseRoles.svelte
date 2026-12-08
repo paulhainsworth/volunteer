@@ -109,13 +109,7 @@
       void loadPublishedWebsiteMessages().then((messages) => { websiteMessages = messages; });
     }
 
-    // Redirect to onboarding if no emergency contact
-    if ($auth.user && !$auth.profile?.emergency_contact_name) {
-      loading = false;
-      push('/onboarding');
-      return;
-    }
-
+    // Signed-in volunteers without an emergency contact can browse; the signup form asks for it.
     // Redirect to sign waiver if volunteer hasn't signed current waiver (e.g. admin-added volunteer)
     if ($auth.user && $auth.profile?.emergency_contact_name && $auth.profile?.role === 'volunteer') {
       try {

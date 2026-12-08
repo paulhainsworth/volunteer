@@ -29,10 +29,6 @@
       }
       if (cancelled) return;
       if ($auth.user) {
-        if (!$auth.profile?.emergency_contact_name) {
-          push('/onboarding');
-          return;
-        }
         // Admins and leaders stay here so they can browse and sign up for shifts themselves.
         const isStaff = $auth.isAdmin || $auth.profile?.role === 'volunteer_leader';
         if (!isStaff) {
@@ -58,7 +54,7 @@
     <h1>Help grow East Bay youth cycling</h1>
     <p class="tagline">Take a shift at the Berkeley Omnium and help six East Bay high school mountain bike teams. Volunteers make race day happen, and the proceeds go to the teams.</p>
     {#if !$auth.user}
-      <p class="stakes">Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. Your first visit asks for an emergency contact.</p>
+      <p class="stakes">Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. You add an emergency contact when you take your first shift.</p>
     {:else}
       <div class="cta-buttons">
         {#if $auth.isAdmin}

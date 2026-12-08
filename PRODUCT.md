@@ -26,7 +26,7 @@ The confirmed boundary is this club and this event. Adapting the repository for 
 
 ## Operating Context
 
-People use it in a browser, including on a phone while choosing a shift. Guests browse the homepage and a shift, then authenticate with an email magic link. The first signed-in session asks for an emergency contact. After that, the app sends volunteers to their shifts, leaders to their dashboard, and administrators to the organizer dashboard.
+People use it in a browser, including on a phone while choosing a shift. Guests browse the homepage and a shift, then authenticate with an email magic link. A volunteer without an emergency contact can browse shifts and adds one when taking a shift. After that, the app sends volunteers to their shifts, leaders to their dashboard, and administrators to the organizer dashboard.
 
 Race staffing happens across a season. Dated shifts, waivers, and assignments carry over a rollover. Prior-year shifts archive. Returning volunteers reappear when they take an active signup. Leaders share a domain invite link. Administrators publish the event year, the critical-shift banner, the homepage thank-you, and the new-volunteer welcome. The year can be inserted into those messages with `{year}`.
 
@@ -82,4 +82,4 @@ The product name is Berkeley Omnium Volunteer Hub. It belongs to the Berkeley Bi
 
 ## Accessibility & Inclusion
 
-Minors cannot confirm a seat on their own. A parent or guardian signs for them. The first session collects an emergency contact before the rest of the app. The interface can be switched between dark and light, and the choice is remembered in that browser. No separate accessibility standard has been adopted.
+Minors cannot confirm a seat on their own. A parent or guardian signs for them. A volunteer adds an emergency contact before a seat is confirmed. Browsing shifts does not require one. The interface can be switched between dark and light, and the choice is remembered in that browser. No separate accessibility standard has been adopted.
