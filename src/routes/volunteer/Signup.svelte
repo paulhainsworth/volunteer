@@ -7,6 +7,7 @@
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
+  import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
@@ -23,7 +24,7 @@
   let signatureName = '';
   let minorAssent = '';
   let submitting = false;
-  let success = false;
+  let confirmedSignupId = null;
   let needsWaiver = false;
   let isAuthenticated = false;
   let hasLoadedUserData = false;
@@ -100,7 +101,7 @@
     const token = ++shiftLoad;
     loading = true;
     error = '';
-    success = false;
+    confirmedSignupId = null;
     awaitingVerification = false;
     alreadySignedUp = false;
     submitting = false;
@@ -339,6 +340,8 @@
     }
 
     submitting = true;
+    const submittedRoleId = roleId;
+    const submittedShift = shiftLoad;
 
     try {
       const consent = needsWaiver ? {
@@ -350,23 +353,19 @@
         parent_guardian_phone: isMinor ? parentGuardianPhone : null,
         parent_signature_name: isMinor ? parentSignatureName : null
       } : null;
-      const { created } = await signups.confirmSignup(roleId, phone, consent);
+      const { signup, created } = await signups.confirmSignup(submittedRoleId, phone, consent);
       if (created) {
-        sendGuestWelcomeEmail(user.id, roleId, user.email, profile?.first_name)
+        sendGuestWelcomeEmail(user.id, submittedRoleId, user.email, profile?.first_name)
           .catch((err) => console.error('Welcome email failed:', err));
-        sendVolunteerNotification('confirmation', roleId).catch((err) => console.error('Confirmation email failed:', err));
+        sendVolunteerNotification('confirmation', submittedRoleId).catch((err) => console.error('Confirmation email failed:', err));
         if (isMinor && parentGuardianEmail.trim()) {
-          sendVolunteerNotification('guardian_signup', roleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
+          sendVolunteerNotification('guardian_signup', submittedRoleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
         }
       }
 
-      success = true;
-
-      // Redirect to my signups after a moment
-      setTimeout(() => {
-        push('/my-signups');
-      }, 2000);
+      if (submittedShift === shiftLoad) confirmedSignupId = signup.id;
     } catch (err) {
+      if (submittedShift !== shiftLoad) return;
       error = err.message;
       submitting = false;
     }
@@ -387,12 +386,24 @@
       <h2>Check your email to finish signing up</h2>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
     </div>
-  {:else if success}
+  {:else if confirmedSignupId}
     <div class="success-card">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
       <p>You've successfully signed up for this volunteer role.</p>
       <p>We'll send you a reminder before the event.</p>
+      <div class="confirmation-actions">
+        {#if role.event_date}
+          <button
+            type="button"
+            class="btn btn-secondary"
+            on:click={() => downloadRoleCalendar(role, confirmedSignupId)}
+          >
+            Add to Calendar
+          </button>
+        {/if}
+        <a href="#/my-signups" class="btn btn-primary">View My Signups</a>
+      </div>
     </div>
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
@@ -774,6 +785,14 @@
   .error-card p,
   .success-card p {
     text-wrap: pretty;
+  }
+
+  .confirmation-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1rem;
   }
 
   .success-icon {
