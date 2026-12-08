@@ -796,6 +796,32 @@ test('admin assigns an existing volunteer to a role and cancels that assignment'
   await expect(page.getByText('No confirmed signups')).toBeVisible();
 });
 
+test('admin re-adds a volunteer whose signup for the role was cancelled', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/admin$/);
+  mockAdminReads(backend);
+  const member = { ...profile, email: 'member@example.invalid', signups: [], waivers: [] };
+  const signups = '/rest/v1/signups';
+  let row = { id: 'fixture-signup', role_id: role.id, role, status: 'cancelled' };
+  backend.reply('GET', '/rest/v1/profiles', [member]);
+  backend.reply('GET', roles, [role]);
+  backend.handle('GET', signups, (_, url) => ({
+    body: url.searchParams.get('status') === 'eq.confirmed' && row.status !== 'confirmed' ? [] : [row],
+  }));
+  backend.handle('PATCH', signups, (request, url) => {
+    expect(url.searchParams.get('id')).toBe('eq.fixture-signup');
+    expect(request.postDataJSON()).toMatchObject({ status: 'confirmed' });
+    row = { ...row, status: 'confirmed' };
+    return { body: {} };
+  });
+  await page.goto('/#/admin/volunteers');
+  await page.getByRole('row').filter({ hasText: member.email }).getByRole('cell', { name: member.first_name }).click();
+  await page.getByLabel('Select a role to assign').selectOption(role.id);
+  await page.getByRole('button', { name: 'Add to Role' }).click();
+  await expect(page.getByRole('heading', { name: 'Current Signups (1)' })).toBeVisible();
+  expect(backend.calls('POST', signups)).toBe(0);
+});
+
 test('admin copies the NICA summary and manages team coaches and their digest', async ({ page, backend, context }) => {
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/admin$/);

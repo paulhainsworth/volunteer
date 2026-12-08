@@ -57,10 +57,10 @@ test('leader edits a roster entry and removes it after confirmation', async ({ p
     entry.volunteer = { ...entry.volunteer, ...payload };
     return { body: {} };
   });
-  backend.reply('PATCH', signups, {});
-  backend.handle('DELETE', signups, (_, url) => {
+  backend.handle('PATCH', signups, (request, url) => {
     expect(url.searchParams.get('id')).toBe(`eq.${signupId}`);
-    entry = null;
+    // Removing keeps the signup as cancelled; editing only changes the phone.
+    if (request.postDataJSON().status === 'cancelled') entry = null;
     return { body: {} };
   });
 
@@ -82,6 +82,7 @@ test('leader edits a roster entry and removes it after confirmation', async ({ p
   await page.getByRole('dialog', { name: /^Remove Updated/ }).getByRole('button', { name: 'Remove volunteer' }).click();
   await expect(page.getByText('Volunteer removed.')).toBeVisible();
   await expect(page.getByText('Updated Fixture', { exact: true })).toHaveCount(0);
+  expect(backend.calls('DELETE', signups)).toBe(0);
 });
 
 test('leader sends a message to a volunteer on the assigned roster', async ({ page, backend }) => {
