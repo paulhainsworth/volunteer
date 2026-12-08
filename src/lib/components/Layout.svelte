@@ -1,4 +1,5 @@
 <script>
+  import AnalyticsPreferences from './AnalyticsPreferences.svelte';
   import { auth } from '../stores/auth';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
@@ -139,11 +140,10 @@
     <slot />
   </main>
 
-  {#if !isKidsLanding}
-  <footer class="footer">
+  <footer class="footer" hidden={isKidsLanding}>
     <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
+    <AnalyticsPreferences />
   </footer>
-  {/if}
 </div>
 
 <style>

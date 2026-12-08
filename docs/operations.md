@@ -76,6 +76,16 @@ See [Vercel rewrites](../vercel.json), [Supabase function configuration](../supa
 
 The disposable [database rehearsal](../tests/database/migrations.spec.js) verifies schema checkpoints and preservation of a legacy signup and waiver. Run it with `npm test -- tests/database/migrations.spec.js`.
 
+## Volunteer analytics rollout
+
+GA4 stream `G-ZYDWGPB1SB` stays off until a production build sets `VITE_VOLUNTEER_ANALYTICS=true`. When enabled, the site can load the Google tag after opt-in for anonymous visits to the home and shift-browse pages on `https://volunteer.berkeleyomnium.com`. The app sends fixed page URLs and titles without visitor URLs, referrers, or signup details. It stores the visitor’s choice in this browser. Analytics settings lets visitors withdraw consent and deletes the two host-only GA cookies. [Google consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode) · [Google policy on personally identifiable information](https://support.google.com/analytics/answer/6366371)
+
+Before enabling the production build:
+
+1. In GA4, confirm the measurement ID belongs to this site. Turn off Enhanced Measurement on the stream, including form interactions and history-based page views. Verify Google Signals, advertising personalization, and advertising destinations are off. Confirm the site's privacy notice covers analytics and review how the operator will document and retain consent where required. [Enhanced Measurement](https://support.google.com/analytics/answer/9216061) · [Google EU user consent policy](https://www.google.com/about/company/user-consent-policy/)
+2. Run the [offline analytics checks](../TEST_PLAN.md#volunteer-analytics). In an isolated browser after deployment, inspect the Network panel and cookies before consent, after refusal, after opt-in, and after withdrawal. Verify that the loaded tag sends only intended data, including while navigating into sign-in, signup, and clinic routes. Use synthetic URLs and inputs.
+3. Confirm the intended page views in the property and verify Global Privacy Control blocks the tag. If the live check fails, remove the enable flag and rebuild.
+
 ## Triage by symptom
 
 | Symptom | First checks |

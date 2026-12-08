@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Volunteer analytics
+
+Run `npx --no-install playwright test tests/volunteer/analytics.spec.js`. The test serves the local app at the production origin through Playwright routing and stubs Google and Supabase. It passes when the app suppresses the tag before consent, after refusal or withdrawal, under Global Privacy Control, on excluded routes and hosts, and for signed-in visitors. With consent, the app queues only the two allowlisted page views with fixed URLs and no referrer. Axe checks the preference panel at phone width in both themes. The [operations runbook](docs/operations.md#volunteer-analytics-rollout) covers the GA4 property and deployed network checks.
+
 ## Volunteer event day filters
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js`. The homepage test checks that 2027 Saturday, Sunday, pre-race, and post-race each show only shifts for that event day. Undated shifts remain visible under All shifts.
