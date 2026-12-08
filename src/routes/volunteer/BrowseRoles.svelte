@@ -10,7 +10,7 @@
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
-  import { deriveRaceDatesByYear, raceCardLabels } from '../../lib/raceDays';
+  import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -66,11 +66,6 @@
   let isProspectiveVolunteer = false;
   let websiteMessages;
 
-  // Published Omnium dates by season. Keep earlier dates for rosters that have not rolled over.
-  const raceDatesByYear = {
-    2026: { bhrr: '2026-04-18', bsc: '2026-04-19' },
-    2027: { bhrr: '2027-04-17', bsc: '2027-04-18' }
-  };
   let copyMessage = '';
   let copyMessageTimeout = null;
   let restoreFocusEl = null;
@@ -105,6 +100,10 @@
   let awaitingVerification = false;
 
   onMount(async () => {
+    // ?race=bhrr or ?race=bsc opens the list on one race, e.g. from a signup confirmation.
+    const linkedRace = new URLSearchParams(window.location.hash.split('?')[1] || '').get('race');
+    if (raceSwitchOptions.some((option) => option.value === linkedRace)) raceDayFilter = linkedRace;
+
     if (!$auth.user) {
       void loadPublishedWebsiteMessages().then((messages) => { websiteMessages = messages; });
     }
@@ -289,43 +288,6 @@
     }, { time: Infinity, tieBreaker: 1, start: '' });
   }
 
-  // Normalize date to YYYY-MM-DD format for consistent comparison
-  function normalizeDate(dateValue) {
-    if (!dateValue) return null;
-    
-    // Trim whitespace
-    const trimmed = String(dateValue).trim();
-    
-    // If already in YYYY-MM-DD format, return as is
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      return trimmed;
-    }
-    
-    // If it contains 'T' (timestamp), extract just the date part
-    if (trimmed.includes('T')) {
-      const datePart = trimmed.split('T')[0].trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
-        return datePart;
-      }
-    }
-    
-    // Try to parse as Date
-    const dateObj = new Date(trimmed);
-    if (!isNaN(dateObj.getTime())) {
-      // Format as YYYY-MM-DD
-      const year = dateObj.getFullYear();
-      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const day = String(dateObj.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    }
-    
-    // If parsing fails, try extracting YYYY-MM-DD from string
-    const match = trimmed.match(/(\d{4}-\d{2}-\d{2})/);
-    if (match) return match[1];
-    
-    return null;
-  }
-
   function formatDateForDisplay(role) {
     return formatRoleScheduleDate(role, 'long');
   }
@@ -466,29 +428,7 @@
   }
 
   function eventDayForRole(role, derived = derivedRaceDates) {
-    const date = normalizeDate(role.event_date);
-    if (!date) return 'other';
-
-    const byDate = (raceDates) => {
-      if (date < raceDates.bhrr) return 'pre-race';
-      if (date === raceDates.bhrr) return 'bhrr';
-      if (date === raceDates.bsc) return 'bsc';
-      if (date > raceDates.bsc) return 'post-race';
-      return null;
-    };
-
-    // Organizers' published dates decide first.
-    const published = raceDatesByYear[date.slice(0, 4)];
-    if (published) return byDate(published) ?? 'other';
-
-    // Without them, a shift that names its race keeps it; dates worked out from the
-    // shifts only place the ones that don't.
-    for (const name of [role.name, role.domain?.name]) {
-      if (/\b(BHRR|Hills Road Race)\b/i.test(name ?? '')) return 'bhrr';
-      if (/\b(BSC|Streets Criterium)\b/i.test(name ?? '')) return 'bsc';
-    }
-    const estimated = derived?.[date.slice(0, 4)];
-    return (estimated && byDate(estimated)) ?? 'other';
+    return raceEventDay(role, derived);
   }
 
   function raceForRole(role, derived = derivedRaceDates) {
