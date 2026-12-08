@@ -1,6 +1,22 @@
 # Volunteer production readiness roadmap
 
-Updated November 18, 2026. This is the delivery sequence for the volunteer hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
+Updated December 8, 2026. This is the delivery sequence for the volunteer hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
+
+## Remaining work · December 8, 2026
+
+Production runs `main` from December 8. The 2027 season is open: the event year, roster year, race dates, kids clinic date and 2027 shifts are published. All tracked issues except [#13](https://github.com/paulhainsworth/volunteer/issues/13) are closed. Open items, in priority order:
+
+| Item | Status | What is needed |
+| --- | --- | --- |
+| Shift reminders | Code, migration and function are deployed. The production scheduler has only the daily admin summary job. | Run [SETUP_SHIFT_REMINDER_CRON.sql](scripts/sql/SETUP_SHIFT_REMINDER_CRON.sql) on production, then rehearse with a test account ([rollout](docs/operations.md#shift-reminder-rollout)). |
+| Sign-in mail on production | The current sign-in functions were deployed December 8. Staff signed in on production through the previous version that week. | One live check: request a sign-in link from a shift's signup screen with a real account, open it, and confirm it returns to that shift. |
+| Delivery alerts ([#13](https://github.com/paulhainsworth/volunteer/issues/13)) | Local checks exist. | Confirm hosted monitoring and choose a shared alert recipient. |
+| Hosted race-day rehearsal | The offline rehearsal passes. | Run the event rehearsal below on staging with test recipients. |
+| Volunteer analytics | Built and off. | Complete the [GA4 and privacy steps](docs/operations.md#volunteer-analytics-rollout), which need access to the GA4 property, then build with `VITE_VOLUNTEER_ANALYTICS=true`. |
+| Waiver for 2027 | Waivers are tracked by version, not year. 2026 signers stay covered unless an admin publishes a new version. | Organizers decide whether everyone re-signs for 2027. |
+| Events for other clubs | In scope, not built. | Organizers confirm who creates an event and what it includes. |
+
+In review: staff contacts directory open through the 2027 race weekend ([PR #157](https://github.com/paulhainsworth/volunteer/pull/157)), shift suggestions on My Signups ([PR #158](https://github.com/paulhainsworth/volunteer/pull/158)), and one module for roster writes, which also fixes re-adding a volunteer who cancelled ([PR #159](https://github.com/paulhainsworth/volunteer/pull/159)).
 
 ## Current baseline
 
@@ -51,4 +67,4 @@ Remove starter scaffolding and stale test output. Confirm the supported auth rou
 
 Playwright checks the main routes in both themes and [tracks known findings](tests/accessibility/baseline.json) by route and theme. The Roles and Users pages delegate dialog workflows to dedicated components. See the [test plan](TEST_PLAN.md#accessibility-regression-checks) and [DEV-02](AUDIT.md#defer).
 
-Automatic shift reminders (7 days and 1 day before dated shifts) and volunteer shift hand-offs to a named person are approved. Both are implemented and verified offline. Reminders go live after the [shift reminder rollout](docs/operations.md#shift-reminder-rollout) and hand-offs after the [shift hand-off rollout](docs/operations.md#shift-hand-off-rollout). Both depend on the hosted release above. QR check-in, SMS, and hours tracking are out of scope for this hub. A club other than the Berkeley Bicycle Club may add an event it names. Adding a club's event is in scope and not built. Keep event templates, expanded reporting, and volunteer preferences in the feature backlog until organizers confirm their priority.
+Automatic shift reminders (7 days and 1 day before dated shifts) and volunteer shift hand-offs to a named person are approved. Both are deployed to production. Hand-offs are live. Reminders send once the scheduler job from the [shift reminder rollout](docs/operations.md#shift-reminder-rollout) is created. QR check-in, SMS, and hours tracking are out of scope for this hub. A club other than the Berkeley Bicycle Club may add an event it names. Adding a club's event is in scope and not built. Keep event templates, expanded reporting, and volunteer preferences in the feature backlog until organizers confirm their priority.
