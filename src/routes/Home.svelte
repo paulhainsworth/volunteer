@@ -2,6 +2,7 @@
   import { auth } from '../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { onMount } from 'svelte';
+  import VolunteerImpact from '../lib/components/VolunteerImpact.svelte';
   import BrowseRoles from './volunteer/BrowseRoles.svelte';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../lib/websiteMessages';
 
@@ -85,12 +86,9 @@
   </ul>
 
   {#if showShifts}
-    <BrowseRoles embedded />
-
-    <p class="support">
-      Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.
-      <a href="https://berkeleyomnium.com/impact">Where the proceeds go</a>
-    </p>
+    <BrowseRoles embedded>
+      <VolunteerImpact slot="before-stories" />
+    </BrowseRoles>
     {#if websiteMessages?.homepage_thanks}
       <p class="support homepage-thanks">{formatWebsiteMessage(websiteMessages.homepage_thanks, websiteMessages.event_year)}</p>
     {/if}
@@ -173,8 +171,7 @@
     }
   }
 
-  .btn:focus-visible,
-  .support a:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
@@ -186,13 +183,6 @@
     max-width: 65ch;
     margin: 1.5rem 0 2rem;
     text-wrap: pretty;
-  }
-
-  .support a {
-    color: var(--primary-color);
-    text-decoration: underline;
-    text-underline-offset: 0.16em;
-    white-space: nowrap;
   }
 
   .homepage-thanks {
