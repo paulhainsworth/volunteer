@@ -10,10 +10,11 @@ Production runs `main` from December 8. The 2027 season is open: the event year,
 | --- | --- | --- |
 | Shift reminders | Code, migration and function are deployed. The production scheduler has only the daily admin summary job. | Run [SETUP_SHIFT_REMINDER_CRON.sql](scripts/sql/SETUP_SHIFT_REMINDER_CRON.sql) on production, then rehearse with a test account ([rollout](docs/operations.md#shift-reminder-rollout)). |
 | Sign-in mail on production | The current sign-in functions were deployed December 8. Staff signed in on production through the previous version that week. | One live check: request a sign-in link from a shift's signup screen with a real account, open it, and confirm it returns to that shift. |
-| Delivery alerts ([#13](https://github.com/paulhainsworth/volunteer/issues/13)) | Local checks exist. | Confirm hosted monitoring and choose a shared alert recipient. |
-| Volunteer analytics | Built and off. The site-side checks passed on December 8: the tag loads only after opt-in on the home and shift-browse pages, sends fixed page addresses, keeps ad signals off, honours Global Privacy Control, and the 7 offline checks pass. | The club confirmed it owns GA4 stream `G-ZYDWGPB1SB` (separate from the main site's stream). The hub's privacy notice is in [PR #163](https://github.com/paulhainsworth/volunteer/pull/163). Remaining: someone with property access turns off Enhanced Measurement, Google Signals and advertising links, and sets data retention to match the notice. Then follow the [rollout steps](docs/operations.md#volunteer-analytics-rollout). |
-| Waiver for 2027 | Waivers are tracked by version, not year. 2026 signers stay covered unless an admin publishes a new version. | Organizers decide whether everyone re-signs for 2027. |
+| Delivery alerts ([#13](https://github.com/paulhainsworth/volunteer/issues/13)) | The club chose the alert recipient on December 8. An hourly hosted check is built and tested offline. | Apply the migration, set the `ALERT_EMAIL` secret, deploy `send-delivery-alerts`, schedule it and send a test alert ([rollout](docs/operations.md#delivery-alerts)). |
+| Volunteer analytics | Built and off. Site-side checks passed and the [privacy notice](src/routes/Privacy.svelte) is merged. The club owns GA4 stream `G-ZYDWGPB1SB` and confirmed Enhanced Measurement, Google Signals and advertising links are off. | Build and deploy with `VITE_VOLUNTEER_ANALYTICS=true`, then run the live browser and property checks in the [rollout steps](docs/operations.md#volunteer-analytics-rollout). |
 | Events for other clubs | In scope, not built. | Organizers confirm who creates an event and what it includes. |
+
+Decided on December 8: volunteers who signed the waiver in 2026 do not re-sign for 2027, so the current waiver version stays.
 
 Verified by the organizers on December 8: the hosted race-day rehearsal, and the live checks of waiver reminders, calendar imports and the 2027 rollover.
 

@@ -1017,3 +1017,57 @@ test('every public table has row-level security and the summary run log is close
   expect(results.status, results.stderr).toBe(0);
   expect(results.stdout.trim().split('\n')).toEqual(['unprotected|', 'summary-runs|false|false']);
 });
+
+test('delivery alerts report missed mail once a day and stay closed to app roles', () => {
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO public.email_digest_settings (id, admin_daily_volunteer_summary_enabled, nica_coach_daily_digest_enabled, shift_reminders_enabled)
+    VALUES (1, true, true, false)
+    ON CONFLICT (id) DO UPDATE SET admin_daily_volunteer_summary_enabled = true, nica_coach_daily_digest_enabled = true, shift_reminders_enabled = false;
+    INSERT INTO public.nica_coaches (email, first_name, last_name, team_club_affiliation_id, email_end_date)
+    SELECT 'coach-alert@example.invalid', 'Coach', 'Fixture', id, DATE '2026-12-31' FROM public.team_club_affiliations ORDER BY sort_order LIMIT 1;
+    INSERT INTO public.kids_clinic_signups (parent_first_name, parent_last_name, parent_email, child_name, child_gender, child_age, waiver_version, waiver_consent, created_at)
+    VALUES ('Pat', 'Parent', 'parent-alert@example.invalid', 'Kid Fixture', 'Prefer not to say', 8, 'fixture', true, TIMESTAMPTZ '2026-12-08 18:00:00+00');
+    SELECT 'early|' || coalesce(string_agg(alert_key, ',' ORDER BY alert_key), '')
+      FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 17:00:00+00');
+    SELECT 'late|' || string_agg(alert_key, ',' ORDER BY alert_key)
+      FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 19:00:00+00');
+    SELECT 'first-claim|' || count(*) FROM public.claim_delivery_alerts(TIMESTAMPTZ '2026-12-08 19:00:00+00');
+    SELECT 'second-claim|' || count(*) FROM public.claim_delivery_alerts(TIMESTAMPTZ '2026-12-08 20:00:00+00');
+    SELECT public.release_delivery_alerts(ARRAY['daily-summary'], TIMESTAMPTZ '2026-12-08 20:00:00+00');
+    SELECT 'after-release|' || string_agg(alert_key, ',') FROM public.claim_delivery_alerts(TIMESTAMPTZ '2026-12-08 21:00:00+00');
+    INSERT INTO public.admin_daily_summary_runs (summary_date, status, sent_at) VALUES (DATE '2026-12-07', 'sent', TIMESTAMPTZ '2026-12-08 16:00:00+00');
+    UPDATE public.kids_clinic_signups SET confirmation_email_sent_at = now() WHERE parent_email = 'parent-alert@example.invalid';
+    SELECT 'fixed|' || string_agg(alert_key, ',' ORDER BY alert_key)
+      FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 19:00:00+00');
+    CREATE SCHEMA cron;
+    CREATE TABLE cron.job (jobid bigint PRIMARY KEY, jobname text, active boolean);
+    CREATE TABLE cron.job_run_details (jobid bigint, status text, start_time timestamptz);
+    SELECT 'no-job|' || string_agg(alert_key, ',' ORDER BY alert_key)
+      FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 19:00:00+00');
+    INSERT INTO cron.job VALUES (1, 'daily-admin-summary-email', true);
+    INSERT INTO cron.job_run_details VALUES (1, 'succeeded', now() - interval '2 hours'), (1, 'failed', now() - interval '1 hour');
+    SELECT 'failed-run|' || string_agg(summary, ',') FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 19:00:00+00') WHERE alert_key LIKE 'scheduler-%';
+    INSERT INTO cron.job_run_details VALUES (1, 'succeeded', now());
+    SELECT 'healthy-job|' || count(*) FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 19:00:00+00') WHERE alert_key LIKE 'scheduler-%';
+    SELECT 'grants|' || has_function_privilege('anon', 'public.claim_delivery_alerts(timestamptz)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.delivery_health_problems(timestamptz)', 'EXECUTE')
+      || '|' || has_table_privilege('authenticated', 'public.delivery_alert_sends', 'SELECT');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  const lines = results.stdout.trim().split('\n').filter(Boolean);
+  expect(lines).toEqual([
+    'early|',
+    'late|clinic-confirmations,daily-summary,nica-digest',
+    'first-claim|3',
+    'second-claim|0',
+    '',
+    'after-release|daily-summary',
+    'fixed|nica-digest',
+    'no-job|nica-digest,scheduler-daily-admin-summary-email',
+    'failed-run|The latest run of the daily-admin-summary-email scheduler job failed.',
+    'healthy-job|0',
+    'grants|false|false|false',
+  ].filter(Boolean));
+});
