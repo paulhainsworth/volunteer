@@ -22,7 +22,8 @@
       if (Date.now() <= contactsEnd) {
         location.hash = '/contacts';
       } else {
-        location.replace('/#/');
+        // Outside the race-day window, send visitors to the club's contact page (CLUB_CONTACT_URL).
+        location.replace('https://berkeleybikeclub.org/contact');
       }
     }
   } catch (e) {}
