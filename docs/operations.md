@@ -30,6 +30,7 @@ Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600
 | --- | --- |
 | Organizer | Import a representative roles CSV, review the public list and fill counts, assign a leader to a domain, and verify the intended notification arrives. See the [CSV format](../CSV_FORMAT.md) and [domain guide](../DOMAINS_USAGE_GUIDE.md). |
 | Volunteer | Open the volunteer list, request a magic link, complete emergency-contact and waiver steps when prompted, sign up, reload My Signups, and cancel a test assignment. Check both roster and capacity after cancellation. |
+| Returning volunteer | Open a shift while signed out and request a sign-in link using a test account with a saved profile. Follow the email link, check that the same shift opens with the saved phone number, and confirm the signup. |
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |
 
@@ -80,22 +81,51 @@ The disposable [database rehearsal](../tests/database/migrations.spec.js) verifi
 
 When escalating, include the environment, release commit, affected flow, timestamp with time zone, and a redacted description of the observed outcome.
 
+Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intended frontend origin and that Supabase Auth allows the full callback URL. Open that frontend before rehearsing sign-in. A successful email request or generated link can still point to a deployment that no longer serves the app.
+
 ## Notification monitoring
 
 Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
 
-Assign the NICA scheduler alert to a repository maintainer who receives failed workflow notifications. The scheduled job flags gaps longer than 45 minutes on the next run and keeps delivery results separate from scheduler freshness. Confirm notification routing using an approved environment. Run this check from a separate scheduler with read access to the repository's Actions metadata. Route a nonzero exit to the maintainer. The check also works from an authenticated terminal.
+Run the NICA status check from an authenticated terminal or a scheduler separate from GitHub Actions. It needs GitHub read access and uses workflow metadata to check when the last scheduled run started and whether the digest request step passed.
 
 ```sh
-set -o pipefail
-gh run list --repo paulhainsworth/volunteer --workflow nica-coach-digest-cron.yml \
-  --branch main --event schedule --limit 1 --json databaseId,createdAt \
-  | python3 scripts/check-nica-schedule.py --latest
+python3 scripts/check-nica-schedule.py --monitor paulhainsworth/volunteer
 ```
 
-The check fails when scheduled history is missing or the most recent run is more than 45 minutes old. Use it during periods when the digest is expected to run.
+Route a nonzero exit to the repository maintainer. The check reports missing history, runs more than 45 minutes old, and completed runs whose digest request step failed or was skipped. A recent pending run reports its status. A successful request step can include an intentional no-send outside the delivery window. Use the workflow's redacted delivery counts to confirm sends.
 
-Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history. For clinic receipts, use the [24-hour confirmation count](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) in the approved database and correlate unrecorded confirmations with the function's redacted delivery errors. The query excludes the latest five minutes while delivery may still be in progress. Review counts and timestamps in any escalation.
+### Identify the active schedulers
+
+Before changing the NICA schedule, connect to the approved Supabase database with a database role that can see all pg_cron jobs. Run the read-only [scheduler inventory](../scripts/sql/CHECK_NOTIFICATION_SCHEDULERS.sql) in the authenticated `psql` session.
+
+```sql
+\i scripts/sql/CHECK_NOTIFICATION_SCHEDULERS.sql
+```
+
+The report shows installed and active job counts for the NICA digest, daily admin summary, and shift reminders. It reports the last start and success and failure counts from the past 48 hours when run history is available. If a job has no row in the history section, it has no visible runs in that window. A successful database job can mean that it queued an HTTP request. Confirm the digest result from the redacted delivery counts, and use the GitHub metadata check above to verify the other scheduler.
+
+If you select database cron for NICA, confirm `pg_cron`, `pg_net`, and Supabase Vault are available before running the [alternate setup](../scripts/sql/SETUP_NICA_COACH_DIGEST_CRON.sql). The setup checks for exactly one nonblank Vault entry for the project URL and one for the service-role key before registering the job. Re-run the inventory after registration to verify that one database job is active.
+
+The NICA digest, daily admin summary, and shift reminders require the project’s configured `SUPABASE_SERVICE_ROLE_KEY` in the Authorization Bearer header. Before deploying these functions, confirm that each active scheduler uses the matching key. During rollout, verify an authorized run with test recipients and confirm that a request with no credentials returns HTTP 401.
+
+### Run the monitor locally on macOS
+
+Sign in to the GitHub CLI on the Mac, then install the LaunchAgent from the repository root. Use the same install command to update it. The check runs at login and every 15 minutes while the Mac is awake.
+
+```sh
+python3 scripts/setup-nica-monitor-local.py install
+python3 scripts/setup-nica-monitor-local.py status
+python3 scripts/setup-nica-monitor-local.py stop
+```
+
+Run `status` to confirm the Mac monitor is still checking GitHub. The command exits successfully when launchd has loaded the monitor and the last check is at most 30 minutes old. Read the printed `OK` or `ALERT` for the result of that check, including any GitHub schedule delay or digest request failure.
+
+[The local runner](../scripts/run-nica-monitor-local.sh) saves the latest check and alert under `~/Library/Application Support/Volunteer Hub/NICA Monitor`. It requests a desktop notification when a schedule delay, digest request failure, or GitHub metadata problem first appears. Repeated checks of the same problem stay quiet until that problem clears. Stopping and updating the monitor preserve the records. The first check after upgrading from an older version can repeat an existing alert.
+
+Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history.
+
+Run `python3 scripts/check-clinic-confirmations.py` with a `psql` connection configured for the approved database. The [read-only report](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) counts registrations in the last 24 hours and gives the most recent five minutes for delivery to finish. The check exits 0 when every registration in that window has a recorded confirmation, 1 when any confirmation is unrecorded, or 2 when counts cannot be verified. Route nonzero results to the communications owner. Correlate unrecorded confirmations with the function's redacted delivery errors before resending.
 
 ## Shift reminder rollout
 

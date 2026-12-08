@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, role } from '../helpers/browser.js';
+import { test, expect, role, signInFixture } from '../helpers/browser.js';
 
 test('loads fill counts, filters roles, and opens signup', async ({ page, backend }) => {
   let finish;
@@ -22,6 +22,10 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await expect(page.getByRole('heading', { name: `Sign up for ${role.name}` })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue signup' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('link', { name: 'Sign in to use your saved details' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to shift signup' })).toHaveAttribute('href', `#/signup/${role.id}`);
+
 });
 
 test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {
@@ -134,8 +138,8 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);
   await page.goto('/#/');
-  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
-  await expect(page.getByText(/proceeds go to six East Bay high school mountain bike teams.*let's grow the sport together/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
+  await expect(page.getByText(/help six East Bay high school mountain bike teams/)).toBeVisible();
   // The full shift list is on the homepage, so no extra click to another page is needed.
   await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
@@ -147,6 +151,39 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   await expect(page).toHaveURL(/#\/$/);
 });
 
+test('each shift links to its job on berkeleyomnium.com, falling back to the job list', async ({ page, backend }) => {
+  const haybales = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Hay bales' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, haybales]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+
+  const marshal = page.getByRole('link', { name: /What this job involves: Course marshal, on berkeleyomnium\.com/ });
+  await expect(marshal).toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles#course-marshal');
+  await expect(marshal).toHaveAttribute('target', '_blank');
+  await expect(marshal).toHaveAttribute('rel', 'noopener');
+  // A shift with no matching job links to the whole job list.
+  await expect(page.getByRole('link', { name: /^See all volunteer jobs/ }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles');
+
+  await page.getByRole('button', { name: 'Info', exact: true }).first().click();
+  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  await expect(details.getByRole('link', { name: /What this job involves: Course marshal/ }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles#course-marshal');
+});
+
+test('signed-in volunteers see the link to the jobs at each race', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('link', { name: 'See the jobs at each race on berkeleyomnium.com' }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
+});
+
 test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
@@ -154,6 +191,8 @@ test('homepage shows captioned volunteer photos, one on phones', async ({ page, 
   await page.goto('/#/');
   const photos = page.getByRole('list', { name: 'Volunteers at past races' }).getByRole('img');
   await expect(photos).toHaveCount(3);
+  const leadPhoto = photos.nth(0);
+  expect((await leadPhoto.boundingBox()).width).toBeGreaterThan((await photos.nth(1).boundingBox()).width);
   for (const caption of ['Hand up bottles at the feed zone', 'Check riders in at registration', 'Help run the race on course']) {
     await expect(page.getByText(caption, { exact: true })).toBeVisible();
   }
@@ -166,6 +205,7 @@ test('homepage shows captioned volunteer photos, one on phones', async ({ page, 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('Hand up bottles at the feed zone', { exact: true })).toBeVisible();
   await expect(page.getByText('Check riders in at registration', { exact: true })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
@@ -204,7 +244,7 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   expect(pageSchema.url).toBe('https://volunteer.berkeleyomnium.com/');
   expect(pageSchema.publisher.name).toBe('Berkeley Bicycle Club');
   await expect(page.locator('#crawl-summary')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toHaveCount(1);
 
   const robots = await page.request.get('/robots.txt');
   expect(robots.ok()).toBe(true);
@@ -226,6 +266,7 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   const sources = rewrites.map((rule) => rule.source);
   expect(sources).toEqual([
     '/volunteer',
+    '/volunteer/',
     '/volunteer/:path*',
     '/kids',
     '/kids/',
@@ -261,7 +302,7 @@ test('kids and board pages keep their own canonical URL', async ({ page, backend
   await page.locator('.nav-brand-link').click();
   await expect(page).toHaveURL(/\/#\/$/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
-  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
 });
 
 for (const [status, response, message] of [

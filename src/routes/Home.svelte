@@ -57,11 +57,10 @@
 
 <div class="home">
   <header class="hero">
-    <h1>Find a volunteer shift</h1>
-    <p class="tagline">Volunteers run the Berkeley Omnium, and the proceeds go to six East Bay high school mountain bike teams. Find a shift that fits your schedule, and let's grow the sport together.</p>
+    <h1>Help grow East Bay youth cycling</h1>
+    <p class="tagline">Take a shift at the Berkeley Omnium and help six East Bay high school mountain bike teams. Volunteers make race day happen, and the proceeds go to the teams.</p>
     {#if !$auth.user}
       <p class="stakes">Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. Your first visit asks for an emergency contact.</p>
-      <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
     {:else}
       <div class="cta-buttons">
         {#if $auth.isAdmin}
@@ -115,10 +114,12 @@
   }
 
   .hero h1 {
-    font-size: 1.375rem;
-    font-weight: 600;
-    line-height: 1.2;
-    margin: 0 0 0.5rem;
+    font-size: clamp(2rem, 5.5vw, 3.75rem);
+    font-weight: 700;
+    line-height: 1.08;
+    margin: 0 0 0.75rem;
+    max-width: 20ch;
+    text-wrap: balance;
   }
 
   .tagline,
@@ -128,6 +129,12 @@
     color: var(--text-muted);
     margin: 0 0 1rem;
     max-width: 65ch;
+  }
+
+  .tagline {
+    font-size: clamp(1.0625rem, 2.2vw, 1.25rem);
+    color: var(--text-primary);
+    max-width: 56ch;
   }
 
   .cta-buttons {
@@ -179,26 +186,11 @@
     text-wrap: pretty;
   }
 
-  .support a,
-  .jobs-link a {
+  .support a {
     color: var(--primary-color);
     text-decoration: underline;
     text-underline-offset: 0.16em;
-  }
-
-  .support a {
     white-space: nowrap;
-  }
-
-  .jobs-link {
-    margin: 0 0 1rem;
-    font-size: 1rem;
-    line-height: 1.6;
-  }
-
-  .jobs-link a:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
   }
 
   .homepage-thanks {
@@ -212,7 +204,7 @@
     margin: 1rem 0 1.5rem;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
     gap: 1rem;
   }
 
@@ -223,8 +215,7 @@
   .volunteer-photos img {
     display: block;
     width: 100%;
-    height: auto;
-    aspect-ratio: 4 / 3;
+    height: clamp(9rem, 20vw, 16rem);
     object-fit: cover;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
@@ -255,6 +246,7 @@
     }
 
     .volunteer-photos img {
+      height: auto;
       aspect-ratio: 16 / 9;
     }
   }
