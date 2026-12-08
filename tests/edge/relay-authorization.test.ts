@@ -84,3 +84,30 @@ Deno.test('volunteer notification uses trusted activity fields and private indiv
     globalThis.fetch = fetchBefore;
   }
 });
+
+Deno.test('cancellation notice adds the configured organizers once each', async () => {
+  const reference = '00000000-0000-4000-8000-000000000082';
+  const deliveries: { to: string[] }[] = [];
+  Deno.env.set('CANCELLATION_NOTICE_EMAILS', ' organizer@example.invalid , Leader@example.invalid ');
+  setClient(() => ({
+    auth: { getUser: () => ({ data: { user: { id: 'fixture-volunteer' } } }) },
+    rpc: () => ({ data: { recipients: ['leader@example.invalid'], volunteerName: 'Fixture', roleName: 'Course Marshal', roleId: reference } }),
+  }));
+  const fetchBefore = globalThis.fetch;
+  try {
+    globalThis.fetch = (_url, init) => {
+      deliveries.push(JSON.parse(init?.body as string));
+      return Promise.resolve(Response.json({ id: 'fixture-message' }));
+    };
+    const response = await relay(new Request('https://fixture.invalid/send-email', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer synthetic-volunteer-session' },
+      body: JSON.stringify({ notification: { kind: 'cancellation', reference } }),
+    }));
+    equal(response.status, 200);
+    equal(deliveries.map((delivery) => delivery.to[0]).sort().join(','), 'leader@example.invalid,organizer@example.invalid');
+  } finally {
+    globalThis.fetch = fetchBefore;
+    Deno.env.delete('CANCELLATION_NOTICE_EMAILS');
+  }
+});

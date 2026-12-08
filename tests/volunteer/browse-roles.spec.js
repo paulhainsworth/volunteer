@@ -429,10 +429,17 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   const shareImage = await page.request.get('/og-image.jpg');
   expect(shareImage.ok()).toBe(true);
   expect(shareImage.headers()['content-type']).toContain('image/jpeg');
-  const pageSchema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
-  expect(pageSchema['@type']).toBe('WebPage');
+  const { '@graph': graph } = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  const byType = (type) => graph.filter((entity) => entity['@type'] === type);
+  const [pageSchema] = byType('WebPage');
   expect(pageSchema.url).toBe('https://volunteer.berkeleyomnium.com/');
-  expect(pageSchema.publisher.name).toBe('Berkeley Bicycle Club');
+  const [club] = byType('SportsOrganization');
+  expect(club.name).toBe('Berkeley Bicycle Club');
+  expect(pageSchema.publisher['@id']).toBe(club['@id']);
+  expect(club.sameAs).toContain('https://www.instagram.com/berkeleybike/');
+  // Both race days are described as events and match the dates in the crawler text.
+  expect(byType('SportsEvent').map((event) => event.startDate)).toEqual(['2027-04-17', '2027-04-18']);
+  expect(pageSchema.about.map((event) => event['@id'])).toEqual(byType('SportsEvent').map((event) => event['@id']));
   await expect(page.locator('#crawl-summary')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toHaveCount(1);
 
@@ -480,6 +487,11 @@ test('crawlers get current text, each page gets its own title, and the footer li
   const kids = await (await page.request.get('/kids.html')).text();
   expect(kids).toContain('Sunday April 18, 2027');
   expect(kids).not.toContain('2026');
+  const kidsSchema = JSON.parse(kids.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const clinic = kidsSchema['@graph'].find((entity) => entity['@type'] === 'SportsEvent');
+  expect(clinic.startDate).toBe('2027-04-18T11:00:00-07:00');
+  expect(clinic.location.name).toBe('Ohlone Park');
+  expect(clinic.isAccessibleForFree).toBe(true);
 
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
