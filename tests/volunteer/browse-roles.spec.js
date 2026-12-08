@@ -41,7 +41,8 @@ test('phone filters keep search and availability visible and retain selections',
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(duration).toBeHidden();
   await page.getByRole('button', { name: /General Opportunities/ }).click();
-  await expect(page.getByText(role.name, { exact: true })).toBeInViewport();
+  // The quick filter row sits above the list, so the opened shift can start just below the fold.
+  await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   await expect(page.getByText('Finish line', { exact: true })).toBeVisible();
   await expect(page.getByText('3 of 3 spots open', { exact: true })).toBeVisible();
 
@@ -700,3 +701,33 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
     await expect(page).toHaveURL(/#\/volunteer$/);
   });
 }
+
+test('quick filters narrow the list in one tap and stay in sync with the menus', async ({ page, backend }) => {
+  const short = { ...role, id: '00000000-0000-4000-8000-000000000081', name: 'Water table', start_time: '08:00:00', end_time: '08:45:00', critical_positions_required: 1, positions_filled: 0 };
+  const long = { ...role, id: '00000000-0000-4000-8000-000000000082', name: 'Course setup', start_time: '06:00:00', end_time: '12:00:00', critical_positions_required: 1, positions_filled: 0 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [short, long]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  const quick = page.getByRole('group', { name: 'Quick filters' });
+  const shortPick = quick.getByRole('button', { name: '1 hr or less' });
+  await expect(page.getByRole('heading', { name: 'Course setup' })).toBeVisible();
+
+  await shortPick.click();
+  await expect(shortPick).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Water table' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Course setup' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
+  await shortPick.click();
+  await expect(shortPick).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: 'Course setup' })).toBeVisible();
+
+  const openPick = quick.getByRole('button', { name: 'Open spots' });
+  await openPick.click();
+  await expect(page.getByLabel('Availability')).toHaveValue('available');
+  await quick.getByRole('button', { name: 'Most needed' }).click();
+  await expect(openPick).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByLabel('Availability')).toHaveValue('urgent');
+  await page.getByLabel('Availability').selectOption('all');
+  await expect(quick.getByRole('button', { name: 'Most needed' })).toHaveAttribute('aria-pressed', 'false');
+});

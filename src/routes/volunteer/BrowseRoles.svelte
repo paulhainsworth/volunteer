@@ -59,6 +59,18 @@
   }
   let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
+  // One-tap shortcuts for the most common choices. They set the same filters as the menus below.
+  $: quickPicks = [
+    { id: 'open', label: 'Open spots', pressed: filterStatus === 'available' },
+    { id: 'urgent', label: 'Most needed', pressed: filterStatus === 'urgent' },
+    { id: 'short', label: '1 hr or less', pressed: filterDuration === '1-or-less' },
+  ];
+
+  function toggleQuickPick(id) {
+    if (id === 'open') filterStatus = filterStatus === 'available' ? 'all' : 'available';
+    if (id === 'urgent') filterStatus = filterStatus === 'urgent' ? 'all' : 'urgent';
+    if (id === 'short') filterDuration = filterDuration === '1-or-less' ? 'all' : '1-or-less';
+  }
   $: activeExtraFilters = Number(filterDuration !== 'all');
   let selectedRole = null; // For modal
   $: infoPhoto = teamPhoto(selectedRole?.domain?.name);
@@ -694,6 +706,12 @@
         <span class="race-switch-name">{option.name}</span>
         <span class="race-switch-day">{option.day}</span>
       </button>
+    {/each}
+  </div>
+
+  <div class="quick-picks" role="group" aria-label="Quick filters">
+    {#each quickPicks as pick (pick.id)}
+      <button type="button" aria-pressed={pick.pressed} on:click={() => toggleQuickPick(pick.id)}>{pick.label}</button>
     {/each}
   </div>
 
@@ -1383,6 +1401,47 @@
 
   .race-switch button:not(.selected) .race-switch-day {
     color: var(--text-muted);
+  }
+
+  /* One row on phones so the shift list doesn't move further down; it scrolls sideways if it must. */
+  .quick-picks {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .quick-picks button {
+    flex: none;
+    min-height: 40px;
+    padding: 0.375rem 0.75rem;
+    white-space: nowrap;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .quick-picks button[aria-pressed='true'] {
+    background: var(--primary-button-bg);
+    border-color: var(--primary-button-bg);
+    color: #fff;
+  }
+
+  .quick-picks button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .quick-picks button[aria-pressed='false']:hover {
+      border-color: var(--primary-color);
+    }
   }
 
   .filters {
