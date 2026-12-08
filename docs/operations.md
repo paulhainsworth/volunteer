@@ -82,7 +82,7 @@ When escalating, include the environment, release commit, affected flow, timesta
 
 ## Notification monitoring
 
-Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded.
+Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
 
 Assign the NICA scheduler alert to a repository maintainer who receives failed workflow notifications. The scheduled job flags gaps longer than 45 minutes on the next run and keeps delivery results separate from scheduler freshness. Confirm notification routing using an approved environment. Run this check from a separate scheduler with read access to the repository's Actions metadata. Route a nonzero exit to the maintainer. The check also works from an authenticated terminal.
 
