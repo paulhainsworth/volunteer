@@ -113,6 +113,140 @@ test('the read-only baseline report handles absent and present migration history
   expect(withHistory.stdout).not.toContain('migration history table is missing');
 });
 
+test('notification scheduler inventory reports jobs and recent run counts without command details', () => {
+  const database = 'notification_scheduler_fixture';
+  const report = '/repo/scripts/sql/CHECK_NOTIFICATION_SCHEDULERS.sql';
+  const created = sql('postgres', ['-c', `CREATE DATABASE ${database}`]);
+  expect(created.status, created.stderr).toBe(0);
+
+  const missing = sql(database, ['-Atf', report]);
+  expect(missing.status, missing.stderr).toBe(0);
+  expect(missing.stdout).toContain('pg_cron job table is unavailable.');
+
+  const jobs = sql(database, ['-c', `
+    CREATE SCHEMA cron;
+    CREATE TABLE cron.job (
+      jobid bigint PRIMARY KEY, jobname text, active boolean, schedule text, command text
+    );
+    INSERT INTO cron.job VALUES
+      (1, 'daily-admin-summary-email', true, '*/15 * * * *', 'fixture command secret'),
+      (2, 'nica-coach-digest-email', false, '*/15 * * * *', 'fixture command secret'),
+      (3, 'nica-coach-digest-email', true, '7 * * * *', 'fixture command secret'),
+      (4, 'unrelated-job', true, '*/5 * * * *', 'fixture command secret');
+  `]);
+  expect(jobs.status, jobs.stderr).toBe(0);
+
+  const inventory = sql(database, ['-Atf', report]);
+  expect(inventory.status, inventory.stderr).toBe(0);
+  expect(inventory.stdout).toContain('pg_cron run history table is unavailable.');
+  expect(inventory.stdout).toContain('daily-admin-summary-email|1|1|*/15 * * * *');
+  expect(inventory.stdout).toContain('nica-coach-digest-email|2|1|*/15 * * * *, 7 * * * *');
+  expect(inventory.stdout).toContain('shift-reminder-email|0|0|');
+  expect(inventory.stdout).not.toMatch(/fixture command secret|unrelated-job/);
+
+  const history = sql(database, ['-c', `
+    CREATE TABLE cron.job_run_details (
+      jobid bigint, start_time timestamptz, status text, return_message text
+    );
+    INSERT INTO cron.job_run_details VALUES
+      (2, now() - interval '1 hour', 'failed', 'fixture return message private'),
+      (3, now() - interval '2 hours', 'succeeded', 'fixture return message private'),
+      (3, now() - interval '49 hours', 'failed', 'fixture return message private'),
+      (4, now() - interval '5 minutes', 'succeeded', 'fixture return message private');
+  `]);
+  expect(history.status, history.stderr).toBe(0);
+
+  const withHistory = sql(database, ['-Atf', report]);
+  expect(withHistory.status, withHistory.stderr).toBe(0);
+  expect(withHistory.stdout).toMatch(/^nica-coach-digest-email\|[^|\n]+\|2\|1\|1$/m);
+  expect(withHistory.stdout).not.toMatch(/fixture return message|unrelated-job|history table is unavailable/);
+});
+
+test('clinic confirmation counts include only mature registrations from the last day', () => {
+  const database = 'clinic_confirmation_monitor_fixture';
+  const created = sql('postgres', ['-c', `CREATE DATABASE ${database}`]);
+  expect(created.status, created.stderr).toBe(0);
+  const fixture = sql(database, ['-c', `
+    CREATE TABLE kids_clinic_signups (created_at timestamptz, confirmation_email_sent_at timestamptz);
+    INSERT INTO kids_clinic_signups VALUES
+      (now() - interval '10 minutes', now()),
+      (now() - interval '12 hours', null),
+      (now() - interval '1 minute', null),
+      (now() - interval '25 hours', null);
+  `]);
+  expect(fixture.status, fixture.stderr).toBe(0);
+  const report = sql(database, ['--quiet', '--csv', '-f', '/repo/scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql']);
+  expect(report.status, report.stderr).toBe(0);
+  expect(report.stdout.trim()).toBe('registrations,recorded_confirmations,unrecorded_confirmations\n2,1,1');
+});
+
+test('alternate NICA scheduler validates Vault entries before registering a digest job', () => {
+  const database = 'nica_scheduler_fixture';
+  const setup = '/repo/scripts/sql/SETUP_NICA_COACH_DIGEST_CRON.sql';
+  const created = sql('postgres', ['-c', `CREATE DATABASE ${database}`]);
+  expect(created.status, created.stderr).toBe(0);
+  const withoutVault = sql(database, ['-f', setup]);
+  expect(withoutVault.status).not.toBe(0);
+  expect(withoutVault.stderr).toContain('requires Supabase Vault');
+
+  const fixture = sql(database, ['-c', `
+    CREATE SCHEMA cron;
+    CREATE SCHEMA net;
+    CREATE SCHEMA vault;
+    CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+    CREATE TABLE cron.job (jobname text, schedule text, command text);
+    CREATE TABLE net.requests (url text, headers jsonb, body jsonb, timeout_milliseconds integer);
+    CREATE FUNCTION cron.schedule(text, text, text) RETURNS bigint LANGUAGE sql AS $fixture$
+      INSERT INTO cron.job VALUES ($1, $2, $3);
+      SELECT 1::bigint;
+    $fixture$;
+    CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer)
+    RETURNS bigint LANGUAGE sql AS $fixture$
+      INSERT INTO net.requests VALUES ($1, $2, $3, $4);
+      SELECT 1::bigint;
+    $fixture$;
+  `]);
+  expect(fixture.status, fixture.stderr).toBe(0);
+
+  for (const entries of [
+    "('daily_admin_summary_project_url', 'https://project.example.invalid')",
+    "('daily_admin_summary_project_url', 'https://project.example.invalid'), ('daily_admin_summary_service_role_key', ' ')",
+    "('daily_admin_summary_project_url', 'https://project.example.invalid'), ('daily_admin_summary_service_role_key', 'fixture-secret'), ('daily_admin_summary_service_role_key', 'duplicate-fixture-secret')",
+  ]) {
+    const seed = sql(database, ['-c', `TRUNCATE vault.decrypted_secrets; INSERT INTO vault.decrypted_secrets VALUES ${entries}`]);
+    expect(seed.status, seed.stderr).toBe(0);
+    const rejected = sql(database, ['-f', setup]);
+    expect(rejected.status).not.toBe(0);
+    expect(rejected.stderr).toContain('daily_admin_summary_service_role_key');
+    expect(rejected.stderr).not.toContain('fixture-secret');
+    expect(sql(database, ['-Atc', 'SELECT count(*) FROM cron.job']).stdout.trim()).toBe('0');
+  }
+
+  const ready = sql(database, ['-c', `
+    DELETE FROM vault.decrypted_secrets WHERE decrypted_secret = 'duplicate-fixture-secret';
+  `]);
+  expect(ready.status, ready.stderr).toBe(0);
+  const registered = sql(database, ['-f', setup]);
+  expect(registered.status, registered.stderr).toBe(0);
+
+  const request = sql(database, ['-Atc', `
+    SELECT jobname, schedule, command LIKE '%fixture-secret%' FROM cron.job;
+    DO $fixture$
+    BEGIN
+      EXECUTE (SELECT command FROM cron.job);
+    END
+    $fixture$;
+    SELECT url, headers->>'Authorization', headers->>'Content-Type', body->>'source', timeout_milliseconds
+    FROM net.requests;
+  `]);
+  expect(request.status, request.stderr).toBe(0);
+  expect(request.stdout.trim().split('\n')).toEqual([
+    'nica-coach-digest-email|*/15 * * * *|f',
+    'DO',
+    'https://project.example.invalid/functions/v1/send-nica-coach-digest|Bearer fixture-secret|application/json|cron|60000',
+  ]);
+});
+
 test('the staged security upgrade preserves existing signups and defers profile restrictions', () => {
   const database = 'security_rollout';
   bootstrap(database);

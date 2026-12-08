@@ -3,6 +3,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 import { buildVolunteerMail } from '../send-email/volunteer-templates.ts'
 
+import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
+
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -17,26 +19,6 @@ const RUN_BUDGET_MS = 90_000
 
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-}
-
-function decodeJwtPayload(token: string) {
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
-    return JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')))
-  } catch (_) {
-    return null
-  }
-}
-
-function isAuthorizedServiceRoleToken(token: string) {
-  if (!token) return false
-  if (token === SUPABASE_SERVICE_ROLE_KEY) return true
-  const payload = decodeJwtPayload(token)
-  if (!payload) return false
-  const expectedRef = new URL(SUPABASE_URL).hostname.split('.')[0]
-  return payload.role === 'service_role' && payload.ref === expectedRef
 }
 
 function pacificNow(date = new Date()) {
@@ -68,8 +50,7 @@ function isRetryable(status: number) {
 
 serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
-  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
-  if (!isAuthorizedServiceRoleToken(token)) return json({ error: 'Unauthorized' }, 401)
+  if (!hasSchedulerCredential(req.headers, SUPABASE_SERVICE_ROLE_KEY)) return json({ error: 'Unauthorized' }, 401)
   if (!RESEND_API_KEY) return json({ error: 'Missing RESEND_API_KEY secret' }, 500)
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)

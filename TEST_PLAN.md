@@ -46,6 +46,22 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## NICA notification monitoring
+
+Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/scripts -v`. Synthetic workflow metadata covers missing, stale, pending, successful, and failed runs. A stale schedule and a failed request each produce a nonzero exit. Unavailable metadata produces a redacted error. Existing in-workflow gap checks keep their positional run-ID input. The local macOS tests verify the status file, the alert record, and a desktop notification request when a new problem starts while another is still active. Repeated problems and partial recovery must produce no new notification. The installer tests check that updates restart the agent and that updates and stops preserve existing records.
+
+Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "notification scheduler inventory"` for the read-only SQL report. The disposable database fixtures cover absent pg_cron tables, inactive and duplicate jobs, missing jobs, recent success and failure counts, and exclusion of command and return-message text.
+
+Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "clinic confirmation counts"` to verify the read-only report excludes registrations less than five minutes old or more than 24 hours old. The Python checks verify that the clinic monitor prints counts only, returns 1 for unrecorded confirmations, and returns 2 for database or report errors.
+
+Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "alternate NICA scheduler"` to rehearse the alternate cron setup. With Vault and HTTP functions stubbed in disposable PostgreSQL, the setup must reject missing Vault and leave no job for missing, blank, or duplicate entries. Valid entries must register the expected schedule and produce one captured digest request. The stored job command must contain no credential values.
+
+Run `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_API_KEY tests/edge/nica-digest.test.ts`. The handler test stubs the database, PDF rendering, and Resend. Overlapping runs for the same coach and Pacific date must reuse one key and report one recorded send. An unavailable delivery record blocks the send, an initial provider failure remains retryable, and a changed payload with the same key surfaces a redacted conflict. A forced resend must still make a separate delivery request.
+
+Run `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_API_KEY,DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL,SEND_EMAIL_STAFF_ONLY tests/edge/scheduled-mail-auth.test.ts tests/edge/nica-digest.test.ts tests/edge/notifications.test.ts tests/edge/shift-reminders.test.ts`. Each scheduled mail handler must reject missing, nonmatching, or malformed credentials before a database or provider call. A missing configured key must also deny authorization. The existing authorized tests verify normal reminders, digests, and the daily summary opt-out.
+
+The Python checks also exercise `status` with a fresh `OK` or `ALERT` and with missing, invalid, future-dated, and stale records. A loaded monitor with a valid result at most 30 minutes old must exit successfully and print the result. An unloaded monitor or an unusable result must exit nonzero. On macOS, run `python3 scripts/setup-nica-monitor-local.py status` to confirm that the installed agent produces a readable result.
+
 ## Season copy
 
 Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "copies last season|previews and starts the 2027 roster"`. A pass means each event day defaults to the same weekday about a year later, including the early-January case, an out-of-year date blocks copying with a field error, the copy request sends the planned shifts with domain and leader kept and database-managed fields dropped, a repeated copy creates nothing, and the default source year is the season of the latest past shift even after a rollover.
