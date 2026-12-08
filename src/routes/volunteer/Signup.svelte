@@ -561,10 +561,6 @@
         {/if}
       </div>
 
-      {#if !alreadySignedUp}
-        <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} />
-      {/if}
-
       {#if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
@@ -648,7 +644,6 @@
           <p>You're already registered for this role. We'll send you a reminder before the event.</p>
         </div>
         <SignupNextSteps {role} {eventDay} signupId={existingSignupId} />
-        <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
       {:else if loadingUserData && !hasLoadedUserData}
         <div class="loading secondary">Preparing your signup form...</div>
       {:else}
@@ -857,11 +852,24 @@
           </div>
         </form>
       {/if}
+
+      <div class="signup-other-shifts">
+        <OpenShiftList
+          groups={otherShiftGroups}
+          loaded={otherShiftsLoaded}
+          title={alreadySignedUp ? 'Shifts that still need people' : 'Other open shifts'}
+        />
+      </div>
     </div>
   {/if}
 </div>
 
 <style>
+  .signup-other-shifts {
+    margin-top: 2rem;
+  }
+
+
   .signup-page {
     max-width: 800px;
     margin: 0 auto;
