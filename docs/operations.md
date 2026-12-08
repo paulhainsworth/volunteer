@@ -18,7 +18,7 @@ In **Users**, select an **Assigned shift** to find everyone with a confirmed sig
 
 Sign in as an administrator and open **Communications → Edit website messages**. Set the event year, edit the welcome and thank-you copy, and select **Publish messages**. Use `{year}` in a message to insert the saved event year. Clear the Volunteer Opportunities banner or homepage thank-you to hide it. The Opportunities banner appears to signed-out visitors when open critical shifts match their filters.
 
-Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Update race dates, shift schedules, and automated email copy separately as part of the season rollover.
+Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [BrowseRoles.svelte](../src/routes/volunteer/BrowseRoles.svelte) when preparing a new season. Update shift schedules and automated email copy separately.
 
 ## Sign-in mail rollout
 
