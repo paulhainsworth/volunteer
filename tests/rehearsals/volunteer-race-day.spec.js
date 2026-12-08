@@ -102,12 +102,13 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
     await page.goto(`/#/signup/${role.id}`);
     await page.getByRole('button', { name: 'Confirm Signup' }).click();
     await expect(page.getByText("You're all set!")).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add to Calendar' })).toBeVisible();
     await expect.poll(() => notifications).toContain('confirmation');
     await evidence('4-confirmed');
   });
 
   await test.step('5. Reload My Signups', async () => {
-    await page.getByRole('link', { name: 'View my signups' }).click();
+    await page.getByRole('link', { name: 'View My Signups' }).click();
     await expect(page).toHaveURL(/#\/my-signups$/);
     await page.reload();
     await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();

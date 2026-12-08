@@ -10,13 +10,13 @@
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
+  import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
   import {
     formatTimeRange,
     calculateDuration,
     formatRoleScheduleDate,
     isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
-  import { downloadRoleCalendar } from '../../lib/utils/calendarDownload';
 
   let loading = true;
   let error = '';
@@ -246,13 +246,6 @@
     }
   }
 
-  function downloadCalendar(signup) {
-    if (!downloadRoleCalendar(signup.role, { uid: signup.id })) {
-      notify('This role has no calendar date. Add it to your calendar manually if needed.', { tone: 'error' });
-    }
-  }
-
-
   function getEffectiveLeader(role) {
     // Domain leader takes precedence over direct leader
     if (role.domain?.leader) {
@@ -366,12 +359,15 @@
               {/if}
 
               <div class="signup-actions">
-                <button
-                  class="btn btn-sm btn-secondary"
-                  on:click={() => downloadCalendar(signup)}
-                >
-                  Add to Calendar
-                </button>
+                {#if role.event_date}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-secondary"
+                    on:click={() => downloadRoleCalendar(role, signup.id)}
+                  >
+                    Add to Calendar
+                  </button>
+                {/if}
 
                 <button
                   class="btn btn-sm btn-secondary"

@@ -1,19 +1,15 @@
 <script>
   import { notify } from '../stores/notifications';
-  import { downloadRoleCalendar } from '../utils/calendarDownload';
+  import { downloadRoleCalendar } from '../utils/downloadRoleCalendar';
   import { raceCardLabels } from '../raceDays';
 
   export let role;
   /** The shift's event day from raceEventDay: 'bhrr', 'bsc', 'pre-race', 'post-race' or 'other'. */
   export let eventDay = 'other';
+  /** The volunteer's signup id, so the calendar event matches the one My Signups exports. */
+  export let signupId = null;
 
   $: otherRace = eventDay === 'bhrr' ? 'bsc' : eventDay === 'bsc' ? 'bhrr' : null;
-
-  function addToCalendar() {
-    if (!downloadRoleCalendar(role, { uid: role.id })) {
-      notify('This shift has no calendar date yet. Add it to your calendar once the date is set.', { tone: 'error' });
-    }
-  }
 
   async function share() {
     const url = `${window.location.origin}/#/signup/${role.id}`;
@@ -35,10 +31,10 @@
   <h2 id="next-steps-title">What's next</h2>
   <div class="next-actions">
     {#if role.event_date}
-      <button type="button" class="action primary" on:click={addToCalendar}>Add to calendar</button>
+      <button type="button" class="action primary" on:click={() => downloadRoleCalendar(role, signupId)}>Add to Calendar</button>
     {/if}
     <button type="button" class="action" on:click={share}>Invite a friend</button>
-    <a href="#/my-signups" class="action">View my signups</a>
+    <a href="#/my-signups" class="action">View My Signups</a>
   </div>
   {#if otherRace}
     <a class="other-race" href={`#/volunteer?race=${otherRace}`}>

@@ -26,12 +26,13 @@
   let signatureName = '';
   let minorAssent = '';
   let submitting = false;
-  let success = false;
+  let confirmedSignupId = null;
   let needsWaiver = false;
   let isAuthenticated = false;
   let hasLoadedUserData = false;
   let loadingUserData = false;
   let alreadySignedUp = false;
+  let existingSignupId = null;
   let otherShifts = [];
   let otherShiftsLoaded = false;
   // Every shift in the list, used to work out race dates for a season without published ones.
@@ -107,9 +108,10 @@
     const token = ++shiftLoad;
     loading = true;
     error = '';
-    success = false;
+    confirmedSignupId = null;
     awaitingVerification = false;
     alreadySignedUp = false;
+    existingSignupId = null;
     submitting = false;
     hasLoadedUserData = false;
 
@@ -134,7 +136,8 @@
         if (token !== shiftLoad) return;
         const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
         heldRoleIds = new Set(mySignups.map((s) => s.role_id));
-        alreadySignedUp = mySignups.some((s) => s.role_id === id || s.role?.id === id);
+        existingSignupId = mySignups.find((s) => s.role_id === id || s.role?.id === id)?.id ?? null;
+        alreadySignedUp = !!existingSignupId;
       }
       loadOtherShifts(next, token);
     } catch (err) {
@@ -165,7 +168,8 @@
       await loadAuthenticatedData();
       const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
       heldRoleIds = new Set(mySignups.map((s) => s.role_id));
-      alreadySignedUp = mySignups.some((s) => s.role_id === roleId || s.role?.id === roleId);
+      existingSignupId = mySignups.find((s) => s.role_id === roleId || s.role?.id === roleId)?.id ?? null;
+      alreadySignedUp = !!existingSignupId;
     })();
   }
 
@@ -350,6 +354,8 @@
     }
 
     submitting = true;
+    const submittedRoleId = roleId;
+    const submittedShift = shiftLoad;
 
     try {
       const consent = needsWaiver ? {
@@ -361,19 +367,22 @@
         parent_guardian_phone: isMinor ? parentGuardianPhone : null,
         parent_signature_name: isMinor ? parentSignatureName : null
       } : null;
-      const { created } = await signups.confirmSignup(roleId, phone, consent);
+      const { signup, created } = await signups.confirmSignup(submittedRoleId, phone, consent);
       if (created) {
-        sendGuestWelcomeEmail(user.id, roleId, user.email, profile?.first_name)
+        sendGuestWelcomeEmail(user.id, submittedRoleId, user.email, profile?.first_name)
           .catch((err) => console.error('Welcome email failed:', err));
-        sendVolunteerNotification('confirmation', roleId).catch((err) => console.error('Confirmation email failed:', err));
+        sendVolunteerNotification('confirmation', submittedRoleId).catch((err) => console.error('Confirmation email failed:', err));
         if (isMinor && parentGuardianEmail.trim()) {
-          sendVolunteerNotification('guardian_signup', roleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
+          sendVolunteerNotification('guardian_signup', submittedRoleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
         }
       }
 
-      success = true;
-      window.scrollTo(0, 0);
+      if (submittedShift === shiftLoad) {
+        confirmedSignupId = signup.id;
+        window.scrollTo(0, 0);
+      }
     } catch (err) {
+      if (submittedShift !== shiftLoad) return;
       error = err.message;
       submitting = false;
     }
@@ -394,13 +403,13 @@
       <h2>Check your email to finish signing up</h2>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
     </div>
-  {:else if success}
+  {:else if confirmedSignupId}
     <div class="success-card" role="status">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
       <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
     </div>
-    <SignupNextSteps {role} {eventDay} />
+    <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
     <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
@@ -549,7 +558,7 @@
           <h2>You're signed up!</h2>
           <p>You're already registered for this role. We'll send you a reminder before the event.</p>
         </div>
-        <SignupNextSteps {role} {eventDay} />
+        <SignupNextSteps {role} {eventDay} signupId={existingSignupId} />
         <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
       {:else if loadingUserData && !hasLoadedUserData}
         <div class="loading secondary">Preparing your signup form...</div>
