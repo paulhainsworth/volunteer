@@ -1,15 +1,16 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { roles } from '../../lib/stores/roles';
   import { signups } from '../../lib/stores/signups';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { formatTimeRange, calculateDuration, formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
+  import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
+  import { supabasePublic } from '../../lib/supabasePublic';
 
   export let params = {};
 
@@ -28,6 +29,10 @@
   let hasLoadedUserData = false;
   let loadingUserData = false;
   let alreadySignedUp = false;
+  let otherShifts = [];
+  let otherShiftsLoaded = false;
+  let shiftLoad = 0;
+  const OTHER_SHIFT_LIMIT = 8;
 
   // Guest signup (same flow as Volunteer Hub “Sign Up” → PII modal)
   let guestForm = {
@@ -90,41 +95,60 @@
     }
   }
 
-  onMount(async () => {
-    isAuthenticated = !!$auth.user;
+  // The signup route reuses this component when the shift id changes, so reload on roleId.
+  async function loadShiftPage(id) {
+    const token = ++shiftLoad;
+    loading = true;
+    error = '';
+    success = false;
+    awaitingVerification = false;
+    alreadySignedUp = false;
+    submitting = false;
+    hasLoadedUserData = false;
 
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roleId)) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      role = null;
       error = "That link isn't a shift.";
       loading = false;
       return;
     }
 
     try {
-      role = await roles.fetchRole(roleId);
+      const next = await roles.fetchRole(id);
+      if (token !== shiftLoad) return;
+      role = next;
 
       if (!$auth.user) {
         affiliations.fetchAffiliations().catch(() => {});
       }
 
-      if (isAuthenticated && $auth.user) {
+      if ($auth.user) {
         await loadAuthenticatedData();
+        if (token !== shiftLoad) return;
         const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-        alreadySignedUp = mySignups.some((s) => s.role_id === roleId || s.role?.id === roleId);
+        alreadySignedUp = mySignups.some((s) => s.role_id === id || s.role?.id === id);
       }
+      loadOtherShifts(next, token);
     } catch (err) {
+      if (token !== shiftLoad) return;
+      role = null;
       const missing = err?.code === 'PGRST116' || /invalid input syntax for type uuid/i.test(err?.message || '');
       error = missing ? "That link isn't a shift." : 'Could not load this shift.';
     } finally {
+      if (token !== shiftLoad) return;
       loading = false;
+      if (typeof window !== 'undefined') window.scrollTo(0, 0);
       // If URL had extra text appended (e.g. from share dialog), clean it so future shares work
-      if (role && typeof window !== 'undefined' && params.id !== roleId) {
-        const cleanHash = `#/signup/${roleId}`;
+      if (role && params.id !== id) {
+        const cleanHash = `#/signup/${id}`;
         if (window.location.hash !== cleanHash) {
           window.history.replaceState(null, '', window.location.pathname + window.location.search + cleanHash);
         }
       }
     }
-  });
+  }
+
+  $: if (roleId) loadShiftPage(roleId);
 
   $: isAuthenticated = !!$auth.user;
 
@@ -145,6 +169,78 @@
     phone = '';
     minorAssent = '';
   }
+
+  function spotsOpen(shift) {
+    return Math.max(0, (Number(shift.positions_total) || 0) - (Number(shift.positions_filled) || 0));
+  }
+
+  function compareOtherShifts(currentDay) {
+    return (a, b) => {
+      const aSame = currentDay && String(a.event_date || '').slice(0, 10) === currentDay ? 0 : 1;
+      const bSame = currentDay && String(b.event_date || '').slice(0, 10) === currentDay ? 0 : 1;
+      if (aSame !== bSame) return aSame - bSame;
+      const timeCompare = getRoleScheduleSortTime(a) - getRoleScheduleSortTime(b);
+      if (timeCompare !== 0) return timeCompare;
+      const startCompare = (a.start_time || '').localeCompare(b.start_time || '');
+      if (startCompare !== 0) return startCompare;
+      return (a.name || '').localeCompare(b.name || '');
+    };
+  }
+
+  function groupOtherShifts(shifts) {
+    const groups = [];
+    for (const shift of shifts) {
+      const key = shift.event_date
+        ? String(shift.event_date).slice(0, 10)
+        : (shift.completion_month ? `month:${shift.completion_month}` : 'flexible');
+      const last = groups[groups.length - 1];
+      if (last && last.key === key) last.shifts.push(shift);
+      else groups.push({ key, label: formatRoleScheduleDate(shift, 'long'), shifts: [shift] });
+    }
+    return groups;
+  }
+
+  async function loadOtherShifts(current, token) {
+    otherShiftsLoaded = false;
+    try {
+      const { data, error: listError } = await supabasePublic
+        .from('volunteer_roles')
+        .select('id, name, event_date, completion_month, start_time, end_time, positions_total')
+        .order('event_date', { ascending: true, nullsFirst: false })
+        .order('start_time', { ascending: true, nullsFirst: false });
+      if (token !== shiftLoad) return;
+      if (listError || !Array.isArray(data)) {
+        otherShifts = [];
+        return;
+      }
+      const others = data.filter((shift) => shift.id !== current.id);
+      const counts = {};
+      if (others.length > 0) {
+        const { data: countRows } = await supabasePublic.rpc('get_confirmed_signup_counts', {
+          role_ids: others.map((shift) => shift.id)
+        });
+        if (token !== shiftLoad) return;
+        for (const row of countRows || []) counts[row.role_id] = Number(row.cnt) || 0;
+      }
+      const currentDay = current.event_date ? String(current.event_date).slice(0, 10) : '';
+      otherShifts = others
+        .map((shift) => ({ ...shift, positions_filled: counts[shift.id] ?? 0 }))
+        .filter((shift) => spotsOpen(shift) > 0 && !isRoleScheduleInPast(shift))
+        .toSorted(compareOtherShifts(currentDay))
+        .slice(0, OTHER_SHIFT_LIMIT);
+    } catch {
+      if (token !== shiftLoad) return;
+      otherShifts = [];
+    } finally {
+      if (token === shiftLoad) otherShiftsLoaded = true;
+    }
+  }
+
+  function scrollToOtherShifts() {
+    document.getElementById('other-shifts')?.scrollIntoView({ block: 'start' });
+  }
+
+  $: otherShiftGroups = groupOtherShifts(otherShifts);
 
   function firstGuestIssue() {
     const f = guestForm;
@@ -314,12 +410,15 @@
 
       {#if isFull}
         <div class="alert alert-warning">
-          This role is currently full. You can still try to sign up in case a spot opens up.
+          This shift is full. Pick another open shift below, or try this one if a spot opens.
         </div>
       {/if}
 
       <div class="role-summary">
-        <h2>{role.name}</h2>
+        <div class="role-title-row">
+          <h2>{role.name}</h2>
+          <button type="button" class="see-other-shifts" on:click={scrollToOtherShifts}>See other shifts</button>
+        </div>
         {#if !isAuthenticated}
           <p class="signup-stakes">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
         {/if}
@@ -355,6 +454,30 @@
           </div>
         {/if}
       </div>
+
+      <section class="other-shifts" id="other-shifts" aria-labelledby="other-shifts-title">
+        <div class="other-shifts-head">
+          <h2 id="other-shifts-title">Other open shifts</h2>
+          <a class="other-shifts-all" href="#/volunteer">Browse all shifts</a>
+        </div>
+        {#if otherShiftsLoaded && otherShiftGroups.length === 0}
+          <p class="other-shifts-empty">No other shifts are open right now. The full list shows every day and team.</p>
+        {:else}
+          {#each otherShiftGroups as group (group.key)}
+            <h3 class="other-shift-day">{group.label}</h3>
+            <ul class="other-shift-list">
+              {#each group.shifts as shift (shift.id)}
+                <li>
+                  <a href="#/signup/{shift.id}">
+                    <span class="other-shift-name">{shift.name}</span>
+                    <span class="other-shift-meta">{formatTimeRange(shift)} · {spotsOpen(shift)} spot{spotsOpen(shift) === 1 ? '' : 's'} open</span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          {/each}
+        {/if}
+      </section>
 
       {#if !isAuthenticated}
         <div class="guest-signup">
@@ -703,13 +826,126 @@
     margin-bottom: 2rem;
   }
 
-  .role-summary h2 {
-    margin: 0 0 1rem 0;
-    color: var(--text-primary);
+  .role-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+    margin: 0 0 1rem;
   }
 
-  .role-summary h2:has(+ .signup-stakes) {
+  .role-title-row:has(+ .signup-stakes) {
     margin-bottom: 0.5rem;
+  }
+
+  .role-summary h2 {
+    margin: 0;
+    min-width: 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .see-other-shifts {
+    margin: 0;
+    padding: 0.35rem 0;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: var(--primary-color);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+  }
+
+  .see-other-shifts:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  .other-shifts {
+    margin: 0 0 2rem;
+  }
+
+  .other-shifts-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+  }
+
+  .other-shifts-head h2 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+  }
+
+  .other-shifts-all {
+    color: var(--primary-color);
+    font-weight: 600;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .other-shifts-all:focus-visible,
+  .other-shift-list a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  .other-shifts-empty {
+    margin: 0.75rem 0 0;
+    color: var(--text-secondary);
+    text-wrap: pretty;
+  }
+
+  .other-shift-day {
+    margin: 1rem 0 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .other-shift-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .other-shift-list a {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+
+  .other-shift-list a:hover {
+    border-color: var(--primary-color);
+  }
+
+  .other-shift-name {
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .other-shift-meta {
+    color: var(--text-secondary);
+    text-align: right;
+    overflow-wrap: anywhere;
   }
 
   .signup-stakes {
@@ -953,6 +1189,15 @@
   @media (max-width: 768px) {
     .form-row {
       grid-template-columns: 1fr;
+    }
+
+    .other-shift-list a {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .other-shift-meta {
+      text-align: left;
     }
 
     .error-card,

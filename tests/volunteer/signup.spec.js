@@ -216,6 +216,82 @@ test('the cancel dialog is a native modal that closes on Escape and returns focu
   expect(backend.calls('PATCH', '/rest/v1/signups')).toBe(0);
 });
 
+test('a signup page lists other open shifts and opens the one you pick', async ({ page, backend }) => {
+  const feed = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000021',
+    name: 'Feed Zone',
+    start_time: '11:00:00',
+    end_time: '13:00:00',
+    positions_total: 4,
+  };
+  const registration = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000022',
+    name: 'Registration',
+    event_date: '2099-04-19',
+    start_time: '07:00:00',
+    end_time: '09:00:00',
+    positions_total: 2,
+  };
+  const past = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000023',
+    name: 'Past Packet Pickup',
+    event_date: '2000-04-01',
+    positions_total: 2,
+  };
+  const full = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000024',
+    name: 'Full Course Marshal',
+    start_time: '06:00:00',
+    end_time: '08:00:00',
+    positions_total: 1,
+  };
+  const shifts = [role, feed, registration, past, full];
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    const id = url.searchParams.get('id');
+    if (id) {
+      const match = shifts.find((shift) => id === `eq.${shift.id}`);
+      return { body: match ?? role };
+    }
+    return { body: shifts };
+  });
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [
+    { role_id: role.id, cnt: 0 },
+    { role_id: feed.id, cnt: 1 },
+    { role_id: registration.id, cnt: 0 },
+    { role_id: past.id, cnt: 0 },
+    { role_id: full.id, cnt: 1 },
+  ]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+
+  await page.goto(`/#/signup/${role.id}`);
+  const others = page.getByRole('region', { name: 'Other open shifts' });
+  const feedLink = others.getByRole('link', { name: /Feed Zone/ });
+  const registrationLink = others.getByRole('link', { name: /Registration/ });
+  await expect(feedLink).toBeVisible();
+  await expect(registrationLink).toBeVisible();
+  await expect(others.getByText('3 spots open')).toBeVisible();
+  await expect(others.getByRole('link', { name: /Past Packet Pickup/ })).toHaveCount(0);
+  await expect(others.getByRole('link', { name: /Full Course Marshal/ })).toHaveCount(0);
+  await expect(others.getByRole('link', { name: 'Browse all shifts' })).toHaveAttribute('href', '#/volunteer');
+  expect((await feedLink.boundingBox()).y).toBeLessThan((await registrationLink.boundingBox()).y);
+
+  await page.getByRole('button', { name: 'See other shifts' }).click();
+  await expect(others).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await feedLink.click();
+  await expect(page).toHaveURL(new RegExp(`#/signup/${feed.id}$`));
+  await expect(page.getByRole('heading', { name: 'Feed Zone', exact: true })).toBeVisible();
+  const next = page.getByRole('region', { name: 'Other open shifts' });
+  await expect(next.getByRole('link', { name: /Course Marshal/ })).toBeVisible();
+  await expect(next.getByRole('link', { name: /Feed Zone/ })).toHaveCount(0);
+});
+
 test.describe('calendar export from a device outside Pacific time', () => {
   test.use({ timezoneId: 'America/New_York' });
 
