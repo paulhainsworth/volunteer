@@ -3,6 +3,7 @@
   import { roles } from '../../lib/stores/roles';
   import { signups } from '../../lib/stores/signups';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
+  import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
@@ -358,6 +359,7 @@
       {#if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
+          <ReturningVolunteerLink {roleId} />
 
           {#if guestError && !guestInvalidField}
             <div class="alert alert-error" role="alert">{guestError}</div>
@@ -428,10 +430,6 @@
             >
               {guestSubmitting ? 'Sending the link…' : 'Email me the link'}
             </button>
-            <p class="guest-login-hint">
-              Already have an account?
-              <button type="button" class="link-button" on:click={() => push('/auth/login')}>Log in</button>
-            </p>
           </div>
         </div>
       {:else if alreadySignedUp}
@@ -898,8 +896,7 @@
     cursor: not-allowed;
   }
 
-  .btn:focus-visible,
-  .link-button:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
@@ -981,27 +978,4 @@
     font-size: 1.05rem;
     white-space: nowrap;
   }
-
-  .guest-login-hint {
-    margin: 0;
-    text-align: center;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-
-  .link-button {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--primary-color);
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: underline;
-    font-size: inherit;
-  }
-
-  .link-button:hover {
-    color: var(--link-hover);
-  }
 </style>
-

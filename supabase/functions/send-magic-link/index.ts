@@ -113,7 +113,7 @@ serve(async (req) => {
       )
     }
 
-    const safeRedirect = allowedMailRedirect(redirectTo, sendEmail === false)
+    const safeRedirect = allowedMailRedirect(redirectTo, sendEmail === false, sendEmail === true)
     if (!safeRedirect) {
       return new Response(
         JSON.stringify({ error: 'Invalid sign-in destination' }),

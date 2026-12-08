@@ -22,6 +22,10 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await expect(page.getByRole('heading', { name: `Sign up for ${role.name}` })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue signup' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('link', { name: 'Sign in to use your saved details' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to shift signup' })).toHaveAttribute('href', `#/signup/${role.id}`);
+
 });
 
 test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {

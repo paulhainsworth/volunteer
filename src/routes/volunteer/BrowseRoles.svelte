@@ -4,6 +4,7 @@
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { roles } from '../../lib/stores/roles';
+  import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
@@ -1079,7 +1080,7 @@
       <div class="modal-header">
         <h2 id="shift-signup-title">Sign up for {piiRole.name}</h2>
         {#if !awaitingVerification}
-          <p class="modal-subtitle">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
+          <p class="modal-subtitle">New volunteers may need to verify their email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
         {/if}
       </div>
       {#if awaitingVerification}
@@ -1088,6 +1089,7 @@
         </div>
       {:else}
       <div class="modal-body">
+        <ReturningVolunteerLink roleId={piiRole.id} />
         {#if piiError}
           <div class="alert alert-error">{piiError}</div>
         {/if}

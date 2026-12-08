@@ -14,11 +14,12 @@ function setClient(factory: () => Record<string, unknown>) {
 
 Deno.test('a valid public login request sends a single configured confirmation', async () => {
   const email = 'volunteer@example.invalid';
-  const redirectTo = 'http://127.0.0.1:4179/';
+  const redirectTo = 'http://127.0.0.1:4179/?signup_role=00000000-0000-4000-8000-000000000001';
   let delivery = 0;
   setClient(() => ({
-    auth: { admin: { generateLink: (options: { email: string }) => {
+    auth: { admin: { generateLink: (options: { email: string; options: { redirectTo: string } }) => {
       equal(options.email, email);
+      equal(options.options.redirectTo, redirectTo);
       return { data: { properties: { action_link: 'https://fixture.invalid/link' } }, error: null };
     } } },
   }));
@@ -128,6 +129,20 @@ Deno.test('login rejects an unconfigured redirect before contacting Auth', async
     redirectTo: 'https://other.example.invalid/',
   }));
   equal(response.status, 400);
+});
+
+Deno.test('public login rejects malformed or mixed signup redirects before contacting Auth', async () => {
+  setClient(() => { throw new Error('Auth provider must not be used'); });
+  for (const search of [
+    '?signup_role=invalid',
+    '?signup_role=00000000-0000-4000-8000-000000000001&post_login=waiver',
+  ]) {
+    const response = await sendLogin(request({
+      to: 'volunteer@example.invalid',
+      redirectTo: `http://127.0.0.1:4179/${search}`,
+    }));
+    equal(response.status, 400);
+  }
 });
 
 Deno.test('welcome invitations require an authenticated sender', async () => {
