@@ -50,6 +50,10 @@ Run `npx --no-install playwright test tests/accessibility tests/organizer`. The 
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --grep "leader and roster"` to check that a shift card and its details name the leader, and that an admin sees who has a confirmed seat. Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "canonical bootstrap|shift leader"` so the fresh database exists before the leader check. The database check verifies the public leader name, that anonymous visitors cannot read the roster, and that only an admin or that shift's leader sees a confirmed name.
 
+## Volunteer appreciation links
+
+Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
+
 ## Public shift names
 
 Run `npx --no-install playwright test tests/volunteer/shift-name-sharing.spec.js tests/volunteer/signup.spec.js` to check the public shift card and details, the optional name-sharing control after confirmation, persistence, failure handling, and withdrawal. The disposable database check in [migrations.spec.js](tests/database/migrations.spec.js) verifies that adult opt-in is per signup, non-owners and minors cannot publish, and withdrawal, cancellation, and season rollover remove names from public reads.
