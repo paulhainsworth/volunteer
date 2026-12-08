@@ -24,6 +24,7 @@
   import { supabasePublic } from '../../lib/supabasePublic';
   import { supabase } from '../../lib/supabaseClient';
   import { jobGuide } from '../../lib/jobGuides';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   // Race-day meeting points are edited by leaders and admins; load them once per page view.
@@ -553,6 +554,7 @@
         </dl>
 
         <CourseMarshalPlace {role} />
+        <BhrrRegistrationPlace {role} />
 
         <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 

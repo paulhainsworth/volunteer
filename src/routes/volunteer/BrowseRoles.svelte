@@ -14,6 +14,7 @@
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
@@ -1040,6 +1041,7 @@
               </div>
             </div>
           {/if}
+          <BhrrRegistrationPlace role={selectedRole} />
 
           {#if meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)}
             <div class="detail-row">
