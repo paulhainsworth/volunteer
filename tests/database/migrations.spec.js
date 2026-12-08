@@ -1005,3 +1005,15 @@ test('a shift leader is public and the roster is limited to that shift staff', (
   expect(lines.filter((line) => line.startsWith('leader|'))).toHaveLength(2);
   expect(lines.some((line) => line.includes('@'))).toBe(false);
 });
+
+test('every public table has row-level security and the summary run log is closed to app roles', () => {
+  const results = sql('fresh', ['-qAtc', `
+    SELECT 'unprotected|' || coalesce(string_agg(c.relname, ',' ORDER BY c.relname), '')
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity;
+    SELECT 'summary-runs|' || has_table_privilege('anon', 'public.admin_daily_summary_runs', 'SELECT')
+      || '|' || has_table_privilege('authenticated', 'public.admin_daily_summary_runs', 'DELETE');
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n')).toEqual(['unprotected|', 'summary-runs|false|false']);
+});
