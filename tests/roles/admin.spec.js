@@ -738,11 +738,25 @@ test('admin grants the volunteer leader role to a selected account', async ({ pa
   await page.goto('/#/admin/volunteers');
   const row = page.getByRole('row').filter({ hasText: member.email });
   await expect(row).toBeVisible();
-  await row.getByTitle('Make Leader').click();
+  const roleMenu = row.getByLabel(`Role for ${member.email}`);
+  await expect(roleMenu).toHaveValue('volunteer');
+
+  // Cancelling the confirmation leaves the saved role showing and sends nothing.
+  await roleMenu.selectOption('admin');
+  const cancelled = page.getByRole('dialog', { name: 'Change role to Admin?' });
+  await cancelled.getByRole('button', { name: 'Cancel' }).click();
+  await expect(cancelled).toBeHidden();
+  await expect(roleMenu).toHaveValue('volunteer');
+  expect(backend.calls('POST', endpoint)).toBe(0);
+
+  await roleMenu.selectOption('volunteer_leader');
   await page.getByRole('dialog', { name: 'Change role to Volunteer Leader?' })
     .getByRole('button', { name: 'Make Volunteer Leader' }).click();
   await expect.poll(() => backend.calls('POST', endpoint)).toBe(1);
-  await expect(row.getByText('Leader', { exact: false }).first()).toBeVisible();
+  await expect(roleMenu).toHaveValue('volunteer_leader');
+  // View signups and the role menu share one row instead of wrapping.
+  const [view, menu] = await Promise.all([row.getByRole('button', { name: 'View signups' }).boundingBox(), roleMenu.boundingBox()]);
+  expect(Math.abs(view.y - menu.y)).toBeLessThan(8);
 });
 
 test('admin assigns an existing volunteer to a role and cancels that assignment', async ({ page, backend }) => {
