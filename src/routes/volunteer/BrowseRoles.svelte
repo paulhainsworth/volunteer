@@ -39,6 +39,22 @@
     other: 'Other days'
   };
   let raceDayFilter = 'all'; // 'all', 'bhrr', 'bsc', 'pre-race', 'post-race'
+  // The big race buttons set the same filter as the Event day menu, which also has pre- and post-race.
+  const raceSwitchOptions = [
+    { value: 'all', name: 'All shifts', day: 'Both races' },
+    { value: 'bhrr', name: 'BHRR', day: 'Sat · Road race' },
+    { value: 'bsc', name: 'BSC', day: 'Sun · Criterium' },
+  ];
+  let raceSwitchAnchor;
+
+  function chooseRace(value) {
+    raceDayFilter = value;
+    // The switch stays pinned while scrolling; bring the list back to its start after switching.
+    if (raceSwitchAnchor && raceSwitchAnchor.getBoundingClientRect().top < 0) {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      raceSwitchAnchor.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  }
   let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
   $: activeExtraFilters = Number(filterDuration !== 'all');
@@ -670,6 +686,17 @@
     <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
   </div>
 
+  <div bind:this={raceSwitchAnchor}></div>
+  <div class="race-switch" role="group" aria-label="Show shifts for">
+    {#each raceSwitchOptions as option (option.value)}
+      <button type="button" class:selected={raceDayFilter === option.value} aria-pressed={raceDayFilter === option.value}
+        on:click={() => chooseRace(option.value)}>
+        <span class="race-switch-name">{option.name}</span>
+        <span class="race-switch-day">{option.day}</span>
+      </button>
+    {/each}
+  </div>
+
   <div class="filters">
     <label class="filter-field filter-race">
       <span>Event day</span>
@@ -1252,6 +1279,65 @@
   .header p {
     color: var(--text-muted);
     font-size: 1.1rem;
+  }
+
+  .race-switch {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    margin-bottom: 0.75rem;
+    background: var(--bg-page);
+  }
+
+  .race-switch button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    min-height: 52px;
+    padding: 0.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .race-switch button.selected {
+    background: var(--primary-button-bg);
+    border-color: var(--primary-button-bg);
+    color: #fff;
+  }
+
+  .race-switch button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .race-switch button:not(.selected):hover {
+      border-color: var(--primary-color);
+    }
+  }
+
+  .race-switch-name {
+    font-weight: 700;
+    font-size: 1rem;
+  }
+
+  .race-switch-day {
+    font-size: 0.8125rem;
+  }
+
+  .race-switch button:not(.selected) .race-switch-day {
+    color: var(--text-muted);
   }
 
   .filters {

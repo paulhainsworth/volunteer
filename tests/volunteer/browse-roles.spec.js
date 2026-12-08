@@ -134,6 +134,51 @@ test('splits shifts that need people into Hills Road Race and Streets Criterium'
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test('race buttons switch between BHRR and BSC and stay pinned while scrolling', async ({ page, backend }) => {
+  const shift = (i, name, eventDate, team) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000007${String(i).padStart(2, '0')}`, name, event_date: eventDate,
+    critical_positions_required: 1, positions_filled: 0, domain_id: `t${i}`, domain: { id: `t${i}`, name: team },
+  });
+  const roles = [];
+  for (let i = 0; i < 10; i += 1) {
+    roles.push(i % 2
+      ? shift(i, `Corner marshal ${i}`, '2027-04-18', 'BSC Course Marshals')
+      : shift(i, `Registration desk ${i}`, '2027-04-17', 'BHRR Registration'));
+  }
+  backend.reply('GET', '/rest/v1/volunteer_roles', roles);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/#/volunteer');
+
+  const races = page.getByRole('group', { name: 'Show shifts for' });
+  const all = races.getByRole('button', { name: /All shifts/ });
+  const bhrr = races.getByRole('button', { name: /BHRR/ });
+  const bsc = races.getByRole('button', { name: /BSC/ });
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+
+  await bhrr.click();
+  await expect(bhrr).toHaveAttribute('aria-pressed', 'true');
+  await expect(all).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: 'Registration desk 0' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Corner marshal 1' })).toHaveCount(0);
+  await expect(page.getByLabel('Event day')).toHaveValue('bhrr');
+
+  // Pinned to the top while the list scrolls, so switching never needs a scroll back up.
+  await page.mouse.wheel(0, 900);
+  await expect.poll(() => races.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  await bsc.click();
+  await expect(bsc).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Corner marshal 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registration desk 0' })).toHaveCount(0);
+
+  // The menu still offers pre- and post-race; then no race button is pressed.
+  await page.getByLabel('Event day').selectOption('pre-race');
+  for (const button of [all, bhrr, bsc]) await expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('cards name their race, and a season with no published dates uses its shifts', async ({ page, backend }) => {
   // 2031 has no published race weekend, so the dates come from shifts that name their race.
   const shift = (id, name, eventDate, team) => ({
