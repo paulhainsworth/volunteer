@@ -202,11 +202,15 @@ Light theme uses the `light-` tokens for the same roles: a pale page, a white pa
 
 ## Layout
 
-The app is a single column of content inside a bar. The shared column stops at 1200px and pads 1rem on the sides. The homepage column stops earlier, at 1000px. The homepage hero is centered. Shift cards wrap in a grid whose columns are at least 260px.
+The app is a single column of content inside a bar. The shared column stops at 1200px and pads 1rem on the sides. The homepage column stops earlier, at 1000px. The homepage hero is centered. Below the intro and photo row, the homepage shows the full shift list with its filters and team sections, so visitors can sign up without leaving it. Shift cards wrap in a grid whose columns are at least 260px.
 
 Spacing steps are extra-small, small, medium, large, and extra-large. Reach for those steps before inventing a new gap.
 
 At 1100px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
+
+## Imagery
+
+The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Each team in the shift list shows a small photo of its job, matched by team name in `src/lib/teamPhotos.js`; a team with no photo of its own job shows its race. Row photos are decorative because the team name labels the row, and the shift's Info window shows the same photo with alt text. Photos stay off admin, signup, and roster screens.
 
 ## Elevation & Depth
 

@@ -86,20 +86,50 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);
   await page.goto('/#/');
   await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Course Marshal.*1 spot open/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Browse volunteer shifts' }).click();
-  await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
+  await expect(page.getByText(/proceeds go to six East Bay high school mountain bike teams.*let's grow the sport together/)).toBeVisible();
+  // The full shift list is on the homepage, so no extra click to another page is needed.
+  await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByLabel('Search shifts')).toBeVisible();
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByText(role.name, { exact: true })).toBeVisible();
+  await expect(page.getByText('1 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/$/);
+});
+
+test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/');
+  const photos = page.getByRole('list', { name: 'Volunteers at past races' }).getByRole('img');
+  await expect(photos).toHaveCount(3);
+  for (const caption of ['Hand up bottles at the feed zone', 'Check riders in at registration', 'Help run the race on course']) {
+    await expect(page.getByText(caption, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' })).toBeVisible();
+  for (const img of await photos.all()) {
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('Hand up bottles at the feed zone', { exact: true })).toBeVisible();
+  await expect(page.getByText('Check riders in at registration', { exact: true })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('homepage states how proceeds are used and serves a favicon', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', []);
   await page.goto('/#/');
-  await expect(page.getByRole('status')).toHaveText('No open shifts right now.');
-  await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(2);
-  const support = page.getByText('Proceeds from the Berkeley Omnium support East Bay youth cycling.');
+  await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+  const support = page.getByText('Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.');
   await expect(support).toBeVisible();
   await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toHaveAttribute('href', 'https://berkeleyomnium.com/impact');
+  await expect(page.getByRole('link', { name: 'See the jobs at each race on berkeleyomnium.com' }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
   await expect(page.getByText('$28,610')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
@@ -122,6 +152,33 @@ for (const [status, response, message] of [
 }
 
 
+test('each team shows a photo of its job, and shift info describes it', async ({ page, backend }) => {
+  const feedZone = { ...role, domain_id: 'fixture-feed', domain: { id: 'fixture-feed', name: 'BHRR Feed Zone' } };
+  const lunch = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Lunch', domain_id: 'fixture-lunch',
+    domain: { id: 'fixture-lunch', name: 'BHRR Lunch' } };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [feedZone, lunch]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+
+  const rowPhoto = (team) => page.locator('.domain-section', { hasText: team }).locator('.team-photo img');
+  // Row photos are decorative because the team name already labels the row.
+  await expect(rowPhoto('BHRR Feed Zone')).toHaveAttribute('alt', '');
+  await expect(rowPhoto('BHRR Feed Zone')).toHaveAttribute('src', '/images/volunteers/volunteers-01.jpg');
+  // A team with no photo of its own job gets its race's photo.
+  await expect(rowPhoto('BHRR Lunch')).toHaveAttribute('src', '/images/teams/road-race-pack.jpg');
+  for (const team of ['BHRR Feed Zone', 'BHRR Lunch']) {
+    await expect.poll(() => rowPhoto(team).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+
+  await page.getByRole('button', { name: /BHRR Feed Zone/ }).click();
+  await page.getByRole('button', { name: 'Info', exact: true }).first().click();
+  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  const infoPhoto = details.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' });
+  await expect(infoPhoto).toBeVisible();
+  await expect.poll(() => infoPhoto.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+});
+
 test.describe('phone dialog dismissal', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -130,12 +187,12 @@ test.describe('phone dialog dismissal', () => {
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     backend.reply('GET', '/rest/v1/team_club_affiliations', []);
     await page.goto('/#/');
-    await page.getByRole('link', { name: new RegExp(role.name) }).click();
+    await page.getByRole('button', { name: /General Opportunities/ }).click();
+    await page.getByRole('button', { name: 'Info', exact: true }).click();
     const details = page.getByRole('dialog', { name: role.name, exact: true });
     await expect(details).toBeVisible();
     await page.touchscreen.tap(1, 1);
     await expect(details).toBeHidden();
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
 
     const opener = page.getByRole('button', { name: 'Sign Up', exact: true });
     const form = page.getByRole('dialog', { name: `Sign up for ${role.name}` });

@@ -62,6 +62,12 @@ Run `deno test --no-config --no-check --cached-only --import-map tests/edge/impo
 
 The Python checks also exercise `status` with a fresh `OK` or `ALERT` and with missing, invalid, future-dated, and stale records. A loaded monitor with a valid result at most 30 minutes old must exit successfully and print the result. An unloaded monitor or an unusable result must exit nonzero. On macOS, run `python3 scripts/setup-nica-monitor-local.py status` to confirm that the installed agent produces a readable result.
 
+## Season copy
+
+Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "copies last season|previews and starts the 2027 roster"`. A pass means each event day defaults to the same weekday about a year later, including the early-January case, an out-of-year date blocks copying with a field error, the copy request sends the planned shifts with domain and leader kept and database-managed fields dropped, a repeated copy creates nothing, and the default source year is the season of the latest past shift even after a rollover.
+
+The database rule runs in `npm test -- tests/database/migrations.spec.js`. A pass means two administrators copying the same shifts at once insert each one once, a volunteer is refused, anonymous users cannot call the function, and the server ignores `id` and `created_by` sent by the browser.
+
 ## Admin dashboard shortcuts
 
 Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "dashboard|waiver reminders|expands and collapses a role"` for the dashboard and its destination controls. A staffing link must expand and focus only the selected shift roster. The waiver shortcut must select eligible recipients, start with a blank message, and make no mail requests when opened.
