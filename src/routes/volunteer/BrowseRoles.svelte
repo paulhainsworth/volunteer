@@ -10,6 +10,7 @@
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
+  import { deriveRaceDatesByYear, raceCardLabels } from '../../lib/raceDays';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -290,10 +291,9 @@
     return formatRoleScheduleDate(role, 'long');
   }
 
+  // The race has its own line on the card, so the date stays a plain date.
   function formatDateCompact(role) {
-    const date = formatRoleScheduleDate(role, 'short');
-    const race = raceForRole(role);
-    return race === 'other' ? date : [race.toUpperCase(), date].filter(Boolean).join(' · ');
+    return formatRoleScheduleDate(role, 'short');
   }
 
   // Toggle domain expansion
@@ -316,6 +316,8 @@
     showExtraFilters = false;
   }
 
+  // Published dates win; seasons with none recorded use dates worked out from the shifts.
+  $: derivedRaceDates = deriveRaceDatesByYear($roles);
   $: isProspectiveVolunteer = !$auth.user;
 
   $: isProspectiveVolunteer = !$auth.user;
@@ -331,7 +333,7 @@
         if (!matchesName && !matchesDescription && !matchesLocation) return false;
       }
 
-      if (raceDayFilter !== 'all' && eventDayForRole(role) !== raceDayFilter) return false;
+      if (raceDayFilter !== 'all' && eventDayForRole(role, derivedRaceDates) !== raceDayFilter) return false;
 
       // Status filter
       const total = role.positions_total ?? 0;
@@ -424,28 +426,34 @@
     return (a.name || '').localeCompare(b.name || '');
   }
 
-  function eventDayForRole(role) {
+  function eventDayForRole(role, derived = derivedRaceDates) {
     const date = normalizeDate(role.event_date);
     if (!date) return 'other';
 
-    const raceDates = raceDatesByYear[date.slice(0, 4)];
-    if (raceDates) {
+    const byDate = (raceDates) => {
       if (date < raceDates.bhrr) return 'pre-race';
       if (date === raceDates.bhrr) return 'bhrr';
       if (date === raceDates.bsc) return 'bsc';
       if (date > raceDates.bsc) return 'post-race';
-    }
+      return null;
+    };
 
+    // Organizers' published dates decide first.
+    const published = raceDatesByYear[date.slice(0, 4)];
+    if (published) return byDate(published) ?? 'other';
+
+    // Without them, a shift that names its race keeps it; dates worked out from the
+    // shifts only place the ones that don't.
     for (const name of [role.name, role.domain?.name]) {
       if (/\b(BHRR|Hills Road Race)\b/i.test(name ?? '')) return 'bhrr';
       if (/\b(BSC|Streets Criterium)\b/i.test(name ?? '')) return 'bsc';
     }
-
-    return 'other';
+    const estimated = derived?.[date.slice(0, 4)];
+    return (estimated && byDate(estimated)) ?? 'other';
   }
 
-  function raceForRole(role) {
-    const day = eventDayForRole(role);
+  function raceForRole(role, derived = derivedRaceDates) {
+    const day = eventDayForRole(role, derived);
     return day === 'bhrr' || day === 'bsc' ? day : 'other';
   }
 
@@ -458,7 +466,7 @@
           title: raceLabels[dayId],
           roles: filteredRoles
             .filter((role) => (
-              raceForRole(role) === dayId
+              raceForRole(role, derivedRaceDates) === dayId
               && getCriticalOpenSpots(role) > 0
               && getRemainingSpots(role) > 0
             ))
@@ -756,6 +764,7 @@
             {@const isFull = role.positions_filled >= role.positions_total}
             {@const criticalOpenSpots = getCriticalOpenSpots(role)}
             {@const guide = jobGuide(role)}
+            {@const eventDay = eventDayForRole(role, derivedRaceDates)}
 
             <div class="role-card compact">
               <div class="role-main">
@@ -770,6 +779,13 @@
                 </div>
 
                 <div class="role-details-compact">
+                  {#if raceCardLabels[eventDay]}
+                    <div class="detail-inline race-line">
+                      <span class="icon" aria-hidden="true">🏁</span>
+                      <span>{raceCardLabels[eventDay]}</span>
+                    </div>
+                  {/if}
+
                   <div class="detail-inline">
                     <span class="icon" aria-hidden="true">📅</span>
                     <span>{formatDateCompact(role)}</span>
@@ -888,6 +904,7 @@
                 {@const isFull = role.positions_filled >= role.positions_total}
                 {@const criticalOpenSpots = getCriticalOpenSpots(role)}
                 {@const guide = jobGuide(role)}
+                {@const eventDay = eventDayForRole(role, derivedRaceDates)}
 
                 <div class="role-card compact">
                   <div class="role-main">
@@ -902,6 +919,13 @@
                     </div>
 
                     <div class="role-details-compact">
+                      {#if raceCardLabels[eventDay]}
+                        <div class="detail-inline race-line">
+                          <span class="icon" aria-hidden="true">🏁</span>
+                          <span>{raceCardLabels[eventDay]}</span>
+                        </div>
+                      {/if}
+
                       <div class="detail-inline">
                         <span class="icon" aria-hidden="true">📅</span>
                         <span>{formatDateCompact(role)}</span>
@@ -1178,7 +1202,12 @@
     margin: 0 0 0.5rem 0;
   }
 
-.job-guide {
+  .race-line {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .job-guide {
     display: inline-block;
     margin-top: 0.5rem;
     color: var(--primary-color);

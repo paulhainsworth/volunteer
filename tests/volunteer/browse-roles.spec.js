@@ -134,6 +134,37 @@ test('splits shifts that need people into Hills Road Race and Streets Criterium'
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test('cards name their race, and a season with no published dates uses its shifts', async ({ page, backend }) => {
+  // 2031 has no published race weekend, so the dates come from shifts that name their race.
+  const shift = (id, name, eventDate, team) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000005${id}`, name, event_date: eventDate,
+    critical_positions_required: 1, positions_filled: 0,
+    ...(team ? { domain_id: `team-${id}`, domain: { id: `team-${id}`, name: team } } : {}),
+  });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    shift('01', 'Course marshal', '2031-04-12', 'BHRR Course Marshals'),
+    shift('02', 'Registration Table', '2031-04-12'),
+    shift('03', 'Course setup', '2031-04-13', 'BSC Course Setup'),
+    shift('04', 'Hay bales', '2031-04-05'),
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+  // Named only by its date: Saturday of race weekend is the road race.
+  await expect(card('Registration Table').locator('.race-line')).toContainText('Berkeley Hills Road Race');
+  await expect(card('Course setup').locator('.race-line')).toContainText('Berkeley Streets Criterium');
+  await expect(card('Hay bales').locator('.race-line')).toContainText('Before race weekend');
+  // The date line is a plain date now that the race has its own line.
+  await expect(card('Registration Table').getByText('BHRR · ', { exact: false })).toHaveCount(0);
+
+  await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).getByRole('heading', { name: 'Registration Table' })).toBeVisible();
+  await page.getByLabel('Event day').selectOption('bhrr');
+  await expect(card('Registration Table')).toBeVisible();
+  await expect(card('Course setup')).toHaveCount(0);
+});
+
 test('signed-in volunteers can switch races on a phone after a season rollover', async ({ page, backend }) => {
   await signInFixture(page, backend);
   await expect(page).toHaveURL(/#\/my-signups$/);
@@ -151,7 +182,7 @@ test('signed-in volunteers can switch races on a phone after a season rollover',
   await expect(page.getByText('BSC Corner Marshal', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /BHRR Course/ }).click();
   await expect(page.getByText('Road crossing', { exact: true })).toBeVisible();
-  await expect(page.getByText(/^BHRR · /).last()).toBeVisible();
+  await expect(page.locator('.race-line').last()).toContainText('Berkeley Hills Road Race');
 
   await race.selectOption('bsc');
   await expect(page.getByRole('button', { name: /BHRR Course/ })).toHaveCount(0);
