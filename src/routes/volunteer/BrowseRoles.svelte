@@ -8,6 +8,7 @@
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
+  import { jobGuide } from '../../lib/jobGuides';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -36,6 +37,7 @@
   $: activeExtraFilters = Number(raceDayFilter !== 'all') + Number(filterDuration !== 'all');
   let selectedRole = null; // For modal
   $: infoPhoto = teamPhoto(selectedRole?.domain?.name);
+  $: infoGuide = jobGuide(selectedRole);
   let expandedDomains = new Set(); // Track which domains are expanded
   let domainsInitialized = false; // Track if we've initialized domains
   let isProspectiveVolunteer = false;
@@ -640,6 +642,8 @@
       <h1>Volunteer shifts</h1>
       <p>Find a shift that fits your schedule.</p>
     {/if}
+    <!-- Shown to everyone, signed in or not, on the homepage and on /volunteer. -->
+    <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
   </div>
 
   <div class="filters">
@@ -730,6 +734,7 @@
             {@const duration = calculateDuration(role.start_time, role.end_time)}
             {@const isFull = role.positions_filled >= role.positions_total}
             {@const criticalOpenSpots = getCriticalOpenSpots(role)}
+            {@const guide = jobGuide(role)}
 
             <div class="role-card compact">
               <div class="role-main">
@@ -778,6 +783,10 @@
                     </div>
                   {/if}
                 </div>
+                <a class="job-guide" href={guide.url} target="_blank" rel="noopener"
+                  aria-label={guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
+                  {guide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+                </a>
               </div>
 
               <div class="role-actions-compact">
@@ -855,6 +864,7 @@
                 {@const duration = calculateDuration(role.start_time, role.end_time)}
                 {@const isFull = role.positions_filled >= role.positions_total}
                 {@const criticalOpenSpots = getCriticalOpenSpots(role)}
+                {@const guide = jobGuide(role)}
 
                 <div class="role-card compact">
                   <div class="role-main">
@@ -903,6 +913,10 @@
                         </div>
                       {/if}
                     </div>
+                    <a class="job-guide" href={guide.url} target="_blank" rel="noopener"
+                      aria-label={guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
+                      {guide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+                    </a>
                   </div>
 
                   <div class="role-actions-compact">
@@ -1015,6 +1029,10 @@
             <p>{selectedRole.description}</p>
           </div>
         {/if}
+        <a class="job-guide" href={infoGuide.url} target="_blank" rel="noopener"
+          aria-label={infoGuide.job ? `What this job involves: ${infoGuide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
+          {infoGuide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+        </a>
       </div>
 
       <div class="modal-actions">
@@ -1134,6 +1152,37 @@
 
   .header h1 {
     margin: 0 0 0.5rem 0;
+  }
+
+.job-guide {
+    display: inline-block;
+    margin-top: 0.5rem;
+    color: var(--primary-color);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+
+  .job-guide:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+    .header .jobs-link {
+    margin: 0.5rem 0 0;
+    font-size: 1rem;
+  }
+
+  .jobs-link a {
+    color: var(--primary-color);
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+
+  .jobs-link a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .header.embedded {
