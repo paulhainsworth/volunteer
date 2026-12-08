@@ -78,12 +78,13 @@ serve(async (req) => {
       const mail = buildVolunteerMail(kind, notice)
       const { subject, html } = mail
       if (kind === 'cancellation') {
-        // One message to the role's leader, blind-copied to the admin addresses in
-        // CANCELLATION_NOTICE_EMAILS, so the leader doesn't see them and one cancellation is one send.
-        const unique = (emails: string[]) => [...new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean))]
+        // One message to the role's leader with every admin account blind-copied, so the leader
+        // doesn't see their addresses and one cancellation is one send.
+        const unique = (emails: unknown) => Array.isArray(emails)
+          ? [...new Set(emails.filter((email) => typeof email === 'string').map((email) => email.trim().toLowerCase()).filter(Boolean))]
+          : []
         const leaders = unique(mail.recipients)
-        const admins = unique((Deno.env.get('CANCELLATION_NOTICE_EMAILS') ?? '').split(','))
-          .filter((email) => !leaders.includes(email))
+        const admins = unique(notice.blindCopies).filter((email) => !leaders.includes(email))
         if (!leaders.length && !admins.length) return jsonSuccess({ skipped: true })
         const delivery = await deliverEmail(leaders.length ? leaders : admins, subject, html, leaders.length ? admins : [])
           .catch(() => ({ status: 500 }))

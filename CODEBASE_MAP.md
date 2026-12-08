@@ -94,7 +94,6 @@ Function names in the table refer to `supabase/functions/<name>/index.ts`.
 | `RESEND_API_KEY` | `send-email`, `send-daily-admin-summary`, `send-magic-link`, `send-nica-coach-digest`, `send-shift-reminders`, `send-welcome-with-magic-link`, and `submit-kids-clinic-signup`. |
 | Scheduled mail authorization | [scheduled-mail-auth.ts](supabase/functions/_shared/scheduled-mail-auth.ts) checks the configured service-role credential for the NICA digest, daily admin summary, and shift reminders. |
 | `AUTH_MAIL_ALLOWED_ORIGINS` | Optional environment override for the server-owned sign-in destinations. |
-| `CANCELLATION_NOTICE_EMAILS` | Optional comma-separated admin addresses blind-copied on every volunteer cancellation notice sent to the role's leader. With no leader, they receive it directly. Unset, only the leader is emailed. |
 | `SEND_EMAIL_STAFF_ONLY` | Temporary compatibility override during the generic email rollout. Staff-only mode is the default. |
 | `DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL` | `send-daily-admin-summary`. |
 | `SLACK_BOT_TOKEN`, `SLACK_SIGNUP_CHANNEL_ID` | `create-volunteer-and-signup`. |

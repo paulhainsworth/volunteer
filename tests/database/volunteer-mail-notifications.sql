@@ -22,7 +22,7 @@ DECLARE
   other_account uuid := '00000000-0000-4000-8000-000000000083';
   shift_id uuid := '00000000-0000-4000-8000-000000000084';
   waiver_id uuid := '00000000-0000-4000-8000-000000000085';
-  cancellation_recipients jsonb;
+  cancellation_notice jsonb;
   signup_id uuid := '00000000-0000-4000-8000-000000000086';
 BEGIN
   IF has_function_privilege('authenticated', 'public.claim_volunteer_mail(uuid,text,uuid)', 'EXECUTE') THEN
@@ -43,10 +43,12 @@ BEGIN
     RAISE EXCEPTION 'Both guardian notice paths must share a single claim';
   END IF;
   UPDATE signups SET status = 'cancelled' WHERE id = signup_id;
-  cancellation_recipients := public.claim_volunteer_mail(volunteer, 'cancellation', signup_id)->'recipients';
-  -- The fixture role has no leader, so the database names no one and admins are not copied.
-  IF cancellation_recipients IS DISTINCT FROM '[]'::jsonb THEN
-    RAISE EXCEPTION 'Cancellation notice for a role without a leader must not email admins';
+  cancellation_notice := public.claim_volunteer_mail(volunteer, 'cancellation', signup_id);
+  -- The fixture role has no leader: no direct recipient, and the admin account is blind-copied.
+  IF cancellation_notice->'recipients' IS DISTINCT FROM '[]'::jsonb
+    OR NOT (cancellation_notice->'blindCopies' ? 'notice-admin@example.invalid')
+    OR (cancellation_notice->'blindCopies' ?| ARRAY['notice-volunteer@example.invalid', 'notice-other@example.invalid']) THEN
+    RAISE EXCEPTION 'Cancellation notice must blind-copy only admin accounts';
   END IF;
   IF public.claim_volunteer_mail(volunteer, 'cancellation', signup_id) IS NOT NULL THEN
     RAISE EXCEPTION 'Repeated cancellation notice should be skipped';
