@@ -1,15 +1,19 @@
-// A photo for each volunteer team, matched by team name. Photos and alt text come from berkeleyomnium.com.
+// A photo for each volunteer team, matched by team name. Photos come from berkeleyomnium.com and the event organizers.
 // Teams without a photo of their own job get a photo of the race they serve.
 const photos = {
   feedZone: { src: '/images/volunteers/volunteers-01', focus: '58% 22%',
     alt: 'A smiling volunteer handing up water bottles at a feed zone' },
+  bhrrRegistration: { src: '/images/teams/bhrr-registration', focus: '50% 67%', avif: false,
+    alt: 'Riders queue at registration tents at the Berkeley Hills Road Race' },
   registration: { src: '/images/volunteers/volunteers-03', focus: '50% 30%',
     alt: 'Volunteers and racers filling out forms at a sign-in table under a canopy' },
   results: { src: '/images/teams/results', focus: '50% 60%',
     alt: 'Volunteers at a timing and results table under a canopy' },
   podium: { src: '/images/teams/podium', focus: '45% 35%',
     alt: 'Two collegiate riders on a wooden podium in front of the Expert Tree Service truck and Berkeley Hills banner' },
-  followCar: { src: '/images/teams/follow-car', focus: '35% 50%',
+  followCar: { src: '/images/teams/bhrr-follow-car', focus: '50% 68%', avif: false,
+    alt: 'Riders line up beside a follow car before the Berkeley Hills Road Race' },
+  sag: { src: '/images/teams/follow-car', focus: '35% 50%',
     alt: 'A rider in a navy kit with lime sleeves crossing the line with both arms raised, a yellow support car behind them' },
   promoter: { src: '/images/teams/promoter', focus: '50% 35%',
     alt: 'A race official with a megaphone briefing riders beside a truck' },
@@ -29,14 +33,17 @@ const rules = [
   [/registration/i, 'registration'],
   [/result/i, 'results'],
   [/prize|podium/i, 'podium'],
-  [/follow car|sag/i, 'followCar'],
+  [/sag/i, 'sag'],
   [/promoter/i, 'promoter'],
   [/beneficiar/i, 'juniors'],
 ];
 
 /** The photo for a team: its own job when one exists, otherwise its race. */
-export function teamPhoto(teamName = '') {
+export function teamPhoto(teamName = '', shiftName = '') {
   const name = String(teamName);
+  const photoName = `${name} ${shiftName ?? ''}`;
+  if (/\bBHRR\b/i.test(photoName) && /registration/i.test(photoName)) return photos.bhrrRegistration;
+  if (/\bfollow[ -]+car\b/i.test(photoName)) return photos.followCar;
   const isCriterium = /^BSC\b/i.test(name);
   const rule = rules.find(([pattern]) => pattern.test(name));
   if (rule) return photos[rule[1]];

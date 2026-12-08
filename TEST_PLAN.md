@@ -52,6 +52,10 @@ Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --gre
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js` to verify that the individual job page shows each open shift’s leader and signup information before a visitor opens its signup page. The tests cover names shared publicly, the staff roster, and a shift with no signups.
 
+## Berkeley Hills Road Race photos
+
+Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'registration photo|follow car photo'`. The supplied photo loads on the Registration job page at phone and desktop widths and in a BHRR registration shift’s details. The follow car photo loads on both driving job pages and on follow car shift details. Criterium registration and sag use their existing photos.
+
 ## Volunteer notes on job pages
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js`. Every published job has a distinct volunteer note. The Course Setup and Course Marshal pages display their own notes, and the open-shifts button comes before the note at phone width. Run the [route accessibility checks](tests/accessibility/routes.spec.js) for the job page in both themes.
