@@ -50,6 +50,8 @@ Run `npx --no-install playwright test tests/accessibility tests/organizer`. The 
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --grep "leader and roster"` to check that a shift card and its details name the leader, and that an admin sees who has a confirmed seat. Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "canonical bootstrap|shift leader"` so the fresh database exists before the leader check. The database check verifies the public leader name, that anonymous visitors cannot read the roster, and that only an admin or that shift's leader sees a confirmed name.
 
+Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js` to verify that the individual job page shows each open shift’s leader and signup information before a visitor opens its signup page. The tests cover names shared publicly, the staff roster, and a shift with no signups.
+
 ## Volunteer appreciation links
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
