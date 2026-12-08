@@ -7,6 +7,9 @@
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
+
+  /** On the homepage the intro above already has the page heading and tagline. */
+  export let embedded = false;
   import {
     formatTimeRange,
     calculateDuration,
@@ -628,9 +631,13 @@
 </script>
 
 <div class="browse-roles">
-  <div class="header">
-    <h1>Volunteer shifts</h1>
-    <p>Find a shift that fits your schedule.</p>
+  <div class="header" class:embedded>
+    {#if embedded}
+      <h2>Volunteer shifts</h2>
+    {:else}
+      <h1>Volunteer shifts</h1>
+      <p>Find a shift that fits your schedule.</p>
+    {/if}
   </div>
 
   <div class="filters">
@@ -1113,6 +1120,17 @@
 
   .header h1 {
     margin: 0 0 0.5rem 0;
+  }
+
+  .header.embedded {
+    margin: 1.5rem 0 1rem;
+  }
+
+  .header.embedded h2 {
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    margin: 0;
   }
 
   .header p {

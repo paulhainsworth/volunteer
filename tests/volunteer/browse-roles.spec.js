@@ -87,9 +87,15 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   await page.goto('/#/');
   await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
   await expect(page.getByText(/proceeds go to six East Bay high school mountain bike teams.*let's grow the sport together/)).toBeVisible();
-  await expect(page.getByRole('link', { name: /Course Marshal.*1 spot open/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Browse volunteer shifts' }).click();
-  await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
+  // The full shift list is on the homepage, so no extra click to another page is needed.
+  await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByLabel('Search shifts')).toBeVisible();
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByText(role.name, { exact: true })).toBeVisible();
+  await expect(page.getByText('1 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {
@@ -118,8 +124,7 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', []);
   await page.goto('/#/');
-  await expect(page.getByRole('status')).toHaveText('No open shifts right now.');
-  await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(2);
+  await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
   const support = page.getByText('Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.');
   await expect(support).toBeVisible();
   await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toHaveAttribute('href', 'https://berkeleyomnium.com/impact');
@@ -153,12 +158,12 @@ test.describe('phone dialog dismissal', () => {
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     backend.reply('GET', '/rest/v1/team_club_affiliations', []);
     await page.goto('/#/');
-    await page.getByRole('link', { name: new RegExp(role.name) }).click();
+    await page.getByRole('button', { name: /General Opportunities/ }).click();
+    await page.getByRole('button', { name: 'Info', exact: true }).click();
     const details = page.getByRole('dialog', { name: role.name, exact: true });
     await expect(details).toBeVisible();
     await page.touchscreen.tap(1, 1);
     await expect(details).toBeHidden();
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
 
     const opener = page.getByRole('button', { name: 'Sign Up', exact: true });
     const form = page.getByRole('dialog', { name: `Sign up for ${role.name}` });
