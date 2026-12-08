@@ -1,6 +1,13 @@
 import { expect, role, signInFixture, test } from '../helpers/browser.js';
+import { rolePages } from '../../src/lib/rolePages.js';
 
 const duty = 'Go to your assigned spot: a junction, a driveway, a park entrance or a pedestrian crossing.';
+
+test('each published job has its own volunteer note', () => {
+  const notes = Object.values(rolePages).map((job) => job.whyVolunteer);
+  for (const note of notes) expect(note).toBeTruthy();
+  expect(new Set(notes).size).toBe(notes.length);
+});
 
 function listRoles(pageRoles) {
   return (_request, url) => ({
@@ -23,6 +30,10 @@ test('a role page lists duties, time, checks, and its open shift', async ({ page
     await expect(page.getByRole('heading', { level: 1, name: 'Course marshal' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Duties', exact: true })).toBeVisible();
     await expect(page.getByText(duty)).toBeVisible();
+    const volunteerNote = page.getByRole('region', { name: 'Why volunteer?' });
+    await expect(volunteerNote).toContainText('Your calls help keep the course clear');
+    expect((await page.getByRole('button', { name: /See .*open shift/ }).boundingBox()).y)
+      .toBeLessThan((await volunteerNote.boundingBox()).y);
     await expect(page.getByRole('heading', { name: 'Time commitment', exact: true })).toBeVisible();
     await expect(page.getByText('During racing', { exact: true })).toBeVisible();
     await expect(page.getByText('Saturday road race · Sunday criterium', { exact: true })).toBeVisible();
@@ -62,6 +73,7 @@ test('Course Setup shows the leader and public signup information beside each sh
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/roles/course-setup');
+  await expect(page.getByRole('region', { name: 'Why volunteer?' })).toContainText('see the course take shape');
   const shifts = page.getByRole('region', { name: 'Open shifts' });
   const mapperLink = shifts.getByRole('link', { name: /^Setup Mapper/ });
   const truckLink = shifts.getByRole('link', { name: /^BHRR Course Setup/ });

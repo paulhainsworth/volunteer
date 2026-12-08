@@ -288,6 +288,10 @@
         <button type="button" class="primary-action" on:click={scrollToShifts}>
           {shiftsLoaded && openShifts.length ? `See ${plural(openShifts.length, 'open shift')}` : 'See open shifts'}
         </button>
+        <section class="why-volunteer" aria-labelledby="why-volunteer-title">
+          <h2 id="why-volunteer-title">Why volunteer?</h2>
+          <p>{page.whyVolunteer}</p>
+        </section>
       </div>
       {#if photo}
         <picture class="hero-photo">
@@ -773,6 +777,21 @@
     max-width: 55ch;
     color: var(--text-secondary);
     font-size: 1.05rem;
+  }
+
+  .why-volunteer {
+    max-width: 55ch;
+    margin-top: 1.25rem;
+  }
+
+  .why-volunteer h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+  }
+
+  .why-volunteer p {
+    margin: 0;
+    color: var(--text-secondary);
   }
 
   .hero-photo img {
