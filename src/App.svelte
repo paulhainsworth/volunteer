@@ -41,6 +41,7 @@
     '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
     '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
     '/board': load(() => import('./routes/Board.svelte')),
+    '/privacy': load(() => import('./routes/Privacy.svelte')),
     '/kids': load(() => import('./routes/KidsClinic.svelte')),
     '/contacts': load(() => import('./routes/Contacts.svelte'))
   };

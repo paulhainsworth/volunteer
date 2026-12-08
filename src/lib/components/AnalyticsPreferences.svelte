@@ -86,7 +86,7 @@
         <p>Your browser’s Global Privacy Control keeps analytics off.</p>
       {:else}
         <p>Analytics is optional. We use Google Analytics cookies to count visits to the home and volunteer shift pages. You can change your choice any time in Analytics settings.</p>
-        <p><a href="https://policies.google.com/technologies/partner-sites" rel="noreferrer">How Google uses this data</a></p>
+        <p><a href="/privacy">Privacy notice</a> · <a href="https://policies.google.com/technologies/partner-sites" rel="noreferrer">How Google uses this data</a></p>
         {#if preference !== null}
           <p>Analytics is {preference === 'granted' ? 'allowed' : 'off'} in this browser.</p>
         {/if}

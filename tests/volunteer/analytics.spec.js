@@ -48,6 +48,7 @@ analyticsTest('asks before loading GA4 and remembers a refusal', async ({ page, 
   await expect(settings).toHaveAttribute('aria-expanded', 'false');
   await settings.click();
   await expect(page.getByText('Analytics is off in this browser.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('href', '/privacy');
   await expect(reject).toBeFocused();
   expect(await analytics.queue()).toEqual([]);
   expect(analytics.scriptRequests).toEqual([]);

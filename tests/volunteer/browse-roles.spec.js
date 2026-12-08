@@ -498,6 +498,8 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
     '/kids/',
     '/board',
     '/board/',
+    '/privacy',
+    '/privacy/',
     '/contacts',
     '/contacts/',
   ]);
@@ -536,6 +538,20 @@ test('crawlers get current text, each page gets its own title, and the footer li
   const footer = page.getByRole('navigation', { name: 'More from the club' });
   await expect(footer.getByRole('link', { name: 'Kids skills clinic and race' })).toHaveAttribute('href', '/kids');
   await expect(footer.getByRole('link', { name: 'Board of Directors' })).toHaveAttribute('href', '/board');
+  await expect(footer.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/privacy');
+});
+
+test('the privacy notice opens from its own address and names who sees volunteer details', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page).toHaveURL(/#\/privacy$/);
+  await expect(page).toHaveTitle('Privacy notice · Berkeley Omnium Volunteer Hub');
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy notice' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Only the people running the event see your details' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Google Analytics is optional and off until you allow it' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'contact the Berkeley Bicycle Club' }))
+    .toHaveAttribute('href', 'https://berkeleybikeclub.org/contact');
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 test('kids and board pages keep their own canonical URL', async ({ page, backend }) => {

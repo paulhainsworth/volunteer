@@ -144,6 +144,7 @@
     <nav class="footer-links" aria-label="More from the club">
       <a href="/kids">Kids skills clinic and race</a>
       <a href="/board">Board of Directors</a>
+      <a href="/privacy">Privacy</a>
     </nav>
     <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
     <AnalyticsPreferences />
