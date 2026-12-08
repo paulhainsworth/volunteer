@@ -11,6 +11,7 @@
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
   import { supabasePublic } from '../../lib/supabasePublic';
+  import { jobGuide } from '../../lib/jobGuides';
 
   export let params = {};
 
@@ -398,6 +399,7 @@
     {@const duration = calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
     {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${duration} hours)` : '')}
+    {@const guide = jobGuide(role)}
 
     <div class="signup-container">
       <h1>Sign Up to Volunteer</h1>
@@ -452,6 +454,10 @@
             <strong>Description:</strong>
             <p>{role.description}</p>
           </div>
+        {/if}
+
+        {#if guide.page}
+          <p class="role-page-link"><a href="#/roles/{guide.page}">Duties, time commitment, and required checks</a></p>
         {/if}
       </div>
 
@@ -986,6 +992,22 @@
   .description p {
     margin: 0.5rem 0 0 0;
     line-height: 1.5;
+  }
+
+  .role-page-link {
+    margin: 1rem 0 0;
+  }
+
+  .role-page-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .role-page-link a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .form-section {
