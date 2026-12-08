@@ -26,7 +26,7 @@ As of this review, the offline suite and audit links are merged. The login and s
 
 | Order | Deliverable | Complete when | Tracking |
 | --- | --- | --- | --- |
-| 1 | Verify the hosted database baseline | The disposable upgrade and legacy data preservation are verified. Run the hosted baseline report and follow the staged [security rollout checkpoints](docs/operations.md#security-rollout-checkpoints). | [#6](https://github.com/paulhainsworth/volunteer/issues/6), [#8](https://github.com/paulhainsworth/volunteer/issues/8) |
+| 1 | Verify the hosted database baseline | The disposable upgrade and legacy data preservation are verified. The staging migration ledger matched the repository. Run the baseline report against the approved production target before promotion and follow the [security rollout checkpoints](docs/operations.md#security-rollout-checkpoints). | [#6](https://github.com/paulhainsworth/volunteer/issues/6), [#8](https://github.com/paulhainsworth/volunteer/issues/8) |
 | 2 | Make volunteer signup consistent | Signup is bound to verified identity. A last-seat race yields at most one confirmed assignment, and failed consent or assignment writes produce an accurate outcome. Retries avoid duplicates. | [#5](https://github.com/paulhainsworth/volunteer/issues/5), [#21](https://github.com/paulhainsworth/volunteer/issues/21) |
 | 3 | Make clinic registration safe to retry | Repeated submission keeps one registration, request limits are tested, and mail failure reports whether the registration was saved. | [#23](https://github.com/paulhainsworth/volunteer/issues/23) |
 | Parallel | Triage dependency advisories | Prioritize findings by actual reachability. Compatible upgrades pass the full offline suite, browser PDF export, and production build. | [#22](https://github.com/paulhainsworth/volunteer/issues/22) |
@@ -39,7 +39,7 @@ As of this review, the offline suite and audit links are merged. The login and s
 | Data cleanup | Operators can verify the target, preview the affected rows, and rehearse recovery on disposable data. | [#12](https://github.com/paulhainsworth/volunteer/issues/12) |
 | Event rehearsal | On an approved test environment, an organizer imports a representative CSV, checks public roles and counts, assigns a leader, and sends to test recipients. A volunteer signs in, signs a waiver, signs up, reloads, and cancels. A clinic registration and NICA export complete with fixture data. | [Original organizer requirements](PRODUCTION_PRIORITIES.md), [test plan](TEST_PLAN.md) |
 
-The [offline phone rehearsal](TEST_PLAN.md#offline-race-day-rehearsal) covers the volunteer sequence with fixtures. The hosted rehearsal still needs an identified staging frontend and database.
+The [offline phone rehearsal](TEST_PLAN.md#offline-race-day-rehearsal) covers the volunteer sequence with fixtures. The restored [Vercel staging frontend](https://volunteer-git-omnium2026-paul-hainsworths-projects.vercel.app/) uses `volunteer-staging`. A synthetic administrator completed sign-in and dashboard reload there. The full hosted race-day rehearsal remains open.
 
 Before promotion, record the Vercel and Supabase targets, verify migration and function versions, confirm the intended access and scheduler settings, run the build and key-route smoke checks, and document rollback. The [test plan](TEST_PLAN.md) lists remaining pure-logic and build smoke coverage.
 
