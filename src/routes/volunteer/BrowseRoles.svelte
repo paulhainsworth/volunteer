@@ -1,5 +1,7 @@
 <script>
   import { confirmDiscard } from '../../lib/stores/notifications';
+  import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
+  import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { onMount } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
@@ -181,6 +183,7 @@
   });
 
   let shiftListLoad = 0;
+  let publicNames = new Map();
 
   function shiftListErrorMessage(err) {
     const message = err?.message || '';
@@ -194,6 +197,7 @@
     const requestId = ++shiftListLoad;
     error = '';
     loading = true;
+    publicNames = new Map();
     let timeoutId;
     const timeoutPromise = new Promise((_, reject) => {
       timeoutId = setTimeout(() => {
@@ -202,7 +206,11 @@
     });
     try {
       const rolesData = (await Promise.race([roles.fetchRoles(), timeoutPromise])) || [];
-      return requestId === shiftListLoad ? rolesData : [];
+      if (requestId !== shiftListLoad) return [];
+      void fetchPublicShiftNames(rolesData).then((names) => {
+        if (requestId === shiftListLoad) publicNames = names;
+      }).catch(() => {});
+      return rolesData;
     } catch (err) {
       if (requestId === shiftListLoad) {
         error = shiftListErrorMessage(err);
@@ -858,6 +866,7 @@
                     </div>
                   {/if}
                 </div>
+                <ShiftVolunteerNames names={publicNames.get(role.id) ?? []} compact />
                 <a class="job-guide" href={guide.url}
                   target={guide.page ? undefined : '_blank'}
                   rel={guide.page ? undefined : 'noopener'}
@@ -1012,6 +1021,7 @@
                         </div>
                       {/if}
                     </div>
+                    <ShiftVolunteerNames names={publicNames.get(role.id) ?? []} compact />
                     <a class="job-guide" href={guide.url}
                       target={guide.page ? undefined : '_blank'}
                       rel={guide.page ? undefined : 'noopener'}
@@ -1129,6 +1139,8 @@
             </div>
           </div>
         </div>
+
+        <ShiftVolunteerNames names={publicNames.get(selectedRole.id) ?? []} />
 
         {#if selectedRole.description}
           <div class="description-section">

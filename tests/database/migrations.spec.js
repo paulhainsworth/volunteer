@@ -780,3 +780,103 @@ test('concurrent season copies insert each shift once and only administrators ma
   expect(rows.status, rows.stderr).toBe(0);
   expect(rows.stdout.trim()).toBe('1|1|0|0|2098-05-01|f');
 });
+
+test('public shift names require consent from the adult signup owner', () => {
+  const fixture = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [adult, minor, legacy, shift, secondShift, signup, minorSignup, legacySignup, secondSignup] =
+    Array.from({ length: 9 }, (_, index) => fixture(501 + index));
+  const names = `public.get_public_shift_names(ARRAY['${shift}', '${secondShift}']::uuid[])`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${adult}', 'adult@example.invalid', '{}'),
+      ('${minor}', 'minor@example.invalid', '{}'),
+      ('${legacy}', 'legacy@example.invalid', '{}');
+    UPDATE public.profiles SET first_name = 'Jamie', last_name = 'Rivera' WHERE id = '${adult}';
+    UPDATE public.profiles SET first_name = 'Avery', last_name = 'Ng' WHERE id <> '${adult}';
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total) VALUES
+      ('${shift}', 'Name sharing fixture', '2098-04-18', 5),
+      ('${secondShift}', 'Second shift fixture', '2098-04-18', 5);
+    INSERT INTO public.waivers (volunteer_id, signature_name, waiver_text, declared_minor, age_assessment_date) VALUES
+      ('${adult}', 'Adult fixture waiver', 'Fixture', false, CURRENT_DATE),
+      ('${minor}', 'Minor fixture waiver', 'Fixture', true, CURRENT_DATE),
+      ('${legacy}', 'Legacy fixture waiver', 'Fixture', NULL, NULL);
+    INSERT INTO public.signups (id, volunteer_id, role_id) VALUES
+      ('${signup}', '${adult}', '${shift}'),
+      ('${minorSignup}', '${minor}', '${shift}'),
+      ('${legacySignup}', '${legacy}', '${shift}'),
+      ('${secondSignup}', '${adult}', '${secondShift}');
+
+    SELECT 'private-table|' || has_table_privilege('anon', 'public.shift_name_shares', 'SELECT');
+    SELECT 'private-view|' || has_table_privilege('anon', 'public.shift_name_sharing_candidates', 'SELECT');
+    SELECT 'private-rpc|' || has_function_privilege('anon', 'public.get_my_shift_name_sharing()', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.set_my_shift_name_sharing(uuid,boolean)', 'EXECUTE');
+    SET LOCAL ROLE anon;
+    SELECT 'default-hidden|' || count(*) FROM ${names};
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${minor}', true);
+    SELECT 'minor-hidden|' || count(*) FROM public.get_my_shift_name_sharing();
+    DO $$
+    BEGIN
+      PERFORM public.set_my_shift_name_sharing('${signup}', true);
+      RAISE EXCEPTION 'Someone else can publish this signup';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END $$;
+    DO $$
+    BEGIN
+      PERFORM public.set_my_shift_name_sharing('${minorSignup}', true);
+      RAISE EXCEPTION 'A minor can publish their name';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END $$;
+    SELECT set_config('request.jwt.claim.sub', '${legacy}', true);
+    SELECT 'legacy-hidden|' || count(*) FROM public.get_my_shift_name_sharing();
+
+    SELECT set_config('request.jwt.claim.sub', '${adult}', true);
+    SELECT 'preview|' || display_name || '|' || shared FROM public.get_my_shift_name_sharing() WHERE signup_id = '${signup}';
+    SELECT public.set_my_shift_name_sharing('${signup}', true);
+    SET LOCAL ROLE anon;
+    SELECT 'display|' || role_id || '|' || display_name FROM ${names};
+    SELECT 'oversized|' || count(*) FROM public.get_public_shift_names(array_fill('${shift}'::uuid, ARRAY[101]));
+
+    SET LOCAL ROLE authenticated;
+    SELECT public.set_my_shift_name_sharing('${signup}', false);
+    SET LOCAL ROLE anon;
+    SELECT 'withdrawn|' || count(*) FROM ${names};
+    SET LOCAL ROLE authenticated;
+    SELECT public.set_my_shift_name_sharing('${signup}', true);
+    RESET ROLE;
+    SELECT set_config('request.jwt.claim.sub', '', true);
+    UPDATE public.volunteer_roles SET event_date = '2001-01-01' WHERE id = '${shift}';
+    SET LOCAL ROLE anon;
+    SELECT 'past|' || count(*) FROM ${names};
+    RESET ROLE;
+    UPDATE public.volunteer_roles SET event_date = '2098-04-18' WHERE id = '${shift}';
+    UPDATE public.volunteer_season SET active_year = 2099;
+    SET LOCAL ROLE anon;
+    SELECT 'archived|' || count(*) FROM ${names};
+    RESET ROLE;
+    UPDATE public.volunteer_season SET active_year = NULL;
+    UPDATE public.signups SET status = 'cancelled' WHERE id = '${signup}';
+    UPDATE public.signups SET status = 'confirmed' WHERE id = '${signup}';
+    SET LOCAL ROLE anon;
+    SELECT 'rebooked|' || count(*) FROM ${names};
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${adult}', true);
+    SELECT public.set_my_shift_name_sharing('${signup}', true);
+    RESET ROLE;
+    INSERT INTO public.waivers (volunteer_id, signature_name, waiver_text, declared_minor, age_assessment_date, agreed_at)
+      VALUES ('${adult}', 'Replacement fixture waiver', 'Fixture', true, CURRENT_DATE, now() + interval '1 second');
+    SET LOCAL ROLE anon;
+    SELECT 'replacement-waiver|' || count(*) FROM ${names};
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  const lines = results.stdout.trim().split('\n');
+  expect(lines).toEqual(expect.arrayContaining([
+    'private-table|false', 'private-view|false', 'private-rpc|false|false', 'default-hidden|0',
+    'minor-hidden|0', 'legacy-hidden|0', 'preview|Jamie R.|false', `display|${shift}|Jamie R.`, 'oversized|0',
+    'withdrawn|0', 'past|0', 'archived|0', 'rebooked|0', 'replacement-waiver|0',
+  ]));
+  expect(lines.filter((line) => line.startsWith('display|'))).toEqual([`display|${shift}|Jamie R.`]);
+});
