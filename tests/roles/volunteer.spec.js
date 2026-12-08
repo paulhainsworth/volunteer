@@ -1,4 +1,4 @@
-import { test, expect, ownProfile, profile, role, signInFixture } from '../helpers/browser.js';
+import { test, expect, ownProfile, profile, role, signInFixture, signInLanding } from '../helpers/browser.js';
 
 test('dark mode is the default and the header logo adapts to both themes', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
@@ -106,9 +106,10 @@ for (const [accountRole, destinations] of [
       }
     }
 
-    if (destinations.includes('My Signups')) {
-      await expect(page).toHaveURL(/#\/my-signups$/);
-      await expect(nav.getByRole('link', { name: 'My Signups' })).toHaveAttribute('aria-current', 'page');
+    const landingLink = { volunteer: 'My Signups', volunteer_leader: 'My Roles' }[accountRole];
+    if (landingLink) {
+      await expect(page).toHaveURL(signInLanding[accountRole]);
+      await expect(nav.getByRole('link', { name: landingLink, exact: true })).toHaveAttribute('aria-current', 'page');
     }
 
     await page.setViewportSize({ width: 1024, height: 720 });
@@ -217,7 +218,7 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
   test(`${staffRole} can search the event directory during the enabled window`, async ({ page, backend }) => {
     await page.clock.setFixedTime(new Date('2026-04-18T20:00:00Z'));
     await signInFixture(page, backend, staffRole);
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(signInLanding[staffRole]);
     const endpoint = '/rest/v1/rpc/search_volunteer_contacts';
     backend.handle('POST', endpoint, (request) => {
       expect(request.postDataJSON()).toEqual({ p_query: 'Roster' });

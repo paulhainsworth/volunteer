@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, role, signInFixture } from '../helpers/browser.js';
+import { test, expect, role, signInFixture, signInLanding } from '../helpers/browser.js';
 
 test('loads fill counts, filters roles, and opens signup', async ({ page, backend }) => {
   let finish;
@@ -700,7 +700,7 @@ test.describe('phone dialog dismissal', () => {
 for (const staffRole of ['admin', 'volunteer_leader']) {
   test(`${staffRole} can browse shifts from the homepage and start a signup`, async ({ page, backend }) => {
     await signInFixture(page, backend, staffRole);
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(signInLanding[staffRole]);
     backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     await page.locator('.nav-brand-link').click();

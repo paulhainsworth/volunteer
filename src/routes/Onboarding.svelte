@@ -51,11 +51,6 @@
       return;
     }
 
-    if (!emergencyContactRelationship) {
-      error = 'Please select the relationship';
-      return;
-    }
-
     loading = true;
 
     try {
@@ -64,7 +59,7 @@
         .update({
           emergency_contact_name: emergencyContactName,
           emergency_contact_phone: emergencyContactPhone,
-          emergency_contact_relationship: emergencyContactRelationship
+          emergency_contact_relationship: emergencyContactRelationship || null
         })
         .eq('id', $auth.user.id);
 
@@ -151,11 +146,10 @@
           </div>
 
           <div class="form-group">
-            <label for="emergency_contact_relationship">Relationship *</label>
+            <label for="emergency_contact_relationship">Relationship (optional)</label>
             <select
               id="emergency_contact_relationship"
               bind:value={emergencyContactRelationship}
-              required
               disabled={loading}
             >
               <option value="">Select relationship...</option>

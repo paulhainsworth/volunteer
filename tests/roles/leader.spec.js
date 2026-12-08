@@ -9,7 +9,7 @@ const signup = { id: signupId, status: 'confirmed', volunteer };
 
 async function openRoster(page, backend, signups) {
   await signInFixture(page, backend, 'volunteer_leader');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/leader$/);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [{ ...role, signups: signups() }] }));
@@ -19,7 +19,7 @@ async function openRoster(page, backend, signups) {
 
 test('leader keeps the same team and sees its active-season shift', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer_leader');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/leader$/);
   const team = { id: 'fixture-team', name: 'Course Team', leader_id: user.id };
   const currentRole = { ...role, name: '2027 Course Marshal', event_date: '2027-04-17', domain: team };
   backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
@@ -105,7 +105,7 @@ test('leader assigns and removes roles in their own domain', async ({ page, back
   const domain = { id: domainId, name: 'Fixture Leader Domain', leader_id: user.id };
   let assigned = null;
   await signInFixture(page, backend, 'volunteer_leader');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/leader$/);
   backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
     expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);
     return { body: [domain] };

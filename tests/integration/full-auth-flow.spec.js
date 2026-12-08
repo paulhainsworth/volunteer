@@ -1,10 +1,10 @@
-import { test, expect, ownProfile, profile, role as shift, signInFixture } from '../helpers/browser.js';
+import { test, expect, ownProfile, profile, role as shift, signInFixture, signInLanding } from '../helpers/browser.js';
 
 for (const [role, nav] of [['volunteer', 'Browse Roles'], ['volunteer_leader', 'My Roles'], ['admin', 'Dashboard']]) {
   test(`magic link signs in the ${role} session and sign-out clears it`, async ({ page, backend }) => {
     backend.reply('POST', '/auth/v1/logout', {});
     await signInFixture(page, backend, role);
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(signInLanding[role]);
     const navigation = page.getByRole('navigation');
     await expect(navigation.getByRole('link', { name: nav, exact: true })).toBeVisible();
     await navigation.getByRole('button', { name: 'Sign Out' }).click();
@@ -65,6 +65,15 @@ test('first login without an emergency contact opens the shift list, and the sig
   expect(backend.calls('POST', confirmation)).toBe(1);
 });
 
+test('a saved contact without a phone is asked for again on the signup form', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_phone: ' ' } });
+  backend.reply('GET', '/rest/v1/volunteer_roles', shift);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: shift.id, cnt: 0 }]);
+  await page.goto(`/#/signup/${shift.id}`);
+  // The server refuses a signup without both a name and a phone, so the form asks first.
+  await expect(page.getByLabel(/Emergency Contact Phone/)).toBeVisible();
+});
+
 test('a contact that does not save stops the signup before a seat is confirmed', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer', { profileFields: { emergency_contact_name: null } });
   await expect(page).toHaveURL(/#\/volunteer$/);
@@ -95,16 +104,14 @@ test('My Signups asks for an emergency contact on the welcome page first', async
   await expect(page.getByRole('heading', { name: 'Welcome, 2027 volunteers!' })).toBeVisible();
   await expect(page.getByText('Thank you for joining in 2027.')).toBeVisible();
   backend.handle('PATCH', '/rest/v1/profiles', (request) => {
-    expect(request.postDataJSON()).toMatchObject({ emergency_contact_relationship: 'Friend' });
+    // The relationship is optional, the same as on the signup form.
+    expect(request.postDataJSON()).toMatchObject({ emergency_contact_relationship: null });
     backend.reply('POST', ownProfile, profile);
     return { body: {} };
   });
   await page.getByLabel(/Emergency Contact Name/).fill('Test Contact');
   await page.getByLabel(/Emergency Contact Phone/).fill('5550100');
   const submit = page.getByRole('button', { name: 'Complete Setup & Get Started' });
-  await submit.click();
-  expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(0);
-  await page.getByLabel(/Relationship/).selectOption('Friend');
   await submit.click();
   await expect(page).toHaveURL(/#\/volunteer$/);
   expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(1);
@@ -113,7 +120,7 @@ test('My Signups asks for an emergency contact on the welcome page first', async
 for (const role of ['volunteer', 'volunteer_leader']) {
   test(`the ${role} cannot open the organizer roles screen`, async ({ page, backend }) => {
     await signInFixture(page, backend, role);
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(signInLanding[role]);
     backend.reply('GET', '/rest/v1/volunteer_roles', []);
     await page.goto('/#/admin/roles');
     await expect(page).toHaveURL(/#\/volunteer$/);

@@ -344,6 +344,7 @@ test('concurrent voluntary signup allocates the last seat once and rolls back re
   const setup = sql('patched', ['-c', `
     INSERT INTO auth.users (id, email) VALUES
       ('${first}', 'first@example.invalid'), ('${second}', 'second@example.invalid'), ('${third}', 'third@example.invalid');
+    UPDATE profiles SET emergency_contact_name = 'Fixture Contact', emergency_contact_phone = '555-0100';
     INSERT INTO volunteer_roles (id, name, event_date, start_time, end_time, positions_total) VALUES
       ('${roleId}', 'Last seat', '2099-04-18', '08:00', '09:00', 1),
       ('${secondRole}', 'Second shift', '2099-04-18', '08:00', '09:00', 2);
@@ -436,6 +437,7 @@ test('MG-07 signup requires complete guardian consent and stores it once', () =>
     INSERT INTO auth.users (id, email) VALUES
       ('${minor}', 'minor@example.invalid'), ('${adult}', 'adult@example.invalid'),
       ('${minorWithoutAssent}', 'no-assent@example.invalid');
+    UPDATE profiles SET emergency_contact_name = 'Fixture Contact', emergency_contact_phone = '555-0100';
     INSERT INTO volunteer_roles (id, name, event_date, start_time, end_time, positions_total)
     VALUES ('${roleId}', 'Guardian fixture', '2099-04-18', '08:00', '09:00', 3);
   `]);
@@ -505,6 +507,7 @@ test('MG-08 standalone consent replaces legacy eligibility and is reusable for r
   const fixture = sql('patched', ['-c', `
     INSERT INTO auth.users (id, email) VALUES
       ('${adult}', 'legacy-adult@example.invalid'), ('${minor}', 'standalone-minor@example.invalid');
+    UPDATE profiles SET emergency_contact_name = 'Fixture Contact', emergency_contact_phone = '555-0100';
     INSERT INTO volunteer_roles (id, name, event_date, start_time, end_time, positions_total)
     VALUES ('${role}', 'Waiver fixture', CURRENT_DATE + 5, '08:00', '09:00', 2);
     INSERT INTO waivers (volunteer_id, signature_name, waiver_version, waiver_text)
@@ -779,6 +782,32 @@ test('concurrent season copies insert each shift once and only administrators ma
     has_function_privilege('anon', 'public.copy_volunteer_shifts(jsonb)', 'EXECUTE');`]);
   expect(rows.status, rows.stderr).toBe(0);
   expect(rows.stdout.trim()).toBe('1|1|0|0|2098-05-01|f');
+});
+
+test('a volunteer needs an emergency contact before taking a shift', () => {
+  const volunteer = '00000000-0000-4000-8000-000000000511';
+  const role = '00000000-0000-4000-8000-000000000521';
+  const fixture = sql('patched', ['-c', `
+    INSERT INTO auth.users (id, email) VALUES ('${volunteer}', 'no-contact@example.invalid');
+    INSERT INTO volunteer_roles (id, name, event_date, start_time, end_time, positions_total)
+    VALUES ('${role}', 'Contact fixture', '2099-04-18', '08:00', '09:00', 2);
+  `]);
+  expect(fixture.status, fixture.stderr).toBe(0);
+  const consent = '{"version":1,"is_minor":false,"signature_name":"Fixture Volunteer"}';
+  function confirm(before = '') {
+    return sql('patched', ['-qAtc', `BEGIN; ${before} SET LOCAL ROLE authenticated;
+      SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+      SELECT confirm_volunteer_signup('${role}', NULL, '${consent}')->>'created'; COMMIT;`]);
+  }
+  const blank = confirm(`UPDATE profiles SET emergency_contact_name = ' ', emergency_contact_phone = '555-0100' WHERE id = '${volunteer}';`);
+  expect(blank.stderr).toContain('Add an emergency contact before taking a shift');
+  const missing = confirm();
+  expect(missing.stderr).toContain('Add an emergency contact before taking a shift');
+  const seats = sql('patched', ['-Atc', `SELECT count(*) FROM signups WHERE role_id = '${role}'`]);
+  expect(seats.stdout.trim()).toBe('0');
+  const saved = confirm(`UPDATE profiles SET emergency_contact_name = 'Fixture Contact', emergency_contact_phone = '555-0100' WHERE id = '${volunteer}';`);
+  expect(saved.status, saved.stderr).toBe(0);
+  expect(saved.stdout.trim().split('\n').at(-1)).toBe('true');
 });
 
 test('a cancellation notice goes to the role leader and never to every admin', () => {
