@@ -293,26 +293,31 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   await expect(page).toHaveURL(/#\/$/);
 });
 
-test('each shift links to its job on berkeleyomnium.com, falling back to the job list', async ({ page, backend }) => {
+test('each shift links to its job page, falling back to the job list', async ({ page, backend }) => {
   const haybales = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Hay bales' };
-  backend.reply('GET', '/rest/v1/volunteer_roles', [role, haybales]);
+  const sag = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'Sag vehicle' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, haybales, sag]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
   await page.getByRole('button', { name: /General Opportunities/ }).click();
 
-  const marshal = page.getByRole('link', { name: /What this job involves: Course marshal, on berkeleyomnium\.com/ });
-  await expect(marshal).toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles#course-marshal');
-  await expect(marshal).toHaveAttribute('target', '_blank');
-  await expect(marshal).toHaveAttribute('rel', 'noopener');
-  // A shift with no matching job links to the whole job list.
-  await expect(page.getByRole('link', { name: /^See all volunteer jobs/ }))
-    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles');
+  const marshal = page.getByRole('link', { name: 'What this job involves: Course marshal', exact: true });
+  await expect(marshal).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(marshal).not.toHaveAttribute('target', '_blank');
+  const directory = 'https://berkeleyomnium.com/volunteer/roles';
+  const fallbacks = page.getByRole('link', { name: 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab' });
+  await expect(fallbacks).toHaveCount(2);
+  for (const link of await fallbacks.all()) {
+    await expect(link).toHaveAttribute('href', directory);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener');
+  }
 
   await page.getByRole('button', { name: 'Info', exact: true }).first().click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
-  await expect(details.getByRole('link', { name: /What this job involves: Course marshal/ }))
-    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer/roles#course-marshal');
+  await expect(details.getByRole('link', { name: 'What this job involves: Course marshal', exact: true }))
+    .toHaveAttribute('href', '#/roles/course-marshal');
 });
 
 test('signed-in volunteers see the link to the jobs at each race', async ({ page, backend }) => {
