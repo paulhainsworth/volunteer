@@ -16,6 +16,7 @@
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
+  import { meetingPoint } from '../../lib/raceDays';
   import {
     formatTimeRange,
     calculateDuration,
@@ -347,6 +348,13 @@
                   <div class="detail">
                     <span class="icon">📍</span>
                     <span>{role.location}</span>
+                  </div>
+                {/if}
+
+                {#if meetingPoint(role)}
+                  <div class="detail">
+                    <span class="icon" aria-hidden="true">🚩</span>
+                    <span>Meet at: {meetingPoint(role)}</span>
                   </div>
                 {/if}
 

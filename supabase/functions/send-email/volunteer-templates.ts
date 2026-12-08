@@ -1,3 +1,5 @@
+import { meetingPointFor } from '../_shared/meeting-point.ts';
+
 const site = 'https://volunteer.berkeleyomnium.com/#';
 const htmlEntities: Record<string, string> = {
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -50,7 +52,8 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
   const roleTime = notice.roleStart && notice.roleEnd
     ? `${notice.roleStart.slice(0, 5)}–${notice.roleEnd.slice(0, 5)}`
     : 'Flexible';
-  const roleInfo = `<ul><li><strong>${escapeHtml(roleName)}</strong></li><li>Date: ${escapeHtml(roleDate)}</li><li>Time: ${escapeHtml(roleTime)}</li>${notice.roleLocation ? `<li>Location: ${escapeHtml(notice.roleLocation)}</li>` : ''}</ul>`;
+  const meetAt = meetingPointFor(notice.roleDate);
+  const roleInfo = `<ul><li><strong>${escapeHtml(roleName)}</strong></li><li>Date: ${escapeHtml(roleDate)}</li><li>Time: ${escapeHtml(roleTime)}</li>${notice.roleLocation ? `<li>Location: ${escapeHtml(notice.roleLocation)}</li>` : ''}${meetAt ? `<li>Meet at: ${escapeHtml(meetAt)}</li>` : ''}</ul>`;
   const roleLink = `<p><a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">View role details</a></p>`;
 
   let subject: string;
