@@ -14,7 +14,7 @@ function mockAdminReads(backend) {
 
 test('admin dashboard loads role statistics and opens the new role form', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', roles, [role]);
   await page.goto('/#/admin');
@@ -30,7 +30,7 @@ test('admin dashboard loads role statistics and opens the new role form', async 
 
 test('dashboard staffing shortcuts open and focus only the selected roster', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
 
   const upcoming = {
@@ -48,6 +48,8 @@ test('dashboard staffing shortcuts open and focus only the selected roster', asy
     return { body: [] };
   });
 
+  // Sign-in already opened the dashboard with empty data; leave and return to load the fixtures.
+  await page.goto('/#/my-signups');
   await page.goto('/#/admin');
   await expect(page.getByRole('link', { name: `Open roster for ${upcoming.name}` })).toBeVisible();
   await page.getByRole('link', { name: `Open roster for ${role.name}` }).click();
@@ -62,7 +64,7 @@ test('dashboard staffing shortcuts open and focus only the selected roster', asy
 
 test('dashboard waiver shortcut selects eligible recipients without starting a send', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const confirmed = { ...profile, signups: [{ status: 'confirmed', role }], waivers: [] };
   backend.reply('GET', '/rest/v1/profiles', [
@@ -104,7 +106,7 @@ test('admin updates the event year and publishes website messages', async ({ pag
   };
   backend.handle('GET', endpoint, () => ({ body: published }));
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', '/rest/v1/email_digest_settings', [{ admin_daily_volunteer_summary_enabled: true }]);
   await page.getByRole('link', { name: 'Communications' }).click();
@@ -184,7 +186,7 @@ test('admin previews and starts the 2027 roster while keeping staff and returnin
     return { body: { active_year: activeYear } };
   });
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.handle('GET', '/rest/v1/profiles', () => ({ body: [
     { ...profile, role: 'admin' },
@@ -264,7 +266,7 @@ test('admin copies last season’s shifts to the same weekend next year, with ed
   backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
 
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   await page.goto('/#/admin/volunteers/season');
   await expect(page.getByLabel('Copy shifts from')).toHaveValue('2026');
   await page.getByRole('button', { name: 'Load shifts' }).click();
@@ -315,7 +317,7 @@ test('admin copies last season’s shifts to the same weekend next year, with ed
 test('admin finds past assignments across active and archived volunteers', async ({ page, backend }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
 
@@ -384,7 +386,7 @@ test('admin finds past assignments across active and archived volunteers', async
 test('admin inline assignment fields match both themes and fit phone width', async ({ page, backend }) => {
   await page.setViewportSize({ width: 1256, height: 900 });
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', roles, [role]);
   backend.reply('GET', '/rest/v1/signups', []);
@@ -436,7 +438,7 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
   const duplicateId = '00000000-0000-4000-8000-000000000014';
   const records = new Map();
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.handle('GET', roles, (_, url) => ({
     body: url.searchParams.has('id')
@@ -493,7 +495,7 @@ test('admin creates, edits, and deletes a domain', async ({ page, backend }) => 
   const leader = { ...profile, email: 'leader@example.invalid', role: 'volunteer_leader' };
   let domain;
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', '/rest/v1/profiles', [leader]);
   backend.handle('GET', domains, () => ({ body: domain ? [domain] : [] }));
@@ -534,7 +536,7 @@ test('admin creates, edits, and deletes a domain', async ({ page, backend }) => 
 
 test('admin can disable daily summaries', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const recipient = { ...profile, email: 'recipient@example.invalid', signups: [], waivers: [] };
   backend.reply('GET', '/rest/v1/profiles', [recipient]);
@@ -553,7 +555,7 @@ test('admin can disable daily summaries', async ({ page, backend }) => {
 
 test('admin turns shift reminder emails off', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', '/rest/v1/email_digest_settings', [
     { admin_daily_volunteer_summary_enabled: true, shift_reminders_enabled: true },
@@ -573,7 +575,7 @@ test('admin turns shift reminder emails off', async ({ page, backend }) => {
 
 test('admin email completes after a successful session refresh', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const recipient = { ...profile, email: 'recipient@example.invalid', signups: [], waivers: [] };
   backend.reply('GET', '/rest/v1/profiles', [recipient]);
@@ -597,7 +599,7 @@ test('admin email completes after a successful session refresh', async ({ page, 
 test('admin previews a CSV before importing a role and can export the roster', async ({ page, backend }) => {
   let imported;
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.handle('GET', roles, () => ({ body: imported ? [imported] : [] }));
   backend.handle('POST', roles, (request) => {
@@ -642,7 +644,7 @@ test('admin previews a CSV before importing a role and can export the roster', a
 for (const mode of ['bulk', 'individual']) {
   test(`admin sends ${mode} waiver reminders only to selected eligible volunteers`, async ({ page, backend }) => {
     await signInFixture(page, backend, 'admin');
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(/#\/admin$/);
     mockAdminReads(backend);
     const pending = { ...profile, signups: [{ status: 'confirmed', role }], waivers: [] };
     const legacy = {
@@ -725,7 +727,7 @@ for (const mode of ['bulk', 'individual']) {
 
 test('admin grants the volunteer leader role to a selected account', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const member = { ...profile, email: 'member@example.invalid', role: 'volunteer', signups: [], waivers: [] };
   backend.handle('GET', '/rest/v1/profiles', () => ({ body: [member] }));
@@ -761,7 +763,7 @@ test('admin grants the volunteer leader role to a selected account', async ({ pa
 
 test('admin assigns an existing volunteer to a role and cancels that assignment', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const member = { ...profile, email: 'member@example.invalid', signups: [], waivers: [] };
   const signups = '/rest/v1/signups';
@@ -793,7 +795,7 @@ test('admin assigns an existing volunteer to a role and cancels that assignment'
 
 test('admin copies the NICA summary and manages team coaches and their digest', async ({ page, backend, context }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   mockAdminReads(backend);
   backend.reply('GET', '/rest/v1/profiles', [{ ...profile, signups: [], waivers: [] }]);
@@ -850,7 +852,7 @@ test('admin copies the NICA summary and manages team coaches and their digest', 
 
 test('admin role and schedule filters count each confirmed volunteer once', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const secondRole = { ...role, id: 'fixture-second-shift', name: 'Aid station' };
   const monthlyRole = { ...role, id: 'fixture-monthly-shift', name: 'Planning', event_date: null, completion_month: '2099-05-01' };
@@ -878,7 +880,7 @@ test('admin role and schedule filters count each confirmed volunteer once', asyn
 
 test('volunteer table headers sort from the keyboard and expose the sort state', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   const people = [
     { ...profile, id: 'bea', first_name: 'Bea', last_name: 'Able', email: 'bea@example.invalid', signups: [], waivers: [] },
@@ -910,7 +912,7 @@ test('volunteer table headers sort from the keyboard and expose the sort state',
 
 test('admin expands and collapses a role from its name button using the keyboard', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', roles, [role]);
   backend.reply('GET', '/rest/v1/signups', []);
@@ -931,7 +933,7 @@ for (const [dialogName, openerName] of [
 ]) {
   test(`admin can keep or discard edits in ${dialogName}`, async ({ page, backend }) => {
     await signInFixture(page, backend, 'admin');
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(/#\/admin$/);
     mockAdminReads(backend);
     backend.reply('GET', '/rest/v1/profiles', [profile]);
     backend.reply('GET', '/rest/v1/signups', []);

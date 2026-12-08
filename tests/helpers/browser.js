@@ -88,6 +88,13 @@ export function fixtureSession() {
   };
 }
 
+// Where a magic-link sign-in lands: staff open their dashboard, volunteers their signups.
+export const signInLanding = {
+  volunteer: /#\/my-signups$/,
+  volunteer_leader: /#\/leader$/,
+  admin: /#\/admin$/,
+};
+
 export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '' } = {}) {
   // The home route may render before the magic-link callback reaches My Signups.
   backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));

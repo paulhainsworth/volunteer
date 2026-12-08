@@ -1,4 +1,4 @@
-import { test, expect, role, signInFixture, waiver } from '../helpers/browser.js';
+import { test, expect, role, signInFixture, signInLanding, waiver } from '../helpers/browser.js';
 
 const waiverStatus = '/rest/v1/rpc/volunteer_waiver_is_current';
 const signWaiver = '/rest/v1/rpc/sign_volunteer_waiver';
@@ -6,7 +6,7 @@ const signWaiver = '/rest/v1/rpc/sign_volunteer_waiver';
 for (const [account, label] of [['volunteer_leader', 'a volunteer leader'], ['admin', 'an admin']]) {
   test(`${label} can sign the standalone waiver`, async ({ page, backend }) => {
     await signInFixture(page, backend, account);
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(signInLanding[account]);
     backend.reply('POST', waiverStatus, false);
     backend.handle('POST', signWaiver, (request) => {
       expect(request.postDataJSON().p_consent).toMatchObject({
@@ -30,7 +30,8 @@ test('a leader with an upcoming shift is prompted to sign until the waiver is cu
     signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
   });
   backend.reply('POST', waiverStatus, false);
-  await page.reload();
+  // Leaders land on their dashboard; the prompt is on My Signups.
+  await page.goto('/#/my-signups');
   const notice = page.getByRole('status').filter({ hasText: 'Sign the current volunteer waiver before your upcoming shift.' });
   await expect(notice).toBeVisible();
   await expect(notice.getByRole('link', { name: 'Sign the waiver' }))

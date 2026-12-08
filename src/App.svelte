@@ -72,6 +72,7 @@
             // clear localStorage right after magic-link tokens were written, leaving a ghost "signed in" UI.
             const { profile } = await auth.hydrateFromSession(session);
             const needsOnboarding = !profile?.emergency_contact_name;
+            const staffHome = { admin: '/admin', volunteer_leader: '/leader' }[profile?.role] ?? null;
             const fromMagicLink = hash.includes('type=magiclink') || hadPkceCode;
             const postLogin =
               typeof window !== 'undefined'
@@ -86,13 +87,16 @@
             } else if (needsOnboarding && (handoffRoute || postLogin === 'waiver')) {
               sessionStorage.setItem('postOnboardingRoute', handoffRoute ?? '/volunteer/waiver');
               await replace('/onboarding');
-            } else if (needsOnboarding) {
-              // Browse first; the emergency contact is asked for when taking a shift.
-              await replace('/volunteer');
             } else if (handoffRoute) {
               await replace(handoffRoute);
             } else if (postLogin === 'waiver') {
               await replace('/volunteer/waiver');
+            } else if (staffHome) {
+              // Staff sign in to work; they add an emergency contact if they take a shift themselves.
+              await replace(staffHome);
+            } else if (needsOnboarding) {
+              // Browse first; the emergency contact is asked for when taking a shift.
+              await replace('/volunteer');
             } else if (fromMagicLink) {
               await replace('/my-signups');
             } else {
