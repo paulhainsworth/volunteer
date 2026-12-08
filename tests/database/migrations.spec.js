@@ -89,6 +89,19 @@ test('canonical bootstrap provisions a fresh local Supabase database', () => {
   expect(repeated.stderr).toContain('Bootstrap requires an empty volunteer schema');
 });
 
+test('the team or club list includes the added clubs in alphabetical order after the first two', () => {
+  const list = sql('fresh', ['-Atc', `SELECT string_agg(sort_order || ' ' || name, '|' ORDER BY sort_order)
+    FROM public.team_club_affiliations`]);
+  expect(list.status, list.stderr).toBe(0);
+  expect(list.stdout.trim().split('|')).toEqual([
+    '1 Berkeley Bicycle Club', '2 Cal Cycling', '3 Albany High School Mountain Bike Team',
+    '4 Berkeley Mountain Bike Association', '5 El Cerrito High School', '6 Grizzly Peak Cyclists',
+    '7 Kai Velo Racing', '8 Monarch Racing Development', '9 N/A', '10 Oakland Composite',
+    '11 Oakland Technical High School MTB', '12 Revolution Racing', '13 San Jose Bicycle Club',
+    '14 Skyline High School Mountain Bike Team', '15 Super Sprinkles',
+  ]);
+});
+
 test('the read-only baseline report handles absent and present migration history', () => {
   const report = '/repo/scripts/sql/CHECK_DATABASE_BASELINE.sql';
   const withoutHistory = sql('fresh', ['-Atf', report]);

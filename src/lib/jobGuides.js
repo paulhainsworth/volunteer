@@ -1,5 +1,5 @@
-// Links each shift to the matching job on berkeleyomnium.com/volunteer/roles. Job ids and names
-// come from that site's role directory (src/config/volunteerRoles.ts in the berkeley-omnium repo).
+// Matches a shift to a published job. The hub page is #/roles/:id. external is the same job
+// on berkeleyomnium.com. Job ids and names come from that site's role directory.
 const DIRECTORY = 'https://berkeleyomnium.com/volunteer/roles';
 
 const jobs = {
@@ -36,7 +36,7 @@ const jobs = {
 // any follow car, setup before registration, no-parking signs before parking).
 const rules = [
   [/full[- ]race/i, 'full-race-follow-car'],
-  [/follow car|leadout|sag vehicle/i, 'follow-car'],
+  [/follow car|leadout/i, 'follow-car'],
   [/feed zone/i, 'feed-zone'],
   [/setup|staging|mapper/i, 'course-setup'],
   [/registration/i, 'registration'],
@@ -66,11 +66,16 @@ const rules = [
 
 const match = (text) => rules.find(([pattern]) => pattern.test(text ?? ''));
 
-/** The main-site job page for a shift, or the full job directory when no job matches. */
+/** The hub job page for a shift, or the external job directory when no published job matches. */
 export function jobGuide(role) {
   // The shift name is more specific than its team ("Equipment return" on a takedown team).
   const rule = match(role?.name) ?? match(role?.domain?.name);
-  if (!rule) return { url: DIRECTORY, job: null };
+  if (!rule) return { url: DIRECTORY, job: null, page: null };
   const id = rule[1];
-  return { url: `${DIRECTORY}#${id}`, job: jobs[id] };
+  return {
+    url: `#/roles/${id}`,
+    job: jobs[id],
+    page: id,
+    external: `${DIRECTORY}#${id}`,
+  };
 }
