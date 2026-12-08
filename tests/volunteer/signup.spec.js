@@ -133,6 +133,39 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   expect(backend.calls('POST', confirmation)).toBe(1);
 });
 
+test('a returning volunteer can sign in from a shift and reuse their saved profile', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', role);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  let destination;
+  backend.handle('POST', '/functions/v1/send-magic-link', (request) => {
+    const { to, redirectTo } = request.postDataJSON();
+    expect(to).toBe(user.email);
+    destination = new URL(redirectTo);
+    expect(destination.origin).toBe(new URL(page.url()).origin);
+    expect(destination.search).toBe(`?signup_role=${role.id}`);
+    return { body: { success: true } };
+  });
+
+  await page.goto(`/#/signup/${role.id}`);
+  await page.getByRole('link', { name: 'Sign in to use your saved details' }).click();
+  await expect(page.getByLabel('First Name')).toHaveCount(0);
+  await page.getByLabel('Email', { exact: true }).fill(user.email);
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  await expect(page.getByText('Check your email')).toBeVisible();
+
+  await signInFixture(page, backend, 'volunteer', {
+    search: destination.search,
+    profileFields: { phone: '5550102' },
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+  await expect(page.getByLabel('Phone Number (optional)')).toHaveValue('5550102');
+  await expect(page.getByRole('button', { name: 'Confirm Signup' })).toBeVisible();
+  expect(backend.calls('POST', confirmation)).toBe(0);
+  expect(backend.calls('POST', '/auth/v1/signup')).toBe(0);
+});
+
 test('a verification callback returns the volunteer to the selected role', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', role);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 0 }]);
