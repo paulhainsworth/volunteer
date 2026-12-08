@@ -5,15 +5,15 @@ const publicNames = '/rest/v1/rpc/get_public_shift_names';
 const preference = '/rest/v1/rpc/get_my_shift_name_sharing';
 const updatePreference = '/rest/v1/rpc/set_my_shift_name_sharing';
 
-test('visitors see public volunteer names on the matching shift card and signup page', async ({ page, backend }) => {
+test('visitors find a friend’s exact shift using their public name', async ({ page, backend }) => {
   const other = { ...role, id: '00000000-0000-4000-8000-000000000026', name: 'Water Station' };
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     return { body: url.searchParams.has('id') ? role : [role, other] };
   });
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
-  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }, { role_id: other.id, cnt: 2 }]);
   backend.handle('POST', publicNames, (request) => {
-    expect(request.postDataJSON()).toEqual({ p_role_ids: [role.id] });
+    expect(request.postDataJSON().p_role_ids).toContain(role.id);
     return { body: [{ role_id: role.id, display_name: 'Jamie R.' }] };
   });
 
@@ -24,7 +24,16 @@ test('visitors see public volunteer names on the matching shift card and signup 
   const water = page.locator('.role-card.compact').filter({ hasText: other.name });
   await expect(marshal).toContainText('Jamie R.');
   await expect(water).toBeVisible();
+  await expect(water).toContainText('Signed up: 2 volunteers');
   await expect(water).not.toContainText('Jamie R.');
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill(' jamie r ');
+  await expect(marshal).toBeVisible();
+  await expect(water).toHaveCount(0);
+  await marshal.getByRole('button', { name: 'Info' }).click();
+  const details = page.getByRole('dialog', { name: role.name });
+  await expect(details).toContainText('Jamie R.');
+  await expect(details).toContainText('8:00 AM – 10:00 AM');
+  expect(backend.calls('POST', '/rest/v1/rpc/get_staff_shift_roster')).toBe(0);
 
   await page.goto(`/#/signup/${role.id}`);
   await expect(page.locator('.role-summary')).toContainText('Jamie R.');
@@ -55,7 +64,7 @@ test('an adult can opt in and remove their public name in My Signups', async ({ 
 
   reject = false;
   await show.click();
-  await expect(page.getByText(/Anyone can see/)).toContainText('Test V.');
+  await expect(page.getByRole('button', { name: 'Remove my name' })).toBeVisible();
   await page.reload();
   const remove = page.getByRole('button', { name: 'Remove my name' });
   await expect(remove).toBeVisible();

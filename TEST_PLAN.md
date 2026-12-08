@@ -56,7 +56,9 @@ Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests
 
 ## Public shift names
 
-Run `npx --no-install playwright test tests/volunteer/shift-name-sharing.spec.js tests/volunteer/signup.spec.js` to check the public shift card and details, the optional name-sharing control after confirmation, persistence, failure handling, and withdrawal. The disposable database check in [migrations.spec.js](tests/database/migrations.spec.js) verifies that adult opt-in is per signup, non-owners and minors cannot publish, and withdrawal, cancellation, and season rollover remove names from public reads.
+Run `npx --no-install playwright test tests/volunteer/shift-name-sharing.spec.js tests/volunteer/signup.spec.js` to check the public shift card and details, search by a shared name, confirmed counts when names are private, the exact shift link and time in an invitation, and optional name sharing after confirmation or reopening a shift. The disposable database check in [migrations.spec.js](tests/database/migrations.spec.js) verifies that adult opt-in is per signup, non-owners and minors cannot publish, and withdrawal, cancellation, and season rollover remove names from public reads.
+
+Run `npx --no-install playwright test --config playwright.release.config.js tests/volunteer/friend-shifts.spec.js` to verify the production preview. Both public entry points link to Find a friend’s shift. The page lists only public names, directs signup to the matching shift time, indicates full shifts, and distinguishes empty results from load failures. The [route scans](tests/accessibility/routes.spec.js) exercise the populated page on a phone in both themes.
 
 ## Volunteer analytics
 

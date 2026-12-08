@@ -9,7 +9,8 @@ export async function fetchPublicShiftNames(roles) {
   }
 
   const names = new Map();
-  for (const { data } of await Promise.all(batches)) {
+  for (const { data, error } of await Promise.all(batches)) {
+    if (error) throw error;
     for (const { role_id, display_name } of data || []) {
       if (!names.has(role_id)) names.set(role_id, []);
       names.get(role_id).push(display_name);

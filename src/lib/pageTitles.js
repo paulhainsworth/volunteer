@@ -5,6 +5,7 @@ const SITE = 'Berkeley Omnium Volunteer Hub';
 // Browser tab and bookmark titles for the hash routes, which all share one HTML page.
 const titles = {
   '/volunteer': 'Volunteer shifts',
+  '/volunteer/friends': 'Find a friend’s shift',
   '/roles': 'Volunteer jobs',
   '/signup/:id': 'Sign up for a shift',
   '/signup/:id/*': 'Sign up for a shift',

@@ -8,6 +8,7 @@ const routes = [
   { path: '/', ready: role.name },
   { path: '/auth/login', ready: 'Sign In' },
   { path: '/volunteer', ready: role.name },
+  { path: '/volunteer/friends', ready: 'Search by volunteer name' },
   { path: '/signup/:id', ready: role.name },
   { path: '/roles/course-marshal', ready: 'Duties' },
   { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
@@ -30,6 +31,11 @@ for (const theme of ['light', 'dark']) {
         body: url.searchParams.has('id') ? role : [role],
       }));
       backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+      if (path === '/volunteer/friends') {
+        await page.setViewportSize({ width: 390, height: 844 });
+        backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+        backend.reply('POST', '/rest/v1/rpc/get_public_shift_names', [{ role_id: role.id, display_name: 'Jamie R.' }]);
+      }
       backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
       backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
       backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: false });
@@ -37,7 +43,8 @@ for (const theme of ['light', 'dark']) {
 
       if (account) {
         await signInFixture(page, backend, account);
-        await expect(page).toHaveURL(/#\/my-signups$/);
+        const landing = { admin: '/admin', volunteer_leader: '/leader' }[account] ?? '/my-signups';
+        await expect(page).toHaveURL(`/#${landing}`);
         backend.handle('GET', '/rest/v1/profiles', (_request, url) => ({
           body: url.searchParams.has('id') ? [{ ...profile, role: account }] : [profile],
         }));

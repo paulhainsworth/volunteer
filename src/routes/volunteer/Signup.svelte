@@ -1,7 +1,6 @@
 <script>
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
-  import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
-  import { fetchMyShiftNameSharing, fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
   import { tick } from 'svelte';
   import { roles } from '../../lib/stores/roles';
@@ -489,12 +488,6 @@
       <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
     </div>
     <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
-    {#await fetchMyShiftNameSharing() then preferences}
-      {#if preferences.has(confirmedSignupId)}
-        <ShiftNamePreference preference={preferences.get(confirmedSignupId)} />
-      {/if}
-    {:catch}
-    {/await}
     <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
@@ -554,7 +547,7 @@
           </div>
         </div>
 
-        <ShiftVolunteerNames names={shownNames} />
+        <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} />
 
         {#if role.description}
           <div class="description">
