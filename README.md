@@ -163,12 +163,12 @@ npm run preview  # Test production build locally
 - [x] CSV exports
 - [x] Authentication
 
-### v1.1 (Planned)
-- [ ] Email sending integration (SendGrid/Resend)
-- [ ] Scheduled reminder emails
-- [ ] Email verification for signups
-- [ ] Event templates (copy from previous events)
-- [ ] Bulk role creation from CSV
+### v1.1 (Complete ✅)
+- [x] Email sending integration (Resend)
+- [x] Scheduled reminder emails (7 days and 1 day before a dated shift)
+- [x] Email verification for signups
+- [x] Copy last season's shifts into a new year
+- [x] Bulk role creation from CSV
 
 ### v2.0 (Future)
 - [ ] SMS notifications (Twilio)
@@ -176,7 +176,8 @@ npm run preview  # Test production build locally
 - [ ] Volunteer hours tracking
 - [ ] Multi-event management
 - [ ] Volunteer preferences and availability
-- [ ] Shift trading between volunteers
+- [ ] Reusable event templates
+- [x] Shift hand-off to a named volunteer
 
 ## 🤝 Contributing
 

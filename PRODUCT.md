@@ -40,9 +40,14 @@ Confirmed:
 - Guest signup, magic-link sign-in, and sign-out. Roles are `volunteer`, `volunteer_leader`, and `admin`.
 - One emergency contact, readable by the volunteer and by administrators and volunteer leaders in staff workflows.
 - Waiver gating. Volunteers declare age. A minor needs a guardian signature before the seat is confirmed. Waivers collected before age declarations require renewal. Administrators can email a reminder to everyone with a confirmed signup who still needs the current waiver, or to one person.
-- Cancellation of a volunteer's own assignment.
+- Cancellation of a volunteer's own assignment. The role's leader is emailed, with administrators blind-copied.
+- Shift reminder emails 7 days and 1 day before a dated shift, once the scheduler job is set up.
+- Shift hand-off to a named person, who accepts with their own account and a current waiver.
+- Opt-in public names on a shift and a page to find a friend's shift.
+- Suggested open shifts on My Signups when a volunteer has nothing upcoming, with a shift they worked before listed first.
+- A calendar file for a confirmed, dated shift from the confirmation screen or My Signups.
 - Leader domains, domain invites, shift rosters, and emergency-contact visibility for assigned domains.
-- Administrator shift management, critical spots, volunteer history, season rollover, CSV roster export, and NICA team roster PDFs.
+- Administrator shift management, bulk shift creation from CSV, waiver reminder emails, critical spots, volunteer history, season rollover with copying of last season's shifts, CSV roster export, and NICA team roster PDFs.
 - Kids' clinic registration with the clinic waiver, with a visible warning when the confirmation email does not send.
 - Website messages as the source of published public copy named above.
 - Theme choice stored in the browser. Dark is the default.
@@ -54,8 +59,7 @@ Constraints:
 - Do not invent a club or an event that has not been named. A club may add an event it names, including a club other than the Berkeley Bicycle Club.
 - Adding a club's event is in scope and not built. The app has no event record and no screen for a club to create one. Shifts, waivers, the kids' clinic, and NICA exports belong to the Berkeley Omnium until that work exists. `README.md` still lists multi-event management under future ideas.
 - Passkey sign-in is not a capability. Nothing in the app reads passkey or WebAuthn settings.
-- Calendar export is described in `README.md` and was not found as a shipped flow. Do not treat it as a capability.
-- These are listed as future ideas in `README.md` and are not current product: SMS, QR check-in, volunteer-hour tracking, preference and availability profiles, shift trading, event templates, and bulk role creation from CSV.
+- These are listed as future ideas in `README.md` and are not current product: SMS, QR check-in, volunteer-hour tracking, and preference and availability profiles. Reusable event templates beyond copying last season's shifts are in the feature backlog.
 
 ## Brand Commitments
 

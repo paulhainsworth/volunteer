@@ -14,9 +14,10 @@ Production runs `main` from December 8. The 2027 season is open: the event year,
 | Hosted race-day rehearsal | The offline rehearsal passes. | Run the event rehearsal below on staging with test recipients. |
 | Volunteer analytics | Built and off. | Complete the [GA4 and privacy steps](docs/operations.md#volunteer-analytics-rollout), which need access to the GA4 property, then build with `VITE_VOLUNTEER_ANALYTICS=true`. |
 | Waiver for 2027 | Waivers are tracked by version, not year. 2026 signers stay covered unless an admin publishes a new version. | Organizers decide whether everyone re-signs for 2027. |
+| Verify live before race week | Built and tested offline. Not yet checked on production. | Send a waiver reminder to a test account, import a shift calendar file into Apple, Google and Outlook calendars, and confirm last season's shifts were copied and archived as expected after the 2027 rollover. |
 | Events for other clubs | In scope, not built. | Organizers confirm who creates an event and what it includes. |
 
-In review: staff contacts directory open through the 2027 race weekend ([PR #157](https://github.com/paulhainsworth/volunteer/pull/157)), shift suggestions on My Signups ([PR #158](https://github.com/paulhainsworth/volunteer/pull/158)), and one module for roster writes, which also fixes re-adding a volunteer who cancelled ([PR #159](https://github.com/paulhainsworth/volunteer/pull/159)).
+Live since December 8: staff contacts directory open through the 2027 race weekend ([PR #157](https://github.com/paulhainsworth/volunteer/pull/157)), shift suggestions on My Signups ([PR #158](https://github.com/paulhainsworth/volunteer/pull/158)), and one module for roster writes, which also fixes re-adding a volunteer who cancelled ([PR #159](https://github.com/paulhainsworth/volunteer/pull/159)).
 
 ## Current baseline
 
