@@ -84,6 +84,18 @@ test('the job index shows the race weekend, filters jobs, and counts open shifts
   expect(overflow).toBe(false);
 });
 
+test('the job index says when open shift counts fail and loads them on retry', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', { message: 'Fixture roles unavailable' }, 503);
+  await page.goto('/#/roles');
+  await expect(page.getByRole('alert')).toContainText("Open shift counts didn't load.");
+  await expect(page.getByText('No open shifts')).toHaveCount(0);
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [role] }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('1 open shift', { exact: true })).toBeVisible();
+});
+
 test('a failed shift list can be tried again', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', { message: 'Fixture roles unavailable' }, 503);
   await page.goto('/#/roles/course-marshal');

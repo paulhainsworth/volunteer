@@ -54,6 +54,7 @@
     } catch (err) {
       if (token !== loadToken) return;
       shifts = [];
+      shiftsLoaded = false;
       shiftsError = shiftListErrorMessage(err);
     } finally {
       if (token === loadToken) shiftsLoading = false;
@@ -164,6 +165,12 @@
       </div>
 
       <p class="result-count" role="status">{plural(visibleJobs.length, 'job')}</p>
+      {#if shiftsError}
+        <div class="index-alert">
+          <p class="shifts-alert" role="alert">Open shift counts didn't load. {shiftsError}</p>
+          <button type="button" class="retry" on:click={loadShifts}>Try again</button>
+        </div>
+      {/if}
 
       <div class="matrix">
         <div class="matrix-head" aria-hidden="true">
@@ -277,7 +284,7 @@
           {#if shiftsError}
             <p class="shifts-alert" role="alert">{shiftsError}</p>
             <button type="button" class="retry" on:click={loadShifts}>Try again</button>
-          {:else if shiftsLoading}
+          {:else if shiftsLoading && !shiftsLoaded}
             <p class="note">Loading open shifts…</p>
           {:else if openShifts.length === 0}
             <p class="note">No open shifts for this job right now. <a href="#/volunteer">See every open shift</a></p>
@@ -752,6 +759,8 @@
     gap: 1rem;
     position: sticky;
     top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
   }
 
   .duties,
@@ -946,6 +955,10 @@
     border: 1px solid var(--danger-border);
     border-radius: 6px;
     padding: 0.75rem 1rem;
+  }
+
+  .index-alert {
+    margin: 0 0 0.75rem;
   }
 
   .retry {
