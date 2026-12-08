@@ -210,7 +210,7 @@ At 1100px and below, the bar collapses to a logo, a 44px menu button, and an ove
 
 ## Imagery
 
-The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Photos stay off admin, signup, and roster screens.
+The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Each team in the shift list shows a small photo of its job, matched by team name in `src/lib/teamPhotos.js`; a team with no photo of its own job shows its race. Row photos are decorative because the team name labels the row, and the shift's Info window shows the same photo with alt text. Photos stay off admin, signup, and roster screens.
 
 ## Elevation & Depth
 

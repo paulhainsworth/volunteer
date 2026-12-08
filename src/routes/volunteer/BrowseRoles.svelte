@@ -7,6 +7,7 @@
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
+  import { teamPhoto } from '../../lib/teamPhotos';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -34,6 +35,7 @@
   let showExtraFilters = false;
   $: activeExtraFilters = Number(raceDayFilter !== 'all') + Number(filterDuration !== 'all');
   let selectedRole = null; // For modal
+  $: infoPhoto = teamPhoto(selectedRole?.domain?.name);
   let expandedDomains = new Set(); // Track which domains are expanded
   let domainsInitialized = false; // Track if we've initialized domains
   let isProspectiveVolunteer = false;
@@ -810,6 +812,7 @@
       {#each groupedDomainsDisplay as domain (domain.id)}
         {@const isExpanded = expandedDomains.has(domain.id)}
         {@const whenLabel = domainWhenLabel(domain)}
+        {@const photo = teamPhoto(domain.name)}
         <section class="domain-section">
           <div 
             class="domain-header clickable" 
@@ -826,6 +829,12 @@
           >
             <div class="domain-toggle">
               <span class="toggle-icon" aria-hidden="true">{isExpanded ? '▼' : '►'}</span>
+              <!-- Decorative here: the team name labels the row, and the Info window describes the photo. -->
+              <picture class="team-photo">
+                <source srcset={`${photo.src}.avif`} type="image/avif" />
+                <img src={`${photo.src}.jpg`} alt="" width="96" height="72" loading="lazy" decoding="async"
+                  style:object-position={photo.focus} />
+              </picture>
               <div class="domain-info">
                 <h2>{domain.name}</h2>
                 {#if whenLabel}
@@ -937,6 +946,11 @@
   >
       <button class="modal-close" on:click={closeModal} aria-label="Close">×</button>
       
+      <picture class="shift-photo">
+        <source srcset={`${infoPhoto.src}.avif`} type="image/avif" />
+        <img src={`${infoPhoto.src}.jpg`} alt={infoPhoto.alt} width="1200" height="675" decoding="async"
+          style:object-position={infoPhoto.focus} />
+      </picture>
       <div class="modal-header">
         <h2 id="shift-info-title">{selectedRole.name}</h2>
         <span class="status-badge {status.class}">{status.label}</span>
@@ -1316,6 +1330,38 @@
     font-size: 0.75rem;
     color: var(--text-secondary);
     min-width: 1rem;
+  }
+
+  .team-photo img {
+    display: block;
+    width: 96px;
+    height: 72px;
+    object-fit: cover;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+  }
+
+  .team-photo {
+    flex-shrink: 0;
+  }
+
+  .shift-photo img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 600px) {
+    .team-photo img {
+      width: 64px;
+      height: 48px;
+    }
   }
 
   .domain-info h2 {
