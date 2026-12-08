@@ -14,34 +14,63 @@
       }
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Berkeley Omnium Volunteer Hub</title>
-    <meta name="description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
+    <meta name="description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/" />
     <meta property="og:title" content="Berkeley Omnium Volunteer Hub" />
     <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
-    <meta property="og:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
+    <meta property="og:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/" />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Racers climbing Grizzly Peak Boulevard during the Berkeley Hills Road Race" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Berkeley Omnium Volunteer Hub" />
+    <meta name="twitter:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling." />
+    <meta name="twitter:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://volunteer.berkeleyomnium.com/#webpage",
+        "url": "https://volunteer.berkeleyomnium.com/",
+        "name": "Berkeley Omnium Volunteer Hub",
+        "description": "Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling.",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://volunteer.berkeleyomnium.com/#website",
+          "name": "Berkeley Omnium Volunteer Hub",
+          "url": "https://volunteer.berkeleyomnium.com/"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Berkeley Bicycle Club",
+          "logo": "https://volunteer.berkeleyomnium.com/bbc-logo.png"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://volunteer.berkeleyomnium.com/og-image.jpg",
+          "width": 1200,
+          "height": 630
+        }
+      }
+    </script>
   </head>
   <body>
+    <script src="/route-boot.js"></script>
+    <main id="crawl-summary">
+      <h1>Find a volunteer shift</h1>
+      <p>Help put on the Berkeley Omnium. Find a shift that fits your schedule.</p>
+      <p>Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. Your first visit asks for an emergency contact.</p>
+      <h2>Volunteer shifts</h2>
+      <p>Proceeds from the Berkeley Omnium support East Bay youth cycling. <a href="https://berkeleyomnium.com/impact">Where the proceeds go</a></p>
+    </main>
     <script>
-      (function () {
-        try {
-          var p = location.pathname.replace(/\/$/, '') || '/';
-          if (p === '/kids' && (!location.hash || location.hash === '#')) {
-            history.replaceState(null, '', '/#/kids');
-          }
-          if (p === '/contacts' && (!location.hash || location.hash === '#')) {
-            var contactsEnd = new Date('2026-04-19T23:59:59.999-07:00').getTime();
-            if (Date.now() <= contactsEnd) {
-              history.replaceState(null, '', '/#/contacts');
-            } else {
-              history.replaceState(null, '', '/#/');
-            }
-          }
-        } catch (e) {}
-      })();
+      document.getElementById('crawl-summary')?.remove();
     </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>

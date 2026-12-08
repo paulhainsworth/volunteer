@@ -77,7 +77,12 @@
   }
 
   onMount(() => {
-    redirectIfContactsExpired();
+    // Stop here once the directory has closed. With the route loaded on demand, auth is often
+    // already ready, and the sign-in redirect below would otherwise override this one.
+    if (!isContactsFeatureAvailable()) {
+      replace('/');
+      return;
+    }
     let active = true;
     void auth.waitForReady().then(({ user, profile }) => {
       if (!active) return;

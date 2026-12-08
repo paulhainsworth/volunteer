@@ -11,11 +11,35 @@
       "destination": "/"
     },
     {
+      "source": "/volunteer/",
+      "destination": "/"
+    },
+    {
       "source": "/volunteer/:path*",
       "destination": "/"
     },
     {
-      "source": "/(.*)",
+      "source": "/kids",
+      "destination": "/kids.html"
+    },
+    {
+      "source": "/kids/",
+      "destination": "/kids.html"
+    },
+    {
+      "source": "/board",
+      "destination": "/board.html"
+    },
+    {
+      "source": "/board/",
+      "destination": "/board.html"
+    },
+    {
+      "source": "/contacts",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/contacts/",
       "destination": "/index.html"
     }
   ],
