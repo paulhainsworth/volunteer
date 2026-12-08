@@ -19,6 +19,7 @@
   import { supabasePublic } from '../../lib/supabasePublic';
   import { supabase } from '../../lib/supabaseClient';
   import { jobGuide } from '../../lib/jobGuides';
+  import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   export let params = {};
 
@@ -544,6 +545,8 @@
               {meetAt}
             </div>
           {/if}
+
+          <CourseMarshalPlace {role} />
 
           <div class="detail">
             <strong>Availability:</strong>
