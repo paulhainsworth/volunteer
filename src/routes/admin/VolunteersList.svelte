@@ -24,6 +24,7 @@
     volunteerSpotsForBeneficiary
   } from '../../lib/nicaSpotMath';
   import { generateNicaTeamVolunteerPdfBlob, nicaTeamPdfFilename } from '../../lib/nicaExportPdf';
+  import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import NicaCoachesPanel from '../../lib/components/NicaCoachesPanel.svelte';
 
   let volunteerDialogs;
@@ -210,9 +211,11 @@
     }
     error = '';
 
+    // The PDF title and file name carry the event year set on Website messages.
+    const eventName = eventNameFor((await loadPublishedWebsiteMessages()).event_year);
     const runOne = async (beneficiary) => {
-      const blob = generateNicaTeamVolunteerPdfBlob(beneficiary, $affiliations, $volunteers);
-      triggerPdfDownload(blob, nicaTeamPdfFilename(beneficiary));
+      const blob = generateNicaTeamVolunteerPdfBlob(beneficiary, $affiliations, $volunteers, eventName);
+      triggerPdfDownload(blob, nicaTeamPdfFilename(beneficiary, eventName));
     };
 
     nicaPdfLoading = true;

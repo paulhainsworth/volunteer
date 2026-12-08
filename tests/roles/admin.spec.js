@@ -87,8 +87,11 @@ test('dashboard waiver shortcut selects eligible recipients without starting a s
   await expect(page.getByLabel('Subject')).toHaveValue('');
   await page.getByRole('button', { name: 'Send Email to 1 Recipient' }).click();
   await expect(page.getByText('Subject and body are required')).toBeVisible();
+  // The template names the event with the year set on Website messages.
+  backend.reply('GET', '/rest/v1/website_messages', { event_year: 2027 });
   await page.getByRole('button', { name: 'Use waiver reminder template' }).click();
-  await expect(page.getByLabel('Subject')).toHaveValue(/waiver/i);
+  await expect(page.getByLabel('Subject')).toHaveValue('Action required: Sign the volunteer waiver for the 2027 Berkeley Omnium');
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue(/volunteer at the 2027 Berkeley Omnium/);
   expect(backend.calls('POST', '/functions/v1/send-magic-link')).toBe(0);
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 });
