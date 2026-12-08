@@ -155,6 +155,10 @@ Apply the [shift reminder migration](../supabase/migrations/20261130000000_add_s
 
 Apply the [shift hand-off migration](../supabase/migrations/20261130000100_add_shift_handoffs.sql) after the shift reminder migration. It adds `shift_handoffs`, the create, cancel, look-up, and accept functions, and the `handoff_invite` and `handoff_accepted` branches of `claim_volunteer_mail`. Redeploy `send-email` for the new templates, then promote the frontend with the `/handoff/:id` route. Acceptance cancels the giver's signup and confirms the recipient in one transaction, and requires the recipient to sign in with the invited address and hold a waiver that covers the shift date. To rehearse, offer a test shift from one fixture account to another, accept it after signing the waiver, and confirm the roster and both emails.
 
+## Cancellation notice recipients
+
+When a volunteer cancels, the role's leader gets the notice. A role with no leader notifies no one unless organizer addresses are set. To copy organizers on every cancellation, set the `send-email` secret: `supabase secrets set CANCELLATION_NOTICE_EMAILS=first@example.org,second@example.org --project-ref <ref>`. Apply migration `20261208120000` and redeploy `send-email` together; the old function sends nothing for a role without a leader.
+
 ## Generic email rollout
 
 Apply the [volunteer notification migration](../supabase/migrations/20261118000700_bind_volunteer_mail_to_activity.sql) before deploying `send-email`. The function verifies the sender, chooses templates and recipients from recent signup or waiver activity, and claims each notification once. Generic organizer mail requires an administrator or volunteer-leader session.
