@@ -82,7 +82,7 @@ Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "dashboar
 
 ## Offline race-day rehearsal
 
-The [phone volunteer rehearsal](tests/rehearsals/volunteer-race-day.spec.js) follows the volunteer row in the [operations guide](docs/operations.md#race-day-workflow-checks). It opens the shift list, requests a sign-in link, completes emergency-contact setup, signs the waiver, and checks that the signup persists after reload. The public cards show open spots directly. Cancellation must remove the assignment and return the spot to the public list. The browser uses a synthetic session and intercepts database and mail requests.
+The [phone volunteer rehearsal](tests/rehearsals/volunteer-race-day.spec.js) follows the volunteer row in the [operations guide](docs/operations.md#race-day-workflow-checks). It opens the shift list, requests a sign-in link, returns to the shift list, adds an emergency contact and signs the waiver on the signup form, and checks that the signup persists after reload. The public cards show open spots directly. Cancellation must remove the assignment and return the spot to the public list. The browser uses a synthetic session and intercepts database and mail requests.
 
 Run `npx --no-install playwright test tests/rehearsals --trace on` to save a trace and a screenshot for each completed step. Hosted migration state, actual email delivery, and scheduler behavior require the approved staging environment.
 

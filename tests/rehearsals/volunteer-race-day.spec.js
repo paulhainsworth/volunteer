@@ -41,9 +41,10 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
   backend.handle('POST', '/rest/v1/rpc/confirm_volunteer_signup', (request) => {
     expect(request.postDataJSON()).toMatchObject({
       p_role_id: role.id,
-      p_consent: null,
+      p_consent: { version: 1, is_minor: false, signature_name: 'Test Volunteer' },
     });
-    expect(currentWaiver).toBe(true);
+    expect(emergencyContact).toBe('Fixture Contact');
+    currentWaiver = true;
     const signup = { id: 'fixture-assignment', role_id: role.id, status: 'confirmed', role };
     assignments.push(signup);
     return { body: { signup, created: true } };
@@ -73,7 +74,7 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
     await evidence('2-sign-in-request');
   });
 
-  await test.step('3. Complete emergency-contact and waiver steps when prompted', async () => {
+  await test.step('3. Follow the link back to the shift list', async () => {
     // Exercise the real callback route with a synthetic session in place of provider delivery.
     const session = fixtureSession();
     const callback = new URLSearchParams({
@@ -85,22 +86,18 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
     });
     await page.goto('about:blank');
     await page.goto(`/#${callback}`);
-    await expect(page).toHaveURL(/#\/onboarding$/);
-    await page.getByLabel('Emergency Contact Name').fill('Fixture Contact');
-    await page.getByLabel('Emergency Contact Phone').fill('5550100');
-    await page.getByLabel('Relationship').selectOption('Friend');
-    await page.getByRole('button', { name: 'Complete Setup & Get Started' }).click();
-    await expect(page.getByRole('heading', { name: 'Liability Waiver' })).toBeVisible();
-    await page.getByRole('radio', { name: 'I am 18 or older today' }).check();
-    await page.getByLabel('Digital signature (full name)').fill('Test Volunteer');
-    await page.getByRole('checkbox', { name: /I have read and agree/ }).check();
-    await evidence('3-waiver');
-    await page.getByRole('button', { name: 'Sign waiver' }).click();
     await expect(page).toHaveURL(/#\/volunteer$/);
+    await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
+    await evidence('3-shift-list');
   });
 
-  await test.step('4. Sign up', async () => {
+  await test.step('4. Sign up with an emergency contact and the waiver', async () => {
     await page.goto(`/#/signup/${role.id}`);
+    await page.getByLabel(/Emergency Contact Name/).fill('Fixture Contact');
+    await page.getByLabel(/Emergency Contact Phone/).fill('5550100');
+    await expect(page.getByLabel('Digital Signature (Full Name)')).toHaveValue('Test Volunteer');
+    await page.getByRole('checkbox', { name: /I have read and agree/ }).check();
+    await evidence('4-signup-form');
     await page.getByRole('button', { name: 'Confirm Signup' }).click();
     await expect(page.getByText("You're all set!")).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add to Calendar' })).toBeVisible();

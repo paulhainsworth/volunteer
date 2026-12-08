@@ -79,17 +79,15 @@
             // A hand-off link opened before sign-in takes priority over the default landing page.
             const pendingHandoff = takePendingHandoff();
             const handoffRoute = pendingHandoff ? `/handoff/${pendingHandoff}` : null;
-            if (needsOnboarding) {
-              if (signupRoute) {
-                sessionStorage.setItem('postOnboardingRoute', signupRoute);
-              } else if (handoffRoute) {
-                sessionStorage.setItem('postOnboardingRoute', handoffRoute);
-              } else if (postLogin === 'waiver') {
-                sessionStorage.setItem('postOnboardingRoute', '/volunteer/waiver');
-              }
-              await replace('/onboarding');
-            } else if (signupRoute) {
+            if (signupRoute) {
+              // The signup form asks for an emergency contact when the profile has none.
               await replace(signupRoute);
+            } else if (needsOnboarding && (handoffRoute || postLogin === 'waiver')) {
+              sessionStorage.setItem('postOnboardingRoute', handoffRoute ?? '/volunteer/waiver');
+              await replace('/onboarding');
+            } else if (needsOnboarding) {
+              // Browse first; the emergency contact is asked for when taking a shift.
+              await replace('/volunteer');
             } else if (handoffRoute) {
               await replace(handoffRoute);
             } else if (postLogin === 'waiver') {

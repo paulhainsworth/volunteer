@@ -33,7 +33,7 @@ Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600
 | Role | Rehearsal |
 | --- | --- |
 | Organizer | Import a representative roles CSV, review the public list and fill counts, assign a leader to a domain, and verify the intended notification arrives. See the [CSV format](../CSV_FORMAT.md) and [domain guide](../DOMAINS_USAGE_GUIDE.md). |
-| Volunteer | Open the volunteer list, request a magic link, complete emergency-contact and waiver steps when prompted, and sign up. Check that the confirmation offers a calendar file for a dated shift. Open My Signups, reload, and cancel a test assignment. Check both roster and capacity after cancellation. |
+| Volunteer | Open the volunteer list, request a magic link, and sign up with an emergency contact and the waiver on the signup form. Check that the confirmation offers a calendar file for a dated shift. Open My Signups, reload, and cancel a test assignment. Check both roster and capacity after cancellation. |
 | Returning volunteer | Open a shift while signed out and request a sign-in link using a test account with a saved profile. Follow the email link, check that the same shift opens with the saved phone number, and confirm the signup. |
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |

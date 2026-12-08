@@ -14,6 +14,7 @@
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
   import { supabasePublic } from '../../lib/supabasePublic';
+  import { supabase } from '../../lib/supabaseClient';
   import { jobGuide } from '../../lib/jobGuides';
 
   export let params = {};
@@ -58,6 +59,13 @@
   let guestInvalidField = '';
   let awaitingVerification = false;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  // Emergency contact for a signed-in volunteer whose profile has none yet.
+  let emergencyName = '';
+  let emergencyPhone = '';
+  let emergencyRelationship = '';
+  // A profile that hasn't loaded is not treated as missing a contact, so a saved one is never overwritten.
+  $: needsEmergencyContact = isAuthenticated && !!$auth.profile && !$auth.profile.emergency_contact_name;
 
   // Consent for the signed-in confirmation step
   let isMinor = false;
@@ -324,6 +332,16 @@
       return;
     }
 
+    if (!profile) {
+      error = "Your profile didn't load. Refresh the page and try again.";
+      return;
+    }
+
+    if (needsEmergencyContact && (!emergencyName.trim() || !emergencyPhone.trim())) {
+      error = 'Enter an emergency contact name and phone';
+      return;
+    }
+
     if ((needsWaiver || showWaiverForDemo) && !waiverAgreed) {
       error = 'You must agree to the waiver to continue';
       return;
@@ -359,6 +377,22 @@
     const submittedShift = shiftLoad;
 
     try {
+      if (needsEmergencyContact) {
+        const { error: contactError } = await supabase
+          .from('profiles')
+          .update({
+            emergency_contact_name: emergencyName.trim(),
+            emergency_contact_phone: emergencyPhone.trim(),
+            emergency_contact_relationship: emergencyRelationship || null
+          })
+          .eq('id', user.id)
+          .select('id')
+          .single();
+        // .single() fails when no row was updated, so a seat is never confirmed without a saved contact.
+        if (contactError) throw new Error('Your emergency contact could not be saved. Try again.');
+        await auth.hydrateFromSession();
+      }
+
       const consent = needsWaiver ? {
         version: $waiverStore.version,
         signature_name: isMinor ? minorAssent.trim() || null : signatureName,
@@ -595,6 +629,34 @@
               <small>Optional - we may use this to contact you on event day</small>
             </div>
           </div>
+
+          {#if needsEmergencyContact}
+            <div class="form-section">
+              <h3>Emergency Contact</h3>
+              <p class="form-hint">Organizers use this only if something happens to you on race day.</p>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="signup-emergency-name">Emergency Contact Name *</label>
+                  <input type="text" id="signup-emergency-name" bind:value={emergencyName} autocomplete="off"
+                    placeholder="Full name" required disabled={submitting} />
+                </div>
+                <div class="form-group">
+                  <label for="signup-emergency-phone">Emergency Contact Phone *</label>
+                  <input type="tel" id="signup-emergency-phone" bind:value={emergencyPhone} autocomplete="off"
+                    placeholder="(555) 987-6543" required disabled={submitting} />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="signup-emergency-relationship">Relationship (optional)</label>
+                <select id="signup-emergency-relationship" bind:value={emergencyRelationship} disabled={submitting}>
+                  <option value="">Select relationship...</option>
+                  {#each ['Spouse', 'Partner', 'Parent', 'Child', 'Sibling', 'Friend', 'Coworker', 'Other'] as relationship}
+                    <option value={relationship}>{relationship}</option>
+                  {/each}
+                </select>
+              </div>
+            </div>
+          {/if}
 
           {#if needsWaiver || showWaiverForDemo}
             <div class="form-section waiver-section">
@@ -1115,6 +1177,12 @@
   .guest-signup input[aria-invalid='true'],
   .guest-signup select[aria-invalid='true'] {
     border-color: var(--danger-border);
+  }
+
+  .form-hint {
+    margin: 0 0 1rem;
+    color: var(--text-secondary);
+    text-wrap: pretty;
   }
 
   .form-row {
