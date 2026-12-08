@@ -80,6 +80,8 @@ The disposable [database rehearsal](../tests/database/migrations.spec.js) verifi
 
 When escalating, include the environment, release commit, affected flow, timestamp with time zone, and a redacted description of the observed outcome.
 
+Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intended frontend origin and that Supabase Auth allows the full callback URL. Open that frontend before rehearsing sign-in. A successful email request or generated link can still point to a deployment that no longer serves the app.
+
 ## Notification monitoring
 
 Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
