@@ -9,6 +9,7 @@ const routes = [
   { path: '/auth/login', ready: 'Sign In' },
   { path: '/volunteer', ready: role.name },
   { path: '/signup/:id', ready: role.name },
+  { path: '/roles/course-marshal', ready: 'Duties' },
   { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },
   { path: '/profile', account: 'volunteer', ready: 'Emergency Contact Name' },

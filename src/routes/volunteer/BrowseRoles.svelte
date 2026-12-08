@@ -878,9 +878,11 @@
                     </div>
                   {/if}
                 </div>
-                <a class="job-guide" href={guide.url} target="_blank" rel="noopener"
-                  aria-label={guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
-                  {guide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+                <a class="job-guide" href={guide.url}
+                  target={guide.page ? undefined : '_blank'}
+                  rel={guide.page ? undefined : 'noopener'}
+                  aria-label={guide.page ? `What this job involves: ${guide.job}` : (guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+                  {guide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !guide.page}<span aria-hidden="true"> ↗</span>{/if}
                 </a>
               </div>
 
@@ -1021,9 +1023,11 @@
                         </div>
                       {/if}
                     </div>
-                    <a class="job-guide" href={guide.url} target="_blank" rel="noopener"
-                      aria-label={guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
-                      {guide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+                    <a class="job-guide" href={guide.url}
+                      target={guide.page ? undefined : '_blank'}
+                      rel={guide.page ? undefined : 'noopener'}
+                      aria-label={guide.page ? `What this job involves: ${guide.job}` : (guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+                      {guide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !guide.page}<span aria-hidden="true"> ↗</span>{/if}
                     </a>
                   </div>
 
@@ -1052,6 +1056,7 @@
       {/each}
     </div>
   {/if}
+  <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
 </div>
 
 {#if selectedRole}
@@ -1138,9 +1143,11 @@
             <p>{selectedRole.description}</p>
           </div>
         {/if}
-        <a class="job-guide" href={infoGuide.url} target="_blank" rel="noopener"
-          aria-label={infoGuide.job ? `What this job involves: ${infoGuide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab'}>
-          {infoGuide.job ? 'What this job involves' : 'See all volunteer jobs'}<span aria-hidden="true"> ↗</span>
+        <a class="job-guide" href={infoGuide.url}
+          target={infoGuide.page ? undefined : '_blank'}
+          rel={infoGuide.page ? undefined : 'noopener'}
+          aria-label={infoGuide.page ? `What this job involves: ${infoGuide.job}` : (infoGuide.job ? `What this job involves: ${infoGuide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+          {infoGuide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !infoGuide.page}<span aria-hidden="true"> ↗</span>{/if}
         </a>
       </div>
 
@@ -1298,6 +1305,16 @@
   .jobs-link a:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
+  }
+
+  .roles-index-link {
+    margin: 1.5rem 0 2rem;
+  }
+
+  .roles-index-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .header.embedded {

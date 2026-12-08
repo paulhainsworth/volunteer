@@ -1,0 +1,413 @@
+// Published job facts copied from https://berkeleyomnium.com/volunteer/roles on 2026-12-08.
+// Summaries and duty lines are that page's text. It has no sag or HAM radio job.
+
+export const roleGroups = [
+  {
+    "name": "Both races",
+    "ids": [
+      "course-setup",
+      "course-marshal",
+      "registration",
+      "results",
+      "prize-support",
+      "volunteer-food",
+      "food-vendors",
+      "photographer",
+      "videographer",
+      "course-teardown",
+      "course-cleanup",
+      "race-sweep",
+      "course-prep",
+      "loading",
+      "flyering",
+      "marketing",
+      "sponsor-outreach",
+      "race-planning",
+      "extra-hands",
+      "truck-unload"
+    ]
+  },
+  {
+    "name": "BHRR",
+    "ids": [
+      "bhrr-parking",
+      "feed-zone",
+      "follow-car",
+      "full-race-follow-car"
+    ]
+  },
+  {
+    "name": "BSC",
+    "ids": [
+      "announcer",
+      "kids-race",
+      "kids-clinic"
+    ]
+  }
+];
+
+export const rolePages = {
+  "course-setup": {
+    "name": "Course setup",
+    "summary": "Put the course in place before the first field rolls out: cones, signs, course equipment and the areas racers check in at.",
+    "when": "Race morning",
+    "days": "Saturday: road race, Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "At the road race, set out signs and cones at the junctions and park entrances around the 18.76-mile Three Bears loop. The 2024 set-up plan used Caution Bike Race and Flagman Ahead signs, barricades and a lot of cones.",
+      "At the criterium, help get the four-corner course beside Ohlone Park ready, from the start/finish on Hearst Avenue to the corners.",
+      "Put up the registration and results areas: tables, canopies and whatever else needs carrying."
+    ]
+  },
+  "course-marshal": {
+    "name": "Course marshal",
+    "summary": "Stand at an assigned spot where the course meets everyone else, watch for the race and help keep people out of its way.",
+    "when": "During racing",
+    "days": "Saturday: road race, Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Go to your assigned spot: a junction, a driveway, a park entrance or a pedestrian crossing.",
+      "Watch for the race and let drivers, people walking and spectators nearby know it's coming.",
+      "Keep spectators off the road at the road race and behind the barriers at the criterium.",
+      "At the criterium, help people cross the course only at the marked crossings, when it's clear.",
+      "Report anything that could put riders at risk, like debris or a car on course, the way your instructions tell you to."
+    ]
+  },
+  "registration": {
+    "name": "Registration",
+    "summary": "Check racers in, get them their numbers and point them to wherever they need to be next.",
+    "when": "Race morning, During racing",
+    "days": "Saturday: road race, Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Check racers in at the registration table.",
+      "Hand racers their numbers.",
+      "Help racers entering on the day get through the paperwork.",
+      "Answer the questions every racer asks: where's staging, where are the toilets, when does my field go.",
+      "Keep the line moving when every field shows up at once."
+    ]
+  },
+  "results": {
+    "name": "Results and timing",
+    "summary": "Help the results team keep track of every racer and get results out, working alongside the race officials.",
+    "when": "During racing, After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "Experience needed",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Help enter and check racer information in the results system.",
+      "Support timing and results while races are running.",
+      "Send racers with results questions to the right person."
+    ]
+  },
+  "prize-support": {
+    "name": "Prizes and podiums",
+    "summary": "Sort the prizes, keep track of which places get what and help get them to the right racers.",
+    "when": "During racing, After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "Helps to understand racing",
+    "firstTime": "Yes",
+    "duties": [
+      "Sort sponsor prizes by race and place before the podiums start.",
+      "Keep the list of which prizes go to which places in which fields.",
+      "Help podiums run on time by having the right racers and prizes ready."
+    ]
+  },
+  "volunteer-food": {
+    "name": "Volunteer food",
+    "summary": "Plan the food and water for the volunteer crews, then get it to them on race day.",
+    "when": "Before race weekend, Race morning, During racing",
+    "days": "Before race weekend, Saturday: road race, Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Help work out how much food and water the volunteer crews need, and when.",
+      "Pick up the food and set it out for volunteers.",
+      "Take food and water to volunteers who can't leave their spots, like marshals and the feed zone crew."
+    ]
+  },
+  "food-vendors": {
+    "name": "Food vendor coordination",
+    "summary": "Line up the food trucks and vendors that feed racers and spectators, and help them get set up on race day.",
+    "when": "Weeks before, Race morning",
+    "days": "Before race weekend, Saturday: road race, Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Find and confirm food trucks or vendors for each race.",
+      "Send vendors what they need to know ahead of time: when to arrive, where to set up and when racing runs.",
+      "Meet vendors on race morning and show them their spot.",
+      "Be the person a vendor calls if something comes up."
+    ]
+  },
+  "photographer": {
+    "name": "Photographer",
+    "summary": "Photograph race weekend: the racing, and the people and work that make it happen.",
+    "when": "Race morning, During racing, After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Shoot the racing, from the climbs at the road race to the corners at the criterium.",
+      "Get the pictures nobody else takes: a first-time racer pinning on a number, a junior warming up, a marshal at an intersection, kids at the skills clinic, volunteers loading the truck, teams hanging around after racing.",
+      "Cover the podiums, sponsors and the crowd."
+    ]
+  },
+  "videographer": {
+    "name": "Videographer",
+    "summary": "Film race weekend for short videos and reels: the racing, and the people and work around it.",
+    "when": "Race morning, During racing, After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Film the racing: attacks on the climbs at the road race, corners and sprints at the criterium.",
+      "Get the clips that tell the rest of the story: registration on race morning, a marshal's view, the kids race, the truck getting loaded.",
+      "Grab short reactions from racers and volunteers who are happy to talk.",
+      "Share your footage for race recaps and social posts."
+    ]
+  },
+  "course-teardown": {
+    "name": "Course teardown",
+    "summary": "Take the course back down after the last race and get everything back in the truck.",
+    "when": "After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Collect the signs and cones from around the course.",
+      "Take down the start/finish, registration and results areas, from tables to canopies.",
+      "At the criterium, help clear the course so the streets can reopen.",
+      "Load everything back into the truck."
+    ]
+  },
+  "course-cleanup": {
+    "name": "Course cleanup",
+    "summary": "Pick up what a race leaves behind so the course and venue look the way we found them.",
+    "when": "After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Walk the course and venue picking up trash, dropped bottles, gel wrappers, zip ties and tape.",
+      "Check the registration, finish and feed areas once they're packed up.",
+      "Get it all bagged and into the right bins."
+    ]
+  },
+  "race-sweep": {
+    "name": "Race sweep",
+    "summary": "Come through behind the last riders so the race knows the course behind them is clear.",
+    "when": "During racing",
+    "days": "Saturday: road race, Sunday: criterium",
+    "experience": "Experience needed",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Follow behind the last riders on course.",
+      "Note riders who have stopped and pass that on the way you're instructed to.",
+      "Let the race know when the course behind you is clear."
+    ]
+  },
+  "course-prep": {
+    "name": "Course prep days",
+    "summary": "Help on the course prep days in the lead-up to race weekend, getting the courses ready before anyone races them.",
+    "when": "Weeks before",
+    "days": "Before race weekend",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Join a prep day before race weekend.",
+      "Work on whatever the courses need that year, alongside the organizers who plan them."
+    ]
+  },
+  "loading": {
+    "name": "Loading the truck",
+    "summary": "Before race weekend, everything the races need goes into the truck. You help put it there.",
+    "when": "Before race weekend",
+    "days": "Before race weekend",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Carry and load course equipment: cones, signs and barricades.",
+      "Load the tables, canopies and supplies that registration and results run on.",
+      "Pack it so the setup crews can find things on race morning."
+    ]
+  },
+  "flyering": {
+    "name": "Flyers and posters",
+    "summary": "Get the word out in the weeks before race weekend, in places where cyclists and Berkeley neighbors will see it.",
+    "when": "Weeks before",
+    "days": "Before race weekend",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Drop flyers or posters at bike shops, cafés and other local businesses that say yes.",
+      "Bring flyers to club rides and cycling events.",
+      "Post on community boards that are meant for it."
+    ]
+  },
+  "marketing": {
+    "name": "Marketing and club outreach",
+    "summary": "Help racers, volunteers, sponsors and neighbors hear about the Berkeley Omnium in the weeks and months before it happens.",
+    "when": "Weeks before",
+    "days": "Before race weekend",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Write, design or schedule social posts and race-week updates.",
+      "Reach out to cycling clubs and teams about racing and volunteering.",
+      "Promote the race's sponsors in posts and race-week updates.",
+      "Make content: short videos, photos, race previews."
+    ]
+  },
+  "sponsor-outreach": {
+    "name": "Sponsor outreach",
+    "summary": "Help find and look after the businesses that back the races, from Berkeley shops to cycling brands.",
+    "when": "Weeks before",
+    "days": "Before race weekend",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Introduce the Berkeley Omnium to businesses you know, from Berkeley shops and cafés to cycling brands.",
+      "Help follow up on sponsorship conversations with the organizing committee.",
+      "Line up product for prizes, the feed zone or the kids race.",
+      "Help make sure sponsors get what was agreed on race weekend."
+    ]
+  },
+  "race-planning": {
+    "name": "Race planning and projects",
+    "summary": "Take on a piece of the race to plan or improve, at any time of year.",
+    "when": "Weeks before",
+    "days": "Before race weekend",
+    "experience": "Helps to understand racing",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Work out what needs to happen for part of race weekend, and when.",
+      "Improve a process, like volunteer scheduling, check-in or race-morning communication.",
+      "Coordinate a project with the organizing committee and other volunteers.",
+      "Spot what went wrong last time and help turn ideas into changes on race weekend."
+    ]
+  },
+  "extra-hands": {
+    "name": "Extra hands",
+    "summary": "Tell us when you're free and help wherever race weekend needs someone.",
+    "when": "Race morning, During racing, After racing",
+    "days": "Saturday: road race, Sunday: criterium, After racing",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Fill gaps on the day: another marshal, another pair of hands at registration, a supply run.",
+      "Find the missing table. Find the zip ties."
+    ]
+  },
+  "truck-unload": {
+    "name": "Unloading the truck",
+    "summary": "The day after the criterium, unload the race equipment and put it away so it's ready for next year.",
+    "when": "The day after",
+    "days": "The day after",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Unload the equipment from the truck.",
+      "Put it back in storage, organized so it's easy to find next time.",
+      "Check items back in and note anything damaged or missing."
+    ]
+  },
+  "bhrr-parking": {
+    "name": "Parking",
+    "summary": "Help racers arriving at Orinda BART park and find registration and staging.",
+    "when": "Race morning",
+    "days": "Saturday: road race",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Point arriving racers toward the parking areas at Orinda BART.",
+      "Help keep the registration and staging area clear of parked cars.",
+      "Answer the first questions of the morning: where's registration, where are the toilets, where do we stage."
+    ]
+  },
+  "feed-zone": {
+    "name": "Feed zone",
+    "summary": "Hand up neutral bottles to racers and help keep the road race feed zone organized and safe.",
+    "when": "During racing",
+    "days": "Saturday: road race",
+    "experience": "Helps to understand racing",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Hand up neutral bottles to racers who want one, while supplies last.",
+      "Help keep feeders organized. Teammates, friends and family can hand bottles to their own racers here.",
+      "Keep spectators who aren't feeding out of the way.",
+      "Collect dropped and tossed bottles once a group has gone through."
+    ]
+  },
+  "follow-car": {
+    "name": "Follow car driver",
+    "summary": "Drive in the race caravan behind a group of racers on the Three Bears loop.",
+    "when": "During racing",
+    "days": "Saturday: road race",
+    "experience": "Experience needed",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Drive your assigned position in the caravan behind a group of racers.",
+      "Follow the race officials' and organizers' instructions for the whole drive.",
+      "Keep your full attention on the road, the riders and those instructions."
+    ]
+  },
+  "full-race-follow-car": {
+    "name": "Full-race follow car",
+    "summary": "A follow-car assignment that stays in the caravan for the full race distance.",
+    "when": "During racing",
+    "days": "Saturday: road race",
+    "experience": "Experience needed",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Everything a follow car driver does, for the full race.",
+      "Stay focused through a long drive with riders around the car."
+    ]
+  },
+  "announcer": {
+    "name": "Announcer",
+    "summary": "Call the criterium on the mic: who's off the front, the primes, the chase and the final sprint.",
+    "when": "During racing",
+    "days": "Sunday: criterium",
+    "experience": "Helps to understand racing",
+    "firstTime": "Better with experience",
+    "duties": [
+      "Call the racing for spectators: breakaways, chases, primes and the sprint.",
+      "Announce primes and thank the sponsors putting them up.",
+      "Tell the crowd what's racing now and what's up next.",
+      "Help with announcements around the kids race."
+    ]
+  },
+  "kids-race": {
+    "name": "Kids race helper",
+    "summary": "Help kids line up, ride and finish their own race on the Berkeley Streets course, and cheer like it's the final sprint.",
+    "when": "During racing",
+    "days": "Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Help families find kids race check-in at registration.",
+      "Help get kids lined up at the start.",
+      "Stand along the course while they ride.",
+      "Cheer. Loudly."
+    ]
+  },
+  "kids-clinic": {
+    "name": "Kids skills clinic helper",
+    "summary": "Help the clinic leaders run a free skills session for young riders, from setting up to cheering them on.",
+    "when": "During racing",
+    "days": "Sunday: criterium",
+    "experience": "No cycling experience needed",
+    "firstTime": "Yes",
+    "duties": [
+      "Help set up the clinic area before it starts.",
+      "Point families to the clinic and help kids get ready to ride.",
+      "Make sure every rider has a helmet on.",
+      "Help the clinic leaders keep things moving, and encourage the kids.",
+      "Pack up afterward."
+    ]
+  }
+};
