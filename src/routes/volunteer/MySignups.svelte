@@ -1,5 +1,8 @@
 <script>
   import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
+  import ShiftSuggestions from '../../lib/components/ShiftSuggestions.svelte';
+  import { suggestShifts } from '../../lib/shiftSuggestions';
+  import { roles as rolesStore } from '../../lib/stores/roles';
   import { fetchMyShiftNameSharing } from '../../lib/shiftNameSharing';
   import { onDestroy, onMount } from 'svelte';
   import { signups as signupsStore } from '../../lib/stores/signups';
@@ -38,6 +41,8 @@
   let handoffEmail = '';
   let handoffError = '';
   let sendingHandoff = false;
+  /** Open shifts offered when the volunteer has nothing upcoming. */
+  let suggestions = [];
 
   function captureFocus() {
     if (showCancelModal || showContactLeaderModal) return;
@@ -126,6 +131,12 @@
         }).catch(() => {});
       }
       await refreshPendingHandoffs();
+      if (!mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
+        // Suggestions are optional: a failed load leaves the page as it was.
+        void rolesStore.fetchRoles().then((roles) => {
+          if (active) suggestions = suggestShifts(roles || [], mySignups);
+        }).catch(() => {});
+      }
       // Volunteers are redirected above; staff are only prompted when they have a shift to work.
       if (profile.role !== 'volunteer' && mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
         staffNeedsWaiver = await waiverStore.checkWaiverStatus().then((status) => status.needsToSign, () => false);
@@ -294,8 +305,11 @@
     <div class="empty">
       <h2>No signups yet</h2>
       <p>You haven't signed up for a shift yet.</p>
-      <a href="#/volunteer" class="btn btn-primary">Find a shift</a>
+      {#if !suggestions.length}
+        <a href="#/volunteer" class="btn btn-primary">Find a shift</a>
+      {/if}
     </div>
+    <ShiftSuggestions {suggestions} />
   {:else}
     {#if upcomingSignups.length > 0}
       <section class="signups-section">
@@ -400,6 +414,10 @@
           {/each}
         </div>
       </section>
+    {/if}
+
+    {#if upcomingSignups.length === 0}
+      <ShiftSuggestions {suggestions} heading="Back for another year?" />
     {/if}
 
     {#if pastSignups.length > 0}
