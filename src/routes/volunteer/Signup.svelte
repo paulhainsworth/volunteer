@@ -36,6 +36,8 @@
   let otherShiftsLoaded = false;
   // Every shift in the list, used to work out race dates for a season without published ones.
   let allShifts = [];
+  // Shifts the signed-in volunteer already holds stay out of the open shift list.
+  let heldRoleIds = new Set();
   let shiftLoad = 0;
   const OTHER_SHIFT_LIMIT = 8;
 
@@ -131,6 +133,7 @@
         await loadAuthenticatedData();
         if (token !== shiftLoad) return;
         const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
+        heldRoleIds = new Set(mySignups.map((s) => s.role_id));
         alreadySignedUp = mySignups.some((s) => s.role_id === id || s.role?.id === id);
       }
       loadOtherShifts(next, token);
@@ -161,6 +164,7 @@
     (async () => {
       await loadAuthenticatedData();
       const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
+      heldRoleIds = new Set(mySignups.map((s) => s.role_id));
       alreadySignedUp = mySignups.some((s) => s.role_id === roleId || s.role?.id === roleId);
     })();
   }
@@ -210,7 +214,7 @@
     try {
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
-        .select('id, name, event_date, completion_month, start_time, end_time, positions_total')
+        .select('id, name, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
       if (token !== shiftLoad) return;
@@ -246,7 +250,7 @@
     document.getElementById('other-shifts')?.scrollIntoView({ block: 'start' });
   }
 
-  $: otherShiftGroups = groupOtherShifts(otherShifts);
+  $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
   $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
 
   function firstGuestIssue() {
@@ -391,7 +395,7 @@
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
     </div>
   {:else if success}
-    <div class="success-card">
+    <div class="success-card" role="status">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
       <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>

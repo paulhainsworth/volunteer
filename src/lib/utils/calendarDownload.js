@@ -11,6 +11,7 @@ export function downloadRoleCalendar(role, { uid } = {}) {
   a.href = url;
   a.download = `${role.name.replace(/\s+/g, '-')}.ics`;
   a.click();
-  URL.revokeObjectURL(url);
+  // Some Safari versions drop the download if the URL is revoked in the same task.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
 }

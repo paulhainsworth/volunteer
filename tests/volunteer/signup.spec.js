@@ -156,6 +156,26 @@ test('a road race signup suggests a shift at the criterium and opens the list on
   await expect(page.getByRole('button', { name: /BSC/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('shifts the volunteer already holds stay out of the open shift list', async ({ page, backend }) => {
+  const held = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Held shift' };
+  const open = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'Open shift' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [
+      { id: 'fixture-signup', role_id: role.id, status: 'confirmed', role },
+      { id: 'fixture-held', role_id: held.id, status: 'confirmed', role: held },
+    ],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.get('id') ? role : [role, held, open],
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto(`/#/signup/${role.id}`);
+  const list = page.getByRole('region', { name: 'Shifts that still need people' });
+  await expect(list.getByRole('link', { name: /Open shift/ })).toBeVisible();
+  await expect(list.getByRole('link', { name: /Held shift/ })).toHaveCount(0);
+});
+
 test('a returning volunteer can sign in from a shift and reuse their saved profile', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', role);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
