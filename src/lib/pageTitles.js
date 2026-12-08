@@ -14,6 +14,7 @@ const titles = {
   '/volunteer/waiver': 'Volunteer waiver',
   '/onboarding': 'Emergency contact',
   '/handoff/:id': 'Shift hand-off',
+  '/invite/:domainId': 'Join a volunteer team',
   '/leader': 'My roles',
   '/admin': 'Dashboard',
   '/contacts': 'Event directory',

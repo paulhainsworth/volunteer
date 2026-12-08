@@ -179,7 +179,7 @@
       <article class="board-member">
         {#if member.image}
           <div class="member-image">
-            <img src={member.image} alt={member.name} width="300" height="375" loading={index < 2 ? 'eager' : 'lazy'} />
+            <img src={member.image} alt={member.name} width="300" height="375" loading={boardMembers.slice(0, index).filter((m) => m.image).length < 2 ? 'eager' : 'lazy'} />
           </div>
         {/if}
         
