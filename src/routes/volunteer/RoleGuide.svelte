@@ -1,5 +1,6 @@
 <script>
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
+  import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
   import { auth } from '../../lib/stores/auth';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
@@ -348,6 +349,12 @@
           {/if}
         </section>
       </aside>
+
+      {#if pageId === 'course-marshal'}
+        <div class="marshal-place">
+          <CourseMarshalPlace job />
+        </div>
+      {/if}
 
       <section class="duties" aria-labelledby="duties-title">
         <h2 id="duties-title">Duties</h2>
@@ -828,6 +835,11 @@
     grid-column: 1;
   }
 
+  .marshal-place {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
   .panel {
     padding: 1.25rem;
     border: 1px solid var(--border-color);
@@ -1091,9 +1103,10 @@
     /* One column: time, duties, checks, then open shifts. */
     .job-aside { display: contents; }
     .time { order: 1; }
-    .duties { order: 2; grid-column: 1; }
-    .checks { order: 3; grid-column: 1; margin-top: 0; }
-    .shifts { order: 4; scroll-margin-top: 1rem; }
+    .marshal-place { order: 2; grid-column: 1; }
+    .duties { order: 3; grid-column: 1; }
+    .checks { order: 4; grid-column: 1; margin-top: 0; }
+    .shifts { order: 5; scroll-margin-top: 1rem; }
   }
 
   @media (max-width: 480px) {

@@ -15,6 +15,7 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -920,6 +921,8 @@
                     </div>
                   {/if}
 
+                  <CourseMarshalPlace {role} compact />
+
                   <div class="detail-inline">
                     <span class="icon" aria-hidden="true">👥</span>
                     <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
@@ -1079,6 +1082,8 @@
                         </div>
                       {/if}
 
+                      <CourseMarshalPlace {role} compact />
+
                       <div class="detail-inline">
                         <span class="icon" aria-hidden="true">👥</span>
                         <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
@@ -1198,6 +1203,8 @@
               </div>
             </div>
           {/if}
+
+          <CourseMarshalPlace role={selectedRole} />
 
           <div class="detail-row">
             <span class="icon" aria-hidden="true">👥</span>
