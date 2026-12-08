@@ -10,6 +10,11 @@ export const defaultWebsiteMessages = {
   onboarding_message: 'Thank you for volunteering to help make this event a success!',
 };
 
+/** Names the event with the year admins set on Website messages, such as "2027 Berkeley Omnium". */
+export function eventNameFor(year) {
+  return Number.isInteger(year) ? `${year} Berkeley Omnium` : 'Berkeley Omnium';
+}
+
 export function formatWebsiteMessage(message, year) {
   return message.replaceAll('{year}', String(year));
 }

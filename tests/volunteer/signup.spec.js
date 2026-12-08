@@ -121,6 +121,9 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 0 }]);
   backend.handle('GET', '/rest/v1/signups', () => ({ body: assignments }));
   backend.reply('POST', '/functions/v1/send-email', { success: true });
+  backend.handle('POST', '/rest/v1/rpc/get_my_shift_name_sharing', () => ({
+    body: assignments.map(({ id }) => ({ signup_id: id, display_name: 'Test V.', shared: false })),
+  }));
   backend.handle('POST', confirmation, (request) => {
     const row = request.postDataJSON();
     expect(row).toEqual({ p_role_id: role.id, p_phone: '', p_consent: null });
@@ -134,6 +137,8 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   // The confirmation stays up with next steps instead of jumping away.
   await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
   await expect(page.getByRole('button', { name: 'Invite a friend' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show my name' })).toBeVisible();
+  expect(backend.calls('POST', '/rest/v1/rpc/set_my_shift_name_sharing')).toBe(0);
   await expect(page.getByRole('heading', { name: 'Shifts that still need people' })).toBeVisible();
   const confirmationDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Add to Calendar' }).click();

@@ -18,7 +18,7 @@ In **Users**, select an **Assigned shift** to find everyone with a confirmed sig
 
 Sign in as an administrator and open **Communications → Edit website messages**. Set the event year, edit the welcome and thank-you copy, and select **Publish messages**. Use `{year}` in a message to insert the saved event year. Clear the Volunteer Opportunities banner or homepage thank-you to hide it. The Opportunities banner appears to signed-out visitors when open critical shifts match their filters.
 
-Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [raceDays.js](../src/lib/raceDays.js) when preparing a new season. Three other places carry the year and race dates as fixed text: the crawler summary in [index.html](../index.html), the kids clinic date in [kids.html](../kids.html) and [KidsClinic.svelte](../src/routes/KidsClinic.svelte), and the kids clinic confirmation email in [submit-kids-clinic-signup](../supabase/functions/submit-kids-clinic-signup/index.ts), which needs a function deploy. Until a season's dates are added, the shift list works them out from shifts whose name or team says BHRR or BSC (see `deriveRaceDatesByYear` in the same file), and each shift card names its race on its own line. Update shift schedules and automated email copy separately.
+Publishing changes the website copy. The event year also names the event in sign-in, welcome, daily summary and NICA digest emails, the NICA PDF export and the waiver reminder template, such as "2027 Berkeley Omnium"; with no year set they say "Berkeley Omnium". The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [raceDays.js](../src/lib/raceDays.js) when preparing a new season. Three other places carry the year and race dates as fixed text: the crawler summary in [index.html](../index.html), the kids clinic date in [kids.html](../kids.html) and [KidsClinic.svelte](../src/routes/KidsClinic.svelte), and the kids clinic confirmation email in [submit-kids-clinic-signup](../supabase/functions/submit-kids-clinic-signup/index.ts), which needs a function deploy. Until a season's dates are added, the shift list works them out from shifts whose name or team says BHRR or BSC (see `deriveRaceDatesByYear` in the same file), and each shift card names its race on its own line. Update shift schedules and automated email copy separately.
 
 ## Add a team or club to the volunteer list
 
@@ -75,6 +75,10 @@ See [Vercel rewrites](../vercel.json), [Supabase function configuration](../supa
 5. Verify alert routing from an independent scheduler. Resume automatic Vercel deployment after the hosted release is confirmed.
 
 The disposable [database rehearsal](../tests/database/migrations.spec.js) verifies schema checkpoints and preservation of a legacy signup and waiver. Run it with `npm test -- tests/database/migrations.spec.js`.
+
+## Public shift name rollout
+
+Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shift_name_sharing.sql) before deploying the frontend. Existing signups start private. An adult can share their first name and last initial for an individual confirmed upcoming shift. After deploying to a test environment, opt in from a synthetic adult signup, check the signed-out shift card and details, and remove the name from My Signups. Verify that a synthetic minor signup offers no sharing control and that cancelling a shared shift removes its name.
 
 ## Volunteer analytics rollout
 
