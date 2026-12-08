@@ -160,6 +160,38 @@ test('signed-in volunteers can switch races on a phone after a season rollover',
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test('homepage event day filters use the published 2027 race weekend', async ({ page, backend }) => {
+  const shifts = [
+    ['pre-race', 'Packet pickup', '2027-04-16'],
+    ['bhrr', 'Course marshal', '2027-04-17'],
+    ['bsc', 'Corner marshal', '2027-04-18'],
+    ['post-race', 'Equipment return', '2027-04-19'],
+    ['all', 'Supply inventory', null],
+  ];
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts.map(([, name, event_date], index) => ({
+    ...role,
+    id: `00000000-0000-4000-8000-00000000009${index}`,
+    name,
+    event_date,
+    critical_positions_required: 1,
+  })));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/');
+
+  const eventDay = page.getByRole('combobox', { name: 'Event day', exact: true });
+  const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
+  await expect(eventDay).toHaveValue('all');
+  await expect(spotlight.getByRole('heading', { name: 'Supply inventory', exact: true })).toBeVisible();
+
+  for (const [filter, name] of shifts.slice(0, -1)) {
+    await eventDay.selectOption(filter);
+    await expect(spotlight.getByRole('heading', { name, exact: true })).toBeVisible();
+    for (const [, otherName] of shifts.filter(([, candidate]) => candidate !== name)) {
+      await expect(spotlight.getByRole('heading', { name: otherName, exact: true })).toHaveCount(0);
+    }
+  }
+});
+
 test('homepage leads to volunteer shifts and shows open spots', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);

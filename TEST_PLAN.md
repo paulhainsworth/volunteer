@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Volunteer event day filters
+
+Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js`. The homepage test checks that 2027 Saturday, Sunday, pre-race, and post-race each show only shifts for that event day. Undated shifts remain visible under All shifts.
+
 ## NICA notification monitoring
 
 Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/scripts -v`. Synthetic workflow metadata covers missing, stale, pending, successful, and failed runs. A stale schedule and a failed request each produce a nonzero exit. Unavailable metadata produces a redacted error. Existing in-workflow gap checks keep their positional run-ID input. The local macOS tests verify the status file, the alert record, and a desktop notification request when a new problem starts while another is still active. Repeated problems and partial recovery must produce no new notification. The installer tests check that updates restart the agent and that updates and stops preserve existing records.
