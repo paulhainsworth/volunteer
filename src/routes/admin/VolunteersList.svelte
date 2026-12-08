@@ -295,6 +295,13 @@
     URL.revokeObjectURL(url);
   }
 
+  // The role menu shows the saved role until a change is confirmed and the list reloads.
+  async function requestRoleChange(volunteer, select) {
+    const next = select.value;
+    select.value = volunteer.role;
+    if (next !== volunteer.role) await changeRole(volunteer.id, next);
+  }
+
   async function changeRole(userId, newRole) {
     const roleNames = {
       'admin': 'Admin',
@@ -613,45 +620,13 @@
                     <button type="button" class="btn btn-xs btn-secondary" on:click|stopPropagation={() => volunteerDialogs.openEditModal(volunteer)}>
                       View signups
                     </button>
-                    {#if volunteer.role === 'volunteer'}
-                      <button 
-                        class="btn btn-xs btn-secondary"
-                        on:click={() => changeRole(volunteer.id, 'volunteer_leader')}
-                        title="Make Leader"
-                      >
-                        Leader
-                      </button>
-                      <button 
-                        class="btn btn-xs btn-info"
-                        on:click={() => changeRole(volunteer.id, 'admin')}
-                        title="Make Admin"
-                      >
-                        Admin
-                      </button>
-                    {:else if volunteer.role === 'volunteer_leader'}
-                      <button 
-                        class="btn btn-xs btn-info"
-                        on:click={() => changeRole(volunteer.id, 'admin')}
-                        title="Promote to Admin"
-                      >
-                        → Admin
-                      </button>
-                      <button 
-                        class="btn btn-xs btn-secondary"
-                        on:click={() => changeRole(volunteer.id, 'volunteer')}
-                        title="Demote"
-                      >
-                        → Volunteer
-                      </button>
-                    {:else}
-                      <button 
-                        class="btn btn-xs btn-warning"
-                        on:click={() => changeRole(volunteer.id, 'volunteer')}
-                        title="Demote"
-                      >
-                        → Volunteer
-                      </button>
-                    {/if}
+                    <label class="visually-hidden" for={`role-table-${volunteer.id}`}>Role for {volunteer.email}</label>
+                    <select id={`role-table-${volunteer.id}`} class="role-select" value={volunteer.role}
+                      on:change={(event) => requestRoleChange(volunteer, event.currentTarget)}>
+                      <option value="volunteer">Volunteer</option>
+                      <option value="volunteer_leader">Leader</option>
+                      <option value="admin">Admin</option>
+                    </select>
                   </div>
                 </td>
               </tr>
@@ -735,40 +710,13 @@
             <button type="button" class="btn btn-sm btn-secondary" on:click={() => volunteerDialogs.openEditModal(volunteer)}>
               View signups
             </button>
-            {#if volunteer.role === 'volunteer'}
-              <button 
-                class="btn btn-sm btn-secondary"
-                on:click={() => changeRole(volunteer.id, 'volunteer_leader')}
-              >
-                Make Leader
-              </button>
-              <button 
-                class="btn btn-sm btn-info"
-                on:click={() => changeRole(volunteer.id, 'admin')}
-              >
-                Make Admin
-              </button>
-            {:else if volunteer.role === 'volunteer_leader'}
-              <button 
-                class="btn btn-sm btn-info"
-                on:click={() => changeRole(volunteer.id, 'admin')}
-              >
-                Promote to Admin
-              </button>
-              <button 
-                class="btn btn-sm btn-secondary"
-                on:click={() => changeRole(volunteer.id, 'volunteer')}
-              >
-                Demote to Volunteer
-              </button>
-            {:else}
-              <button 
-                class="btn btn-sm btn-warning"
-                on:click={() => changeRole(volunteer.id, 'volunteer')}
-              >
-                Demote to Volunteer
-              </button>
-            {/if}
+            <label class="visually-hidden" for={`role-card-${volunteer.id}`}>Role for {volunteer.email}</label>
+            <select id={`role-card-${volunteer.id}`} class="role-select" value={volunteer.role}
+              on:change={(event) => requestRoleChange(volunteer, event.currentTarget)}>
+              <option value="volunteer">Volunteer</option>
+              <option value="volunteer_leader">Leader</option>
+              <option value="admin">Admin</option>
+            </select>
           </div>
 
           {#if volunteer.signups && volunteer.signups.length > 0}
@@ -1147,8 +1095,30 @@
 
   .table-actions {
     display: flex;
-    gap: 0.25rem;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .table-actions .btn,
+  .role-select {
+    white-space: nowrap;
+  }
+
+  .role-select {
+    min-height: 2rem;
+    padding: 0.25rem 1.75rem 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .role-select:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .btn-xs {
