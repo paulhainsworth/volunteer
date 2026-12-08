@@ -20,6 +20,10 @@ Sign in as an administrator and open **Communications → Edit website messages*
 
 Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [BrowseRoles.svelte](../src/routes/volunteer/BrowseRoles.svelte) when preparing a new season. Until a season's dates are added, the shift list works them out from shifts whose name or team says BHRR or BSC (see [raceDays.js](../src/lib/raceDays.js)), and each shift card names its race on its own line. Update shift schedules and automated email copy separately.
 
+## Add a team or club to the volunteer list
+
+Volunteers pick a team or club when they sign up, from `team_club_affiliations`. There is no admin screen for this list. Add a team with a migration like [the Grizzly Peak and San Jose migration](../supabase/migrations/20261207120000_add_grizzly_peak_and_san_jose_clubs.sql): it inserts the names and renumbers `sort_order` so Berkeley Bicycle Club and Cal Cycling stay first and the rest follow alphabetically. Apply it to staging, then production, with `supabase db push`.
+
 ## Sign-in mail rollout
 
 Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600_limit_auth_email_requests.sql) before deploying the two sign-in mail functions. The default mail destination is `https://volunteer.berkeleyomnium.com`. For a separately approved environment, set `AUTH_MAIL_ALLOWED_ORIGINS` to the comma-separated origins approved for that Supabase environment and mirror those destinations in Supabase Auth redirect settings. Production should use HTTPS origins. The organizer waiver link also needs the approved root URL with `?post_login=waiver`. Deploy both functions together. The limit allows three requests per recipient and 120 per channel per 15-minute window. Rehearse public login, self-signup welcome mail, and organizer invitations.
