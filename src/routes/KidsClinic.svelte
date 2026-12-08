@@ -95,9 +95,9 @@
   <header class="kids-header">
     <h1 class="title-main">Free Kids Skills Clinic and Race</h1>
     <p class="title-sub">
-      Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium
+      Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2027 Berkeley Omnium
     </p>
-    <p class="meta-line"><strong>Sunday April 19, 2026</strong></p>
+    <p class="meta-line"><strong>Sunday April 18, 2027</strong></p>
     <p class="meta-line location-line">
       <span class="pin" aria-hidden="true">📍</span>
       <strong>Ohlone Park (McGee/Hearst)</strong>

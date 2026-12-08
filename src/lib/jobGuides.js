@@ -2,7 +2,8 @@
 // on berkeleyomnium.com. Job ids and names come from that site's role directory.
 const DIRECTORY = 'https://berkeleyomnium.com/volunteer/roles';
 
-const jobs = {
+/** Job names by id. */
+export const jobs = {
   'course-setup': 'Course setup',
   'course-marshal': 'Course marshal',
   registration: 'Registration',
