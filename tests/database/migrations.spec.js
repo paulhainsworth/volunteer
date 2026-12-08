@@ -810,7 +810,7 @@ test('a volunteer needs an emergency contact before taking a shift', () => {
   expect(saved.stdout.trim().split('\n').at(-1)).toBe('true');
 });
 
-test('a cancellation notice goes to the role leader and never to every admin', () => {
+test('a cancellation notice goes to the role leader with admin accounts blind-copied', () => {
   const results = sql('fresh', ['-qAtc', `
     BEGIN;
     INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
@@ -826,13 +826,16 @@ test('a cancellation notice goes to the role leader and never to every admin', (
       ('00000000-0000-4000-8000-000000000431', '00000000-0000-4000-8000-000000000413', '00000000-0000-4000-8000-000000000421', 'confirmed'),
       ('00000000-0000-4000-8000-000000000432', '00000000-0000-4000-8000-000000000413', '00000000-0000-4000-8000-000000000422', 'confirmed');
     UPDATE public.signups SET status = 'cancelled' WHERE volunteer_id = '00000000-0000-4000-8000-000000000413';
-    SELECT 'led|' || (public.claim_volunteer_mail('00000000-0000-4000-8000-000000000413', 'cancellation', '00000000-0000-4000-8000-000000000431') -> 'recipients')::text;
-    SELECT 'unled|' || (public.claim_volunteer_mail('00000000-0000-4000-8000-000000000413', 'cancellation', '00000000-0000-4000-8000-000000000432') -> 'recipients')::text;
+    WITH notice AS (SELECT public.claim_volunteer_mail('00000000-0000-4000-8000-000000000413', 'cancellation', '00000000-0000-4000-8000-000000000431') AS v)
+    SELECT 'led|' || (v -> 'recipients')::text || '|' || (v -> 'blindCopies' ? 'cancel-admin@example.invalid')
+      || '|' || (v -> 'blindCopies' ? 'cancel-leader@example.invalid') FROM notice;
+    WITH notice AS (SELECT public.claim_volunteer_mail('00000000-0000-4000-8000-000000000413', 'cancellation', '00000000-0000-4000-8000-000000000432') AS v)
+    SELECT 'unled|' || (v -> 'recipients')::text || '|' || (v -> 'blindCopies' ? 'cancel-admin@example.invalid') FROM notice;
     ROLLBACK;
   `]);
   expect(results.status, results.stderr).toBe(0);
   expect(results.stdout.trim().split('\n')).toEqual(expect.arrayContaining([
-    'led|["cancel-leader@example.invalid"]', 'unled|[]',
+    'led|["cancel-leader@example.invalid"]|true|false', 'unled|[]|true',
   ]));
 });
 

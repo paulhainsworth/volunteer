@@ -23,7 +23,7 @@ function jsonSuccess(body: Record<string, unknown>) {
   })
 }
 
-async function deliverEmail(to: string, subject: string, html: string) {
+async function deliverEmail(to: string | string[], subject: string, html: string, bcc: string[] = []) {
   const result = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -32,7 +32,8 @@ async function deliverEmail(to: string, subject: string, html: string) {
     },
     body: JSON.stringify({
       from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
-      to: [to], subject, html,
+      to: Array.isArray(to) ? to : [to], subject, html,
+      ...(bcc.length ? { bcc } : {}),
     }),
   })
   if (!result.ok) {
@@ -76,12 +77,21 @@ serve(async (req) => {
       if (!notice) return jsonSuccess({ skipped: true })
       const mail = buildVolunteerMail(kind, notice)
       const { subject, html } = mail
-      // The database names the role's leader; this setting adds organizers who want every cancellation.
-      const extra = kind === 'cancellation'
-        ? (Deno.env.get('CANCELLATION_NOTICE_EMAILS') ?? '').split(',').map((email) => email.trim()).filter(Boolean)
-        : []
-      const recipients = [...new Set([...mail.recipients, ...extra].map((email) => email.toLowerCase()))]
-      if (!recipients.length) return jsonSuccess({ skipped: true })
+      if (kind === 'cancellation') {
+        // One message to the role's leader with every admin account blind-copied, so the leader
+        // doesn't see their addresses and one cancellation is one send.
+        const unique = (emails: unknown) => Array.isArray(emails)
+          ? [...new Set(emails.filter((email) => typeof email === 'string').map((email) => email.trim().toLowerCase()).filter(Boolean))]
+          : []
+        const leaders = unique(mail.recipients)
+        const admins = unique(notice.blindCopies).filter((email) => !leaders.includes(email))
+        if (!leaders.length && !admins.length) return jsonSuccess({ skipped: true })
+        const delivery = await deliverEmail(leaders.length ? leaders : admins, subject, html, leaders.length ? admins : [])
+          .catch(() => ({ status: 500 }))
+        if (delivery.status) return jsonError('Failed to send one or more notifications', 502)
+        return jsonSuccess({})
+      }
+      const recipients = mail.recipients
       const deliveries = await Promise.allSettled(recipients.map((to) => deliverEmail(to, subject, html)))
       if (deliveries.some((delivery) => delivery.status === 'rejected' || delivery.value.status)) {
         return jsonError('Failed to send one or more notifications', 502)
