@@ -25,7 +25,7 @@ test('a role page lists duties, time, checks, and its open shift', async ({ page
     await expect(page.getByText(duty)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Time commitment', exact: true })).toBeVisible();
     await expect(page.getByText('During racing', { exact: true })).toBeVisible();
-    await expect(page.getByText('Saturday: road race, Sunday: criterium', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saturday road race · Sunday criterium', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Required checks', exact: true })).toBeVisible();
     await expect(page.getByText('No cycling experience needed', { exact: true })).toBeVisible();
     await expect(page.getByText('First-time volunteers can do this job.', { exact: true })).toBeVisible();
@@ -47,16 +47,53 @@ test('a role page lists duties, time, checks, and its open shift', async ({ page
 
 test('an unknown role says it is not listed', async ({ page }) => {
   await page.goto('/#/roles/not-a-job');
-  await expect(page.getByText("This role isn't listed.")).toBeVisible();
-  await expect(page.getByRole('link', { name: 'All roles' })).toHaveAttribute('href', '#/roles');
+  await expect(page.getByText("This job isn't listed.")).toBeVisible();
+  await expect(page.getByRole('link', { name: 'All jobs' })).toHaveAttribute('href', '#/roles');
   await expect(page.getByRole('link', { name: 'Browse open shifts' })).toHaveAttribute('href', '#/volunteer');
 });
 
-test('the role index lists published jobs', async ({ page }) => {
+test('the job index shows the race weekend, filters jobs, and counts open shifts', async ({ page, backend }) => {
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [role] }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/roles');
-  await expect(page.getByRole('heading', { name: 'BHRR' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Course marshal' })).toHaveAttribute('href', '#/roles/course-marshal');
-  await expect(page.getByRole('link', { name: 'Follow car driver' })).toHaveAttribute('href', '#/roles/follow-car');
+  await expect(page.getByRole('heading', { level: 1, name: 'Volunteer jobs' })).toBeVisible();
+  // Published counts: 27 jobs, 20 welcome first-timers, 19 need no cycling experience.
+  await expect(page.getByText('jobs on race weekend')).toBeVisible();
+  await expect(page.locator('.stats dd')).toHaveText(['27', '20', '19']);
+  await expect(page.getByRole('figure', { name: 'Race weekend at a glance' })).toBeVisible();
+
+  const marshal = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^Course marshal/ }) });
+  await expect(marshal.getByRole('link', { name: /^Course marshal/ })).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(marshal).toContainText('When: During racing.');
+  await expect(marshal).toContainText('1 open shift');
+  await expect(page.getByRole('link', { name: /^Follow car driver/ })).toHaveAttribute('href', '#/roles/follow-car');
+
+  await page.getByRole('button', { name: 'Sunday criterium' }).click();
+  await expect(page.getByRole('button', { name: 'Sunday criterium' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', { name: /^Follow car driver/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Announcer/ })).toBeVisible();
+  await page.getByLabel('First-timer friendly only').check();
+  await expect(page.getByRole('link', { name: /^Announcer/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Kids race helper/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Before or after' }).click();
+  await expect(page.getByRole('link', { name: /^Race planning and projects/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Course prep days/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});
+
+test('the job index says when open shift counts fail and loads them on retry', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', { message: 'Fixture roles unavailable' }, 503);
+  await page.goto('/#/roles');
+  await expect(page.getByRole('alert')).toContainText("Open shift counts didn't load.");
+  await expect(page.getByText('No open shifts')).toHaveCount(0);
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [role] }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('1 open shift', { exact: true })).toBeVisible();
 });
 
 test('a failed shift list can be tried again', async ({ page, backend }) => {
