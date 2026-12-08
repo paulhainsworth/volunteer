@@ -180,7 +180,7 @@ npm run preview  # Test production build locally
 
 ## 🤝 Contributing
 
-This is a custom project for Berkeley Bicycle Club. If you'd like to adapt it for your organization:
+Clubs add the events they name on this hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. To run a separate copy:
 
 1. Fork the repository
 2. Update branding and copy
