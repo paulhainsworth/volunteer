@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { readEventName } from '../_shared/event-name.ts'
 import { jsPDF } from 'https://esm.sh/jspdf@3.0.4'
 import autoTable from 'https://esm.sh/jspdf-autotable@5.0.7?deps=jspdf@3.0.4'
 
@@ -114,6 +115,7 @@ async function buildPdfBase64(
   tableBody: string[][],
   summary: NicaPdfSummary,
   pacificDate: string,
+  eventName: string,
 ) {
   const fmtSpots = (n: number) => {
     const x = Number(n)
@@ -136,7 +138,7 @@ async function buildPdfBase64(
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(13)
-  doc.text(`2026 Berkeley Omnium — ${beneficiaryLabel} Volunteers`, pageW / 2, 42, { align: 'center' })
+  doc.text(`${eventName} — ${beneficiaryLabel} Volunteers`, pageW / 2, 42, { align: 'center' })
 
   const head = [[
     'email',
@@ -318,6 +320,7 @@ serve(async (req) => {
   }
 
   const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+  const eventName = await readEventName(supabaseAdmin)
 
   try {
     const body = await req.json().catch(() => ({}))
@@ -494,9 +497,9 @@ serve(async (req) => {
           remainingLabel,
           confirmedSignups,
           totalHours,
-        }, todayPacific)
+        }, todayPacific, eventName)
 
-        const pdfName = `2026-Omnium-${sanitizeFilenamePart(beneficiary.label)}-Volunteers.pdf`
+        const pdfName = `${eventName.replaceAll(' ', '-')}-${sanitizeFilenamePart(beneficiary.label)}-Volunteers.pdf`
         const coachName = [coach.first_name, coach.last_name].filter(Boolean).join(' ').trim()
         const dateLabel = formatEventDateShort(todayPacific)
 
@@ -508,7 +511,7 @@ serve(async (req) => {
     <tr><td align="center">
       <table width="620" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #e5e7eb;max-width:620px;">
         <tr><td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-          <div style="color:#fff;font-size:20px;font-weight:700;">2026 Berkeley Omnium</div>
+          <div style="color:#fff;font-size:20px;font-weight:700;">${eventName}</div>
           <div style="color:#dbeafe;font-size:14px;margin-top:4px;">NICA volunteer digest</div>
         </td></tr>
         <tr><td style="padding:32px;">
