@@ -31,6 +31,7 @@
   let tripNote = '';
   let trips = [];
   let stationNames = new Map();
+  let tripToken = 0;
 
   function stationName(abbr) {
     return stationNames.get(abbr) || abbr;
@@ -68,6 +69,7 @@
 
   async function showTrip(event) {
     event.preventDefault();
+    const token = ++tripToken;
     if (!origin) {
       tripState = 'invalid';
       tripNote = 'Choose the station you are leaving from.';
@@ -85,6 +87,7 @@
         today: pacificToday(),
         preferWeekday: role ? null : 6,
       });
+      if (token !== tripToken) return;
       trips = result.trips;
       if (trips.length === 0) {
         tripState = 'error';
@@ -98,6 +101,7 @@
           : `BART publishes schedules about eight weeks ahead. This uses the ${longDate(result.date)} timetable.`)
         : '';
     } catch {
+      if (token !== tripToken) return;
       tripState = 'error';
       tripNote = 'BART did not return a trip. The East Lot address above still stands.';
     }
