@@ -4,6 +4,9 @@
   import { signups } from '../../lib/stores/signups';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
+  import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
+  import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
+  import { deriveRaceDatesByYear, raceEventDay } from '../../lib/raceDays';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
@@ -31,6 +34,8 @@
   let alreadySignedUp = false;
   let otherShifts = [];
   let otherShiftsLoaded = false;
+  // Every shift in the list, used to work out race dates for a season without published ones.
+  let allShifts = [];
   let shiftLoad = 0;
   const OTHER_SHIFT_LIMIT = 8;
 
@@ -213,6 +218,7 @@
         otherShifts = [];
         return;
       }
+      allShifts = data;
       const others = data.filter((shift) => shift.id !== current.id);
       const counts = {};
       if (others.length > 0) {
@@ -241,6 +247,7 @@
   }
 
   $: otherShiftGroups = groupOtherShifts(otherShifts);
+  $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
 
   function firstGuestIssue() {
     const f = guestForm;
@@ -361,11 +368,7 @@
       }
 
       success = true;
-
-      // Redirect to my signups after a moment
-      setTimeout(() => {
-        push('/my-signups');
-      }, 2000);
+      window.scrollTo(0, 0);
     } catch (err) {
       error = err.message;
       submitting = false;
@@ -391,9 +394,10 @@
     <div class="success-card">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
-      <p>You've successfully signed up for this volunteer role.</p>
-      <p>We'll send you a reminder before the event.</p>
+      <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
     </div>
+    <SignupNextSteps {role} {eventDay} />
+    <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
@@ -455,29 +459,9 @@
         {/if}
       </div>
 
-      <section class="other-shifts" id="other-shifts" aria-labelledby="other-shifts-title">
-        <div class="other-shifts-head">
-          <h2 id="other-shifts-title">Other open shifts</h2>
-          <a class="other-shifts-all" href="#/volunteer">Browse all shifts</a>
-        </div>
-        {#if otherShiftsLoaded && otherShiftGroups.length === 0}
-          <p class="other-shifts-empty">No other shifts are open right now. The full list shows every day and team.</p>
-        {:else}
-          {#each otherShiftGroups as group (group.key)}
-            <h3 class="other-shift-day">{group.label}</h3>
-            <ul class="other-shift-list">
-              {#each group.shifts as shift (shift.id)}
-                <li>
-                  <a href="#/signup/{shift.id}">
-                    <span class="other-shift-name">{shift.name}</span>
-                    <span class="other-shift-meta">{formatTimeRange(shift)} · {spotsOpen(shift)} spot{spotsOpen(shift) === 1 ? '' : 's'} open</span>
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          {/each}
-        {/if}
-      </section>
+      {#if !alreadySignedUp}
+        <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} />
+      {/if}
 
       {#if !isAuthenticated}
         <div class="guest-signup">
@@ -560,8 +544,9 @@
           <div class="success-icon">✓</div>
           <h2>You're signed up!</h2>
           <p>You're already registered for this role. We'll send you a reminder before the event.</p>
-          <a href="#/my-signups" class="btn btn-primary">View My Signups</a>
         </div>
+        <SignupNextSteps {role} {eventDay} />
+        <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
       {:else if loadingUserData && !hasLoadedUserData}
         <div class="loading secondary">Preparing your signup form...</div>
       {:else}
@@ -865,89 +850,6 @@
     outline-offset: 2px;
   }
 
-  .other-shifts {
-    margin: 0 0 2rem;
-  }
-
-  .other-shifts-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.75rem 1rem;
-    flex-wrap: wrap;
-  }
-
-  .other-shifts-head h2 {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 1.15rem;
-  }
-
-  .other-shifts-all {
-    color: var(--primary-color);
-    font-weight: 600;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .other-shifts-all:focus-visible,
-  .other-shift-list a:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
-  }
-
-  .other-shifts-empty {
-    margin: 0.75rem 0 0;
-    color: var(--text-secondary);
-    text-wrap: pretty;
-  }
-
-  .other-shift-day {
-    margin: 1rem 0 0.4rem;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    font-weight: 600;
-  }
-
-  .other-shift-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .other-shift-list a {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.75rem;
-    min-height: 44px;
-    padding: 0.75rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    text-decoration: none;
-  }
-
-  .other-shift-list a:hover {
-    border-color: var(--primary-color);
-  }
-
-  .other-shift-name {
-    min-width: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-
-  .other-shift-meta {
-    color: var(--text-secondary);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-
   .signup-stakes {
     margin: 0 0 1rem 0;
     max-width: 65ch;
@@ -1189,15 +1091,6 @@
   @media (max-width: 768px) {
     .form-row {
       grid-template-columns: 1fr;
-    }
-
-    .other-shift-list a {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .other-shift-meta {
-      text-align: left;
     }
 
     .error-card,

@@ -14,9 +14,9 @@
     formatTimeRange,
     calculateDuration,
     formatRoleScheduleDate,
-    isRoleScheduleInPast,
-    buildRoleCalendarFile
+    isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
+  import { downloadRoleCalendar } from '../../lib/utils/calendarDownload';
 
   let loading = true;
   let error = '';
@@ -247,20 +247,9 @@
   }
 
   function downloadCalendar(signup) {
-    const role = signup.role;
-    const icsContent = buildRoleCalendarFile(role, { uid: signup.id });
-    if (!icsContent) {
+    if (!downloadRoleCalendar(signup.role, { uid: signup.id })) {
       notify('This role has no calendar date. Add it to your calendar manually if needed.', { tone: 'error' });
-      return;
     }
-
-    const blob = new Blob([icsContent], { type: 'text/calendar' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${role.name.replace(/\s+/g, '-')}.ics`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
 
