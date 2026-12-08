@@ -144,7 +144,7 @@
 <div class="home">
   <header class="hero">
     <h1>Find a volunteer shift</h1>
-    <p class="tagline">Help put on the Berkeley Omnium. Find a shift that fits your schedule.</p>
+    <p class="tagline">Volunteers run the Berkeley Omnium, and the proceeds go to six East Bay high school mountain bike teams. Find a shift that fits your schedule, and let's grow the sport together.</p>
     {#if !$auth.user}
       <p class="stakes">Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. Your first visit asks for an emergency contact.</p>
       <div class="cta-buttons">
@@ -223,7 +223,7 @@
     </section>
 
     <p class="support">
-      Proceeds from the Berkeley Omnium support East Bay youth cycling.
+      Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.
       <a href="https://berkeleyomnium.com/impact">Where the proceeds go</a>
     </p>
     {#if websiteMessages?.homepage_thanks}

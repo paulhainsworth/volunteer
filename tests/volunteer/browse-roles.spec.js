@@ -86,6 +86,7 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);
   await page.goto('/#/');
   await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
+  await expect(page.getByText(/proceeds go to six East Bay high school mountain bike teams.*let's grow the sport together/)).toBeVisible();
   await expect(page.getByRole('link', { name: /Course Marshal.*1 spot open/ })).toBeVisible();
   await page.getByRole('link', { name: 'Browse volunteer shifts' }).click();
   await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
@@ -119,7 +120,7 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   await page.goto('/#/');
   await expect(page.getByRole('status')).toHaveText('No open shifts right now.');
   await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(2);
-  const support = page.getByText('Proceeds from the Berkeley Omnium support East Bay youth cycling.');
+  const support = page.getByText('Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.');
   await expect(support).toBeVisible();
   await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toHaveAttribute('href', 'https://berkeleyomnium.com/impact');
   await expect(page.getByText('$28,610')).toHaveCount(0);
