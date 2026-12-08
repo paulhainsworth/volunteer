@@ -129,19 +129,7 @@
       }
     }
 
-    let rolesData = [];
-    const timeoutMs = 15000;
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Request timed out. Check your connection or try again.')), timeoutMs)
-    );
-    try {
-      rolesData = await Promise.race([roles.fetchRoles(), timeoutPromise]) || [];
-    } catch (err) {
-      error = err?.message || 'Failed to load shifts.';
-      console.error('BrowseRoles fetch error:', err);
-    } finally {
-      loading = false;
-    }
+    const rolesData = await loadShiftList();
 
     // If arrived with ?info=ROLE_ID (e.g. from homepage featured role) → open Role Info modal
     // If arrived with ?signup=ROLE_ID (e.g. from shared link or confirmation email) → open PII modal
@@ -177,6 +165,41 @@
       }
     }
   });
+
+  let shiftListLoad = 0;
+
+  function shiftListErrorMessage(err) {
+    const message = err?.message || '';
+    if (err?.name === 'TimeoutError' || /timed out/i.test(message)) {
+      return 'Request timed out. Check your connection or try again.';
+    }
+    return 'Shifts could not load. Check your connection and try again.';
+  }
+
+  async function loadShiftList() {
+    const requestId = ++shiftListLoad;
+    error = '';
+    loading = true;
+    let timeoutId;
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error('Request timed out. Check your connection or try again.'));
+      }, 15000);
+    });
+    try {
+      const rolesData = (await Promise.race([roles.fetchRoles(), timeoutPromise])) || [];
+      return requestId === shiftListLoad ? rolesData : [];
+    } catch (err) {
+      if (requestId === shiftListLoad) {
+        error = shiftListErrorMessage(err);
+        console.error('BrowseRoles fetch error:', err);
+      }
+      return [];
+    } finally {
+      clearTimeout(timeoutId);
+      if (requestId === shiftListLoad) loading = false;
+    }
+  }
 
   function getFillStatus(role) {
     const percentage = (role.positions_filled / role.positions_total) * 100;
@@ -341,8 +364,8 @@
   $: filteredRoles = $roles
     .filter(role => {
       // Search filter
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
+      if (query) {
         const matchesName = role.name.toLowerCase().includes(query);
         const matchesDescription = role.description?.toLowerCase().includes(query);
         const matchesLocation = role.location?.toLowerCase().includes(query);
@@ -479,7 +502,9 @@
         return {
           id: dayId,
           headingId: `critical-shifts-${dayId}`,
-          title: raceLabels[dayId],
+          title: dayId === 'other' && (raceDayFilter === 'pre-race' || raceDayFilter === 'post-race')
+            ? (raceDayFilter === 'pre-race' ? 'Pre-race' : 'Post-race')
+            : raceLabels[dayId],
           roles: filteredRoles
             .filter((role) => (
               raceForRole(role, derivedRaceDates) === dayId
@@ -761,7 +786,10 @@
   {#if loading}
     <div class="loading">Loading shifts…</div>
   {:else if error}
-    <div class="error">{error}</div>
+    <div class="error" role="alert">
+      <p>{error}</p>
+      <button type="button" class="btn btn-secondary" on:click={loadShiftList}>Try again</button>
+    </div>
   {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
     <div class="empty">
       <p>No shifts match these filters.</p>
@@ -788,6 +816,7 @@
           {#each group.roles as role (role.id)}
             {@const status = getFillStatus(role)}
             {@const duration = calculateDuration(role.start_time, role.end_time)}
+            {@const showEstimate = formatEstimateDuration(role.estimate_duration_hours) !== '—'}
             {@const isFull = role.positions_filled >= role.positions_total}
             {@const criticalOpenSpots = getCriticalOpenSpots(role)}
             {@const guide = jobGuide(role)}
@@ -820,13 +849,15 @@
 
                   <div class="detail-inline">
                     <span class="icon" aria-hidden="true">🕐</span>
-                    <span>{formatTimeRange(role)}{#if duration != null} (~{duration}h){/if}</span>
+                    <span>{formatTimeRange(role)}{#if !showEstimate && duration != null} (~{duration}h){/if}</span>
                   </div>
 
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">⏱</span>
-                    <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
-                  </div>
+                  {#if showEstimate}
+                    <div class="detail-inline">
+                      <span class="icon" aria-hidden="true">⏱</span>
+                      <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
+                    </div>
+                  {/if}
 
                   {#if role.location}
                     <div class="detail-inline">
@@ -928,6 +959,7 @@
               {#each domain.roles as role (role.id)}
                 {@const status = getFillStatus(role)}
                 {@const duration = calculateDuration(role.start_time, role.end_time)}
+                {@const showEstimate = formatEstimateDuration(role.estimate_duration_hours) !== '—'}
                 {@const isFull = role.positions_filled >= role.positions_total}
                 {@const criticalOpenSpots = getCriticalOpenSpots(role)}
                 {@const guide = jobGuide(role)}
@@ -960,13 +992,15 @@
                       
                       <div class="detail-inline">
                         <span class="icon" aria-hidden="true">🕐</span>
-                        <span>{formatTimeRange(role)}{#if duration != null} (~{duration}h){/if}</span>
+                        <span>{formatTimeRange(role)}{#if !showEstimate && duration != null} (~{duration}h){/if}</span>
                       </div>
 
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">⏱</span>
-                        <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
-                      </div>
+                      {#if showEstimate}
+                        <div class="detail-inline">
+                          <span class="icon" aria-hidden="true">⏱</span>
+                          <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
+                        </div>
+                      {/if}
 
                       {#if role.location}
                         <div class="detail-inline">
@@ -1023,9 +1057,10 @@
 {#if selectedRole}
   {@const status = getFillStatus(selectedRole)}
   {@const duration = calculateDuration(selectedRole.start_time, selectedRole.end_time)}
+  {@const estimateLabel = formatEstimateDuration(selectedRole.estimate_duration_hours)}
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
   {@const domainMeta = getDomainMeta(selectedRole)}
-  {@const timeDisplay = formatTimeRange(selectedRole) + (duration != null ? ` (${duration}h)` : '')}
+  {@const timeDisplay = formatTimeRange(selectedRole) + (estimateLabel === '—' && duration != null ? ` (${duration}h)` : '')}
   
   <dialog
     class="modal-content"
@@ -1066,7 +1101,7 @@
             <span class="icon" aria-hidden="true">⏱</span>
             <div>
               <strong>Est. duration</strong>
-              <p>{formatEstimateDuration(selectedRole.estimate_duration_hours)}</p>
+              <p>{estimateLabel}</p>
             </div>
           </div>
 
@@ -1400,14 +1435,16 @@
     color: var(--text-secondary);
   }
 
-  .empty .btn {
+  .empty .btn,
+  .error .btn {
     flex: none;
     margin-top: 1rem;
     min-height: 44px;
     padding: 0.75rem 1.25rem;
   }
 
-  .empty .btn:focus-visible {
+  .empty .btn:focus-visible,
+  .error .btn:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
