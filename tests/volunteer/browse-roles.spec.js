@@ -252,16 +252,24 @@ test('homepage event day filters use the published 2027 race weekend', async ({ 
     critical_positions_required: 1,
   })));
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/');
 
   const eventDay = page.getByRole('combobox', { name: 'Event day', exact: true });
   const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
   await expect(eventDay).toHaveValue('all');
+  await expect(spotlight.getByRole('region', { name: 'Other days' })).toBeVisible();
   await expect(spotlight.getByRole('heading', { name: 'Supply inventory', exact: true })).toBeVisible();
 
+  const groupTitle = {
+    'pre-race': 'Pre-race',
+    bhrr: 'BHRR · Hills Road Race',
+    bsc: 'BSC · Streets Criterium',
+    'post-race': 'Post-race',
+  };
   for (const [filter, name] of shifts.slice(0, -1)) {
     await eventDay.selectOption(filter);
-    await expect(spotlight.getByRole('heading', { name, exact: true })).toBeVisible();
+    await expect(spotlight.getByRole('region', { name: groupTitle[filter] }).getByRole('heading', { name, exact: true })).toBeVisible();
     for (const [, otherName] of shifts.filter(([, candidate]) => candidate !== name)) {
       await expect(spotlight.getByRole('heading', { name: otherName, exact: true })).toHaveCount(0);
     }
@@ -439,16 +447,105 @@ test('kids and board pages keep their own canonical URL', async ({ page, backend
   await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
 });
 
-for (const [status, response, message] of [
-  [200, [], 'No shifts match these filters.'],
-  [503, { message: 'Fixture roles unavailable' }, 'Fixture roles unavailable'],
+for (const [status, response, message, raw] of [
+  [200, [], 'No shifts match these filters.', null],
+  [503, { message: 'Fixture roles unavailable' }, 'Shifts could not load. Check your connection and try again.', 'Fixture roles unavailable'],
 ]) {
   test(`distinguishes a roles response with status ${status}`, async ({ page, backend }) => {
     backend.reply('GET', '/rest/v1/volunteer_roles', response, status);
     await page.goto('/#/volunteer');
     await expect(page.getByText(message)).toBeVisible();
+    if (raw) {
+      await expect(page.getByText(raw)).toHaveCount(0);
+      await expect(page.getByText('TypeError')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    }
   });
 }
+
+test('a failed shift list loads when tried again', async ({ page, backend }) => {
+  const open = { ...role, critical_positions_required: 1, positions_filled: 0 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', { message: 'Fixture roles unavailable' }, 503);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('alert')).toContainText('Shifts could not load');
+  backend.reply('GET', '/rest/v1/volunteer_roles', [open]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: open.name })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('search ignores spaces around the words', async ({ page, backend }) => {
+  const sag = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000061',
+    name: 'Sag vehicle',
+    description: 'Drive the van.',
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  const other = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000062',
+    name: 'Registration Table',
+    description: 'Check people in.',
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [sag, other]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  await page.getByLabel('Search shifts').fill(' sag');
+  await expect(page.getByRole('heading', { name: 'Sag vehicle' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registration Table' })).toHaveCount(0);
+  await page.getByLabel('Search shifts').fill('sag vehicle');
+  await expect(page.getByRole('heading', { name: 'Sag vehicle' })).toBeVisible();
+});
+
+test('a shift card shows one length', async ({ page, backend }) => {
+  const estimated = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000071',
+    name: 'Course marshal - early morning',
+    start_time: '07:00:00',
+    end_time: '10:45:00',
+    estimate_duration_hours: 3.5,
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  const clockOnly = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000072',
+    name: 'Course setup',
+    estimate_duration_hours: null,
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [estimated, clockOnly]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+  await expect(card('Course marshal - early morning')).toContainText('Est. 3.5h');
+  await expect(card('Course marshal - early morning')).not.toContainText('(~3.75h)');
+  await expect(card('Course setup')).toContainText('(~2h)');
+  await expect(card('Course setup')).not.toContainText('Est.');
+
+  await card('Course marshal - early morning').getByRole('button', { name: 'Info' }).click();
+  const details = page.getByRole('dialog', { name: 'Course marshal - early morning' });
+  await expect(details.getByText('Est. duration')).toBeVisible();
+  await expect(details.getByText('3.5h')).toBeVisible();
+  await expect(details.getByText('(3.75h)')).toHaveCount(0);
+  await details.getByRole('button', { name: 'Close' }).click();
+
+  await card('Course setup').getByRole('button', { name: 'Info' }).click();
+  const setup = page.getByRole('dialog', { name: 'Course setup' });
+  await expect(setup.getByText('(2h)')).toBeVisible();
+  await expect(setup.getByText('—')).toBeVisible();
+});
 
 
 test('each team shows a photo of its job, and shift info describes it', async ({ page, backend }) => {
