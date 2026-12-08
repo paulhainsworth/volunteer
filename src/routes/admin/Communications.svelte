@@ -6,6 +6,7 @@
   import { readVolunteerSeason } from '../../lib/volunteerSeason';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { supabase } from '../../lib/supabaseClient';
+  import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { push } from 'svelte-spa-router';
   import { friendlyEmailDigestSettingsError } from '../../lib/utils/emailDigestSettingsError';
   import { formatRoleScheduleDate, getRoleScheduleGroupKey } from '../../lib/utils/timeDisplay';
@@ -30,12 +31,13 @@
   let sending = false;
   let currentWaiverVersion = null;
 
-  const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for Berkeley Omnium';
+  // {event} becomes the event name with the year set on Website messages.
+  const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for the {event}';
   /** Placeholder replaced after HTML escape with <a href="...">link</a> (no giant URL in body). */
   const MAGIC_LINK_ANCHOR_TOKEN = '__COMM_MAGIC_LINK_ANCHOR__';
   const WAIVER_REMINDER_BODY = `Hi {volunteer_name},
 
-You're signed up to volunteer at the Berkeley Omnium — thank you! We need you to sign our liability waiver before the event.
+You're signed up to volunteer at the {event} — thank you! We need you to sign our liability waiver before the event.
 
 Click this {magic_link_word} to sign in (no password). We'll ask for your emergency contact if we don't have it yet, then take you to the waiver.
 
@@ -282,10 +284,11 @@ Berkeley Omnium Volunteer Team`;
     return data.action_link;
   }
 
-  function fillWaiverReminderTemplate() {
+  async function fillWaiverReminderTemplate() {
     recipientType = 'waiver_unsigned';
-    subject = WAIVER_REMINDER_SUBJECT;
-    body = WAIVER_REMINDER_BODY;
+    const eventName = eventNameFor((await loadPublishedWebsiteMessages()).event_year);
+    subject = WAIVER_REMINDER_SUBJECT.replace('{event}', eventName);
+    body = WAIVER_REMINDER_BODY.replace('{event}', eventName);
   }
 
   function copySendDiagnostics() {

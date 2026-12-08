@@ -4,6 +4,7 @@
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { readEventName } from '../_shared/event-name.ts'
 import { allowedMailRedirect } from '../_shared/auth-mail-redirect.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
@@ -20,14 +21,14 @@ function escapeHref(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 }
 
-function buildMagicLinkHtml(actionLink: string): string {
+function buildMagicLinkHtml(actionLink: string, eventName: string): string {
   const href = escapeHref(actionLink)
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Log in to Berkeley Omnium Volunteer Hub</title>
+  <title>Log in to ${eventName} Volunteer Hub</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
 
@@ -38,7 +39,7 @@ function buildMagicLinkHtml(actionLink: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:520px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:18px;font-weight:700;">Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:18px;font-weight:700;">${eventName}</div>
               <div style="color:#b4d4f0;font-size:13px;margin-top:4px;">Volunteer Hub</div>
             </td>
           </tr>
@@ -78,7 +79,7 @@ function buildMagicLinkHtml(actionLink: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by Berkeley Omnium Volunteer Hub, Berkeley CA
+              Sent by ${eventName} Volunteer Hub, Berkeley CA
             </td>
           </tr>
         </table>
@@ -219,7 +220,8 @@ serve(async (req) => {
       })
     }
 
-    const html = buildMagicLinkHtml(actionLink)
+    const eventName = await readEventName(supabaseAdmin)
+    const html = buildMagicLinkHtml(actionLink, eventName)
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -230,7 +232,7 @@ serve(async (req) => {
       body: JSON.stringify({
         from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
         to: [normalizedEmail],
-        subject: 'Log in to Berkeley Omnium Volunteer Hub',
+        subject: `Log in to ${eventName} Volunteer Hub`,
         html,
       }),
     })
