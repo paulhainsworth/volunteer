@@ -19,6 +19,7 @@
     isFlexibleTime,
     formatEstimateDuration,
     formatRoleScheduleDate,
+    formatEventDateInPacific,
     getApproxDaysUntilScheduleEnd,
     getRoleScheduleSortTime
   } from '../../lib/utils/timeDisplay';
@@ -435,24 +436,58 @@
       });
   })();
 
-  const TOP_CRITICAL_SPOTLIGHT = 10;
+  function compareCriticalDayRoles(a, b) {
+    const timeCompare = getRoleScheduleSortTime(a) - getRoleScheduleSortTime(b);
+    if (timeCompare !== 0) return timeCompare;
+    const startCompare = (a.start_time || '').localeCompare(b.start_time || '');
+    if (startCompare !== 0) return startCompare;
+    return (a.name || '').localeCompare(b.name || '');
+  }
 
-  /** Unauthenticated hub: surface roles that still need critical coverage first */
-  $: topCriticalRoles = isProspectiveVolunteer
-    ? [...filteredRoles]
-        .filter(
-          (role) => getCriticalOpenSpots(role) > 0 && getRemainingSpots(role) > 0
-        )
-        .sort((a, b) => {
-          const c = getCriticalOpenSpots(b) - getCriticalOpenSpots(a);
-          if (c !== 0) return c;
-          const ta = getRoleScheduleSortTime(a);
-          const tb = getRoleScheduleSortTime(b);
-          if (ta !== tb) return ta - tb;
-          return (a.name || '').localeCompare(b.name || '');
-        })
-        .slice(0, TOP_CRITICAL_SPOTLIGHT)
+  function criticalRaceDay(role) {
+    const roleDate = normalizeDate(role.event_date);
+    if (roleDate === BHRR_DATE) return 'bhrr';
+    if (roleDate === BSC_DATE) return 'bsc';
+    return 'other';
+  }
+
+  function criticalDayCopy(dayId) {
+    if (dayId === 'bhrr') {
+      return {
+        title: 'BHRR',
+        when: `Hills Road Race · ${formatEventDateInPacific(BHRR_DATE, 'long')}`
+      };
+    }
+    if (dayId === 'bsc') {
+      return {
+        title: 'BSC',
+        when: `Streets Criterium · ${formatEventDateInPacific(BSC_DATE, 'long')}`
+      };
+    }
+    return { title: 'Other days', when: '' };
+  }
+
+  /** Unauthenticated hub: list shifts that still need people, separated by race day. */
+  $: criticalDayGroups = isProspectiveVolunteer
+    ? ['bhrr', 'bsc', 'other'].map((dayId) => {
+        const copy = criticalDayCopy(dayId);
+        return {
+          id: dayId,
+          headingId: `critical-shifts-${dayId}`,
+          title: copy.title,
+          when: copy.when,
+          roles: filteredRoles
+            .filter((role) => (
+              criticalRaceDay(role) === dayId
+              && getCriticalOpenSpots(role) > 0
+              && getRemainingSpots(role) > 0
+            ))
+            .toSorted(compareCriticalDayRoles)
+        };
+      }).filter((group) => group.roles.length > 0)
     : [];
+
+  $: topCriticalRoles = criticalDayGroups.flatMap((group) => group.roles);
 
   $: topCriticalRoleIds = new Set(topCriticalRoles.map((r) => r.id));
 
@@ -729,8 +764,16 @@
         {#if websiteMessages?.opportunities_message}
           <p class="critical-spotlight-intro">{formatWebsiteMessage(websiteMessages.opportunities_message, websiteMessages.event_year)}</p>
         {/if}
-        <div class="roles-grid critical-spotlight-grid">
-          {#each topCriticalRoles as role (role.id)}
+        {#each criticalDayGroups as group (group.id)}
+          <section class="critical-day-group" aria-labelledby={group.headingId}>
+            <h3 id={group.headingId} class="critical-day-heading">
+              {group.title}
+              {#if group.when}
+                <span class="critical-day-when">{group.when}</span>
+              {/if}
+            </h3>
+            <div class="roles-grid critical-spotlight-grid">
+          {#each group.roles as role (role.id)}
             {@const status = getFillStatus(role)}
             {@const duration = calculateDuration(role.start_time, role.end_time)}
             {@const isFull = role.positions_filled >= role.positions_total}
@@ -740,12 +783,12 @@
             <div class="role-card compact">
               <div class="role-main">
                 <div class="role-title-row">
-                  <h3>
+                  <h4>
                     {#if criticalOpenSpots > 0}
                       <span class="critical-icon" aria-hidden="true">⚠</span>
                     {/if}
                     {role.name}
-                  </h3>
+                  </h4>
                   <span class="status-badge {status.class}">{status.label}</span>
                 </div>
 
@@ -809,7 +852,9 @@
               </div>
             </div>
           {/each}
-        </div>
+            </div>
+          </section>
+        {/each}
       </section>
     {/if}
 
@@ -1307,6 +1352,29 @@
     margin-top: 0;
   }
 
+  .critical-day-group + .critical-day-group {
+    margin-top: 1.75rem;
+  }
+
+  .critical-day-heading {
+    margin: 0.25rem 0 0.75rem;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  .critical-day-when {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
   .domains-section-heading {
     margin: 1.75rem 0 0.35rem;
     font-size: 1.25rem;
@@ -1480,7 +1548,8 @@
     margin-bottom: 0.5rem;
   }
 
-  .role-title-row h3 {
+  .role-title-row h3,
+  .role-title-row h4 {
     margin: 0;
     color: var(--text-primary);
     font-size: 1rem;

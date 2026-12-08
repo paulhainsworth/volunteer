@@ -86,6 +86,54 @@ test('the signup dialog affiliation select matches the full-width form fields in
   await expect(affiliation).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });
 
+test('splits shifts that need people into Hills Road Race and Streets Criterium', async ({ page, backend }) => {
+  const bhrr = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000011',
+    name: 'BHRR Course Marshal',
+    event_date: '2026-04-18',
+    start_time: '07:00:00',
+    critical_positions_required: 2,
+  };
+  const bsc = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000012',
+    name: 'BSC Course Marshal',
+    event_date: '2026-04-19',
+    start_time: '09:00:00',
+    critical_positions_required: 1,
+  };
+  const earlier = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000013',
+    name: 'Packet Pickup',
+    event_date: '2026-04-17',
+    critical_positions_required: 1,
+  };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [bsc, earlier, bhrr]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+
+  const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
+  const hills = spotlight.getByRole('region', { name: /Hills Road Race/ });
+  const streets = spotlight.getByRole('region', { name: /Streets Criterium/ });
+  await expect(hills.getByRole('heading', { name: 'BHRR Course Marshal' })).toBeVisible();
+  await expect(streets.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+  await expect(spotlight.getByRole('region', { name: 'Other days' }).getByRole('heading', { name: 'Packet Pickup' })).toBeVisible();
+  expect((await hills.boundingBox()).y).toBeLessThan((await streets.boundingBox()).y);
+
+  await page.getByRole('combobox', { name: 'Event day', exact: true }).selectOption('bsc');
+  await expect(streets.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+  await expect(spotlight.getByRole('region', { name: /Hills Road Race/ })).toHaveCount(0);
+  await expect(spotlight.getByRole('heading', { name: 'Packet Pickup' })).toHaveCount(0);
+
+  await page.getByRole('combobox', { name: 'Event day', exact: true }).selectOption('all');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(hills.getByRole('heading', { name: 'BHRR Course Marshal' })).toBeVisible();
+  await expect(streets.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('homepage leads to volunteer shifts and shows open spots', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);
