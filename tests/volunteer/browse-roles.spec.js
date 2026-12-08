@@ -405,3 +405,19 @@ test.describe('phone dialog dismissal', () => {
     await expect(prompt).toBeHidden();
   });
 });
+
+for (const staffRole of ['admin', 'volunteer_leader']) {
+  test(`${staffRole} can browse shifts from the homepage and start a signup`, async ({ page, backend }) => {
+    await signInFixture(page, backend, staffRole);
+    await expect(page).toHaveURL(/#\/my-signups$/);
+    backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    await page.locator('.nav-brand-link').click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+    await page.getByRole('button', { name: /General Opportunities/ }).click();
+    await page.getByRole('button', { name: 'Sign Up', exact: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+    await page.getByRole('link', { name: 'Browse Roles', exact: true }).click();
+    await expect(page).toHaveURL(/#\/volunteer$/);
+  });
+}

@@ -1435,6 +1435,11 @@ Examples:
     background: var(--danger-surface);
   }
 
+  .stat-card.attention .stat-value,
+  .stat-card.attention .stat-label {
+    color: var(--danger-text);
+  }
+
   .stat-value {
     font-size: 1.75rem;
     font-weight: bold;
