@@ -20,6 +20,7 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
   backend.reply('GET', '/rest/v1/waiver_settings', waiver);
   backend.reply('GET', '/auth/v1/user', user);
   backend.reply('GET', '/rest/v1/shift_handoffs', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', []);
   backend.handle('GET', signupPath, () => ({ body: assignments }));
   backend.handle('POST', ownProfile, () => ({
     body: { ...profile, emergency_contact_name: emergencyContact },
