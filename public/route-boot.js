@@ -17,6 +17,10 @@
       location.hash = '/board';
       return;
     }
+    if (path === '/privacy') {
+      location.hash = '/privacy';
+      return;
+    }
     if (path === '/contacts') {
       var contactsEnd = new Date('2027-04-18T23:59:59.999-07:00').getTime();
       if (Date.now() <= contactsEnd) {

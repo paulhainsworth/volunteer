@@ -19,6 +19,7 @@ const titles = {
   '/leader': 'My roles',
   '/admin': 'Dashboard',
   '/contacts': 'Event directory',
+  '/privacy': 'Privacy notice',
 };
 
 // The kids and board pages keep the titles their own HTML files use.

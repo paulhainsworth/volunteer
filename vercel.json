@@ -35,6 +35,14 @@
       "destination": "/board.html"
     },
     {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy/",
+      "destination": "/index.html"
+    },
+    {
       "source": "/contacts",
       "destination": "/index.html"
     },
