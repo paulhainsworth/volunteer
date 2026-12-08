@@ -780,3 +780,29 @@ test('concurrent season copies insert each shift once and only administrators ma
   expect(rows.status, rows.stderr).toBe(0);
   expect(rows.stdout.trim()).toBe('1|1|0|0|2098-05-01|f');
 });
+
+test('a cancellation notice goes to the role leader and never to every admin', () => {
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000411', 'cancel-admin@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000412', 'cancel-leader@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000413', 'cancel-volunteer@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '00000000-0000-4000-8000-000000000411';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE id = '00000000-0000-4000-8000-000000000412';
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, leader_id) VALUES
+      ('00000000-0000-4000-8000-000000000421', 'Cancel led fixture', '2027-04-17', 5, '00000000-0000-4000-8000-000000000412'),
+      ('00000000-0000-4000-8000-000000000422', 'Cancel unled fixture', '2027-04-18', 5, NULL);
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('00000000-0000-4000-8000-000000000431', '00000000-0000-4000-8000-000000000413', '00000000-0000-4000-8000-000000000421', 'confirmed'),
+      ('00000000-0000-4000-8000-000000000432', '00000000-0000-4000-8000-000000000413', '00000000-0000-4000-8000-000000000422', 'confirmed');
+    UPDATE public.signups SET status = 'cancelled' WHERE volunteer_id = '00000000-0000-4000-8000-000000000413';
+    SELECT 'led|' || (public.claim_volunteer_mail('00000000-0000-4000-8000-000000000413', 'cancellation', '00000000-0000-4000-8000-000000000431') -> 'recipients')::text;
+    SELECT 'unled|' || (public.claim_volunteer_mail('00000000-0000-4000-8000-000000000413', 'cancellation', '00000000-0000-4000-8000-000000000432') -> 'recipients')::text;
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n')).toEqual(expect.arrayContaining([
+    'led|["cancel-leader@example.invalid"]', 'unled|[]',
+  ]));
+});

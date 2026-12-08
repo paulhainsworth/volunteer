@@ -44,10 +44,9 @@ BEGIN
   END IF;
   UPDATE signups SET status = 'cancelled' WHERE id = signup_id;
   cancellation_recipients := public.claim_volunteer_mail(volunteer, 'cancellation', signup_id)->'recipients';
-  IF cancellation_recipients IS NULL
-    OR NOT (cancellation_recipients ? 'notice-admin@example.invalid')
-    OR (cancellation_recipients ?| ARRAY['notice-volunteer@example.invalid', 'notice-other@example.invalid']) THEN
-    RAISE EXCEPTION 'Cancellation notice must use staff recipients';
+  -- The fixture role has no leader, so the database names no one and admins are not copied.
+  IF cancellation_recipients IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'Cancellation notice for a role without a leader must not email admins';
   END IF;
   IF public.claim_volunteer_mail(volunteer, 'cancellation', signup_id) IS NOT NULL THEN
     RAISE EXCEPTION 'Repeated cancellation notice should be skipped';

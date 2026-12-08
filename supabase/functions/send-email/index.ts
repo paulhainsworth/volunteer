@@ -74,7 +74,14 @@ serve(async (req) => {
       })
       if (error) return jsonError('Failed to prepare volunteer notification', 500)
       if (!notice) return jsonSuccess({ skipped: true })
-      const { recipients, subject, html } = buildVolunteerMail(kind, notice)
+      const mail = buildVolunteerMail(kind, notice)
+      const { subject, html } = mail
+      // The database names the role's leader; this setting adds organizers who want every cancellation.
+      const extra = kind === 'cancellation'
+        ? (Deno.env.get('CANCELLATION_NOTICE_EMAILS') ?? '').split(',').map((email) => email.trim()).filter(Boolean)
+        : []
+      const recipients = [...new Set([...mail.recipients, ...extra].map((email) => email.toLowerCase()))]
+      if (!recipients.length) return jsonSuccess({ skipped: true })
       const deliveries = await Promise.allSettled(recipients.map((to) => deliverEmail(to, subject, html)))
       if (deliveries.some((delivery) => delivery.status === 'rejected' || delivery.value.status)) {
         return jsonError('Failed to send one or more notifications', 502)
