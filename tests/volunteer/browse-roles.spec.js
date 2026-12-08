@@ -128,6 +128,8 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
   const support = page.getByText('Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.');
   await expect(support).toBeVisible();
   await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toHaveAttribute('href', 'https://berkeleyomnium.com/impact');
+  await expect(page.getByRole('link', { name: 'See the jobs at each race on berkeleyomnium.com' }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
   await expect(page.getByText('$28,610')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
