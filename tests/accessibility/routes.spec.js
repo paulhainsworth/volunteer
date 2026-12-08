@@ -47,7 +47,7 @@ for (const theme of ['light', 'dark']) {
 
       const url = `/#${path.replace(':id', role.id)}`;
       await page.goto(url);
-      if (path === '/volunteer') {
+      if (path === '/volunteer' || path === '/') {
         await page.getByRole('button', { name: /General Opportunities/ }).click();
       }
       await expect(page).toHaveURL(url);
