@@ -14,7 +14,7 @@
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
-  import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import { deriveRaceDatesByYear, meetingPoint, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   /** On the homepage the intro above already has the page heading and tagline. */
@@ -921,6 +921,13 @@
                     </div>
                   {/if}
 
+                  {#if meetingPoint(role, derivedRaceDates)}
+                    <div class="detail-inline">
+                      <span class="icon" aria-hidden="true">🚩</span>
+                      <span>Meet at: {meetingPoint(role, derivedRaceDates)}</span>
+                    </div>
+                  {/if}
+
                   <CourseMarshalPlace {role} compact />
 
                   <div class="detail-inline">
@@ -1081,6 +1088,12 @@
                           <span>{role.location}</span>
                         </div>
                       {/if}
+                      {#if meetingPoint(role, derivedRaceDates)}
+                        <div class="detail-inline">
+                          <span class="icon" aria-hidden="true">🚩</span>
+                          <span>Meet at: {meetingPoint(role, derivedRaceDates)}</span>
+                        </div>
+                      {/if}
 
                       <CourseMarshalPlace {role} compact />
 
@@ -1200,6 +1213,16 @@
               <div>
                 <strong>Location</strong>
                 <p>{selectedRole.location}</p>
+              </div>
+            </div>
+          {/if}
+
+          {#if meetingPoint(selectedRole, derivedRaceDates)}
+            <div class="detail-row">
+              <span class="icon" aria-hidden="true">🚩</span>
+              <div>
+                <strong>Meet at</strong>
+                <p>{meetingPoint(selectedRole, derivedRaceDates)}</p>
               </div>
             </div>
           {/if}

@@ -9,7 +9,7 @@
   import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
   import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
-  import { deriveRaceDatesByYear, raceEventDay } from '../../lib/raceDays';
+  import { deriveRaceDatesByYear, meetingPoint, raceEventDay } from '../../lib/raceDays';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
@@ -309,6 +309,7 @@
 
   $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
   $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
+  $: meetAt = role ? meetingPoint(role, deriveRaceDatesByYear(allShifts)) : null;
 
   function firstGuestIssue() {
     const f = guestForm;
@@ -535,6 +536,13 @@
             <div class="detail">
               <strong>Location:</strong>
               {role.location}
+            </div>
+          {/if}
+
+          {#if meetAt}
+            <div class="detail">
+              <strong>Meet at:</strong>
+              {meetAt}
             </div>
           {/if}
 

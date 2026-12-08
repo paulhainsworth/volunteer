@@ -8,6 +8,13 @@ export const raceDatesByYear = {
   2027: { bhrr: '2027-04-17', bsc: '2027-04-18' }
 };
 
+// Where race-day volunteers check in before their shift. Update with the race dates each season;
+// supabase/functions/_shared/meeting-point.ts mirrors this for emails and a test keeps them equal.
+export const registrationPlaceByRace = {
+  bhrr: 'Orinda BART parking lot',
+  bsc: 'Ohlone Park at McGee'
+};
+
 const dateOf = (role) => (role?.event_date ? String(role.event_date).slice(0, 10) : null);
 
 /** 'bhrr' or 'bsc' when the shift or its team names the race, otherwise null. */
@@ -81,4 +88,10 @@ export function raceEventDay(role, derived = {}) {
   if (named) return named;
   const estimated = derived?.[date.slice(0, 4)];
   return (estimated && byDate(estimated)) ?? 'other';
+}
+
+/** "Registration, <place>" for a race-day shift, where its volunteers check in; null for other shifts. */
+export function meetingPoint(role, derived = {}) {
+  const place = registrationPlaceByRace[raceEventDay(role, derived)];
+  return place ? `Registration, ${place}` : null;
 }

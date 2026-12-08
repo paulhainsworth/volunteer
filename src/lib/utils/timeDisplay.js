@@ -1,3 +1,4 @@
+import { meetingPoint } from '../raceDays.js';
 /**
  * Time display helpers for volunteer roles.
  * Roles with flexible times are stored as start_time "00:00", end_time "00:00" in the DB.
@@ -310,7 +311,7 @@ export function buildRoleCalendarFile(role, { uid, now = new Date() } = {}) {
     `DTSTAMP:${stamp}`,
     ...when,
     `SUMMARY:${escapeIcsText(`${role.name} - Volunteer`)}`,
-    `DESCRIPTION:${escapeIcsText(role.description)}`,
+    `DESCRIPTION:${escapeIcsText([meetingPoint(role) && `Meet at: ${meetingPoint(role)}`, role.description].filter(Boolean).join('\n\n'))}`,
     `LOCATION:${escapeIcsText(role.location)}`,
     'END:VEVENT',
     'END:VCALENDAR'
