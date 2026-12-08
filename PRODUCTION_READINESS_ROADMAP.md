@@ -1,6 +1,6 @@
 # Volunteer production readiness roadmap
 
-Updated November 18, 2026. This is the delivery sequence for the Berkeley Bicycle Club volunteer hub. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
+Updated November 18, 2026. This is the delivery sequence for the volunteer hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
 
 ## Current baseline
 
@@ -50,4 +50,4 @@ Remove starter scaffolding and stale test output. Confirm the supported auth rou
 
 Playwright checks the main routes in both themes and [tracks known findings](tests/accessibility/baseline.json) by route and theme. The Roles and Users pages delegate dialog workflows to dedicated components. See the [test plan](TEST_PLAN.md#accessibility-regression-checks) and [DEV-02](AUDIT.md#defer).
 
-Automatic shift reminders (7 days and 1 day before dated shifts) and volunteer shift hand-offs to a named person are approved. Both are implemented and verified offline. Reminders go live after the [shift reminder rollout](docs/operations.md#shift-reminder-rollout) and hand-offs after the [shift hand-off rollout](docs/operations.md#shift-hand-off-rollout). Both depend on the hosted release above. QR check-in, SMS, and hours tracking are out of scope for this hub. Keep event templates, expanded reporting, multi-event management, and volunteer preferences in the feature backlog until organizers confirm their priority.
+Automatic shift reminders (7 days and 1 day before dated shifts) and volunteer shift hand-offs to a named person are approved. Both are implemented and verified offline. Reminders go live after the [shift reminder rollout](docs/operations.md#shift-reminder-rollout) and hand-offs after the [shift hand-off rollout](docs/operations.md#shift-hand-off-rollout). Both depend on the hosted release above. QR check-in, SMS, and hours tracking are out of scope for this hub. A club other than the Berkeley Bicycle Club may add an event it names. Adding a club's event is in scope and not built. Keep event templates, expanded reporting, and volunteer preferences in the feature backlog until organizers confirm their priority.
