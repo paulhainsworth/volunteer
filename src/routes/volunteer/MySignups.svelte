@@ -12,6 +12,7 @@
   import { push } from 'svelte-spa-router';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import ContactLeader from '../../lib/components/ContactLeader.svelte';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
@@ -349,6 +350,7 @@
                     <span>{role.location}</span>
                   </div>
                 {/if}
+                <BhrrRegistrationPlace {role} />
 
                 {#if signup.phone}
                   <div class="detail">

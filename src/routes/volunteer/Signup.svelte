@@ -19,6 +19,7 @@
   import { supabasePublic } from '../../lib/supabasePublic';
   import { supabase } from '../../lib/supabaseClient';
   import { jobGuide } from '../../lib/jobGuides';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
 
   export let params = {};
 
@@ -536,6 +537,7 @@
               {role.location}
             </div>
           {/if}
+          <BhrrRegistrationPlace {role} />
 
           <div class="detail">
             <strong>Availability:</strong>

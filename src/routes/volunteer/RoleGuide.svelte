@@ -7,6 +7,7 @@
   import { jobGuide } from '../../lib/jobGuides';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { roleGroups, rolePages } from '../../lib/rolePages';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { PHASES, phasesOf, raceOf, raceLabels, experienceLevel, welcomesFirstTimers } from '../../lib/roleTimeline';
   import { formatRoleScheduleDate, formatTimeRange, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
 
@@ -348,6 +349,12 @@
           {/if}
         </section>
       </aside>
+
+      {#if pageId === 'registration'}
+        <div class="registration-place">
+          <BhrrRegistrationPlace saturday />
+        </div>
+      {/if}
 
       <section class="duties" aria-labelledby="duties-title">
         <h2 id="duties-title">Duties</h2>
@@ -824,7 +831,8 @@
   }
 
   .duties,
-  .checks {
+  .checks,
+  .registration-place {
     grid-column: 1;
   }
 
@@ -1091,9 +1099,10 @@
     /* One column: time, duties, checks, then open shifts. */
     .job-aside { display: contents; }
     .time { order: 1; }
-    .duties { order: 2; grid-column: 1; }
-    .checks { order: 3; grid-column: 1; margin-top: 0; }
-    .shifts { order: 4; scroll-margin-top: 1rem; }
+    .registration-place { order: 2; }
+    .duties { order: 3; grid-column: 1; }
+    .checks { order: 4; grid-column: 1; margin-top: 0; }
+    .shifts { order: 5; scroll-margin-top: 1rem; }
   }
 
   @media (max-width: 480px) {

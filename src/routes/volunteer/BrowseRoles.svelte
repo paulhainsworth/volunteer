@@ -13,6 +13,7 @@
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
 
@@ -919,6 +920,7 @@
                       <span>{role.location}</span>
                     </div>
                   {/if}
+                  <BhrrRegistrationPlace {role} compact />
 
                   <div class="detail-inline">
                     <span class="icon" aria-hidden="true">👥</span>
@@ -1078,6 +1080,7 @@
                           <span>{role.location}</span>
                         </div>
                       {/if}
+                      <BhrrRegistrationPlace {role} compact />
 
                       <div class="detail-inline">
                         <span class="icon" aria-hidden="true">👥</span>
@@ -1198,6 +1201,7 @@
               </div>
             </div>
           {/if}
+          <BhrrRegistrationPlace role={selectedRole} />
 
           <div class="detail-row">
             <span class="icon" aria-hidden="true">👥</span>
