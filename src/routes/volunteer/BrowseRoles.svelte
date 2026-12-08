@@ -709,7 +709,6 @@
     {/if}
     <!-- Shown to everyone, signed in or not, on the homepage and on /volunteer. -->
     <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
-    <p class="jobs-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
   </div>
 
   <div bind:this={raceSwitchAnchor}></div>
@@ -1057,6 +1056,7 @@
       {/each}
     </div>
   {/if}
+  <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
 </div>
 
 {#if selectedRole}
@@ -1305,6 +1305,16 @@
   .jobs-link a:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
+  }
+
+  .roles-index-link {
+    margin: 1.5rem 0 2rem;
+  }
+
+  .roles-index-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .header.embedded {
