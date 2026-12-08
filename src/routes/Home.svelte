@@ -13,8 +13,8 @@
       alt: 'A smiling volunteer handing up water bottles at a feed zone' },
     { name: 'volunteers-03', width: 1200, height: 800, focus: '50% 30%', caption: 'Check riders in at registration',
       alt: 'Volunteers and racers filling out forms at a sign-in table under a canopy' },
-    { name: 'volunteers-02', width: 1086, height: 724, focus: '50% 25%', caption: 'Help run the race on course',
-      alt: 'A race announcer with a microphone talking beside a rider at the Berkeley Streets Criterium' },
+    { name: 'road-race-01', width: 1200, height: 800, focus: '0% 50%', caption: 'Help run the race on course',
+      alt: 'A group of riders approaching the finish line on a hillside road, with a race motorcycle and an official at the roadside' },
   ];
 
   let websiteMessages;
