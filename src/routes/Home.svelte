@@ -33,14 +33,12 @@
           push('/onboarding');
           return;
         }
-        if ($auth.isAdmin) {
-          push('/admin');
-        } else if ($auth.profile?.role === 'volunteer_leader') {
-          push('/leader');
-        } else {
+        // Admins and leaders stay here so they can browse and sign up for shifts themselves.
+        const isStaff = $auth.isAdmin || $auth.profile?.role === 'volunteer_leader';
+        if (!isStaff) {
           push('/volunteer');
+          return;
         }
-        return;
       }
 
       showShifts = true;
