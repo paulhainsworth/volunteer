@@ -988,6 +988,19 @@ const shareTimers = {};
   $: totalVolunteers = new Set(
     myRoles.flatMap(r => r.confirmedSignups.map(s => s.volunteer.id))
   ).size;
+
+  $: roleStats = (() => {
+    const capped = myRoles.filter(r => Number.isFinite(r.positions_total) && r.positions_total > 0);
+    const total = capped.reduce((sum, r) => sum + r.positions_total, 0);
+    const filled = capped.reduce((sum, r) => sum + Math.min(r.positions_filled, r.positions_total), 0);
+    return {
+      roles: myRoles.length,
+      filled: myRoles.reduce((sum, r) => sum + r.positions_filled, 0),
+      total,
+      open: total - filled,
+      fillRate: total > 0 ? Math.round((filled / total) * 100) : null
+    };
+  })();
 </script>
 
 <div class="leader-dashboard">
@@ -1083,6 +1096,29 @@ Examples:
       <p>Contact an administrator to get assigned roles.</p>
     </div>
   {:else}
+    <section class="stats-grid" aria-label="My role stats">
+      <div class="stat-card">
+        <div class="stat-value">{roleStats.roles}</div>
+        <div class="stat-label">Role{roleStats.roles === 1 ? '' : 's'}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{roleStats.filled}{roleStats.total ? ` / ${roleStats.total}` : ''}</div>
+        <div class="stat-label">Positions filled</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{roleStats.fillRate === null ? '—' : `${roleStats.fillRate}%`}</div>
+        <div class="stat-label">Fill rate</div>
+      </div>
+      <div class="stat-card" class:attention={roleStats.open > 0}>
+        <div class="stat-value">{roleStats.open}</div>
+        <div class="stat-label">Open spot{roleStats.open === 1 ? '' : 's'}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{totalVolunteers}</div>
+        <div class="stat-label">Volunteer{totalVolunteers === 1 ? '' : 's'}</div>
+      </div>
+    </section>
+
     <div class="roles-container">
       {#if refreshing}
         <div class="refreshing">Refreshing assignments…</div>
@@ -1378,6 +1414,39 @@ Examples:
   .header p {
     color: var(--text-secondary);
     margin: 0;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .stat-card {
+    background: var(--bg-primary);
+    padding: 1rem 1.25rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .stat-card.attention {
+    border: 2px solid var(--danger-color);
+    background: var(--danger-surface);
+  }
+
+  .stat-value {
+    font-size: 1.75rem;
+    font-weight: bold;
+    color: var(--text-primary);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-label {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
   }
 
   .email-form-card {

@@ -127,3 +127,13 @@ test('leader assigns and removes roles in their own domain', async ({ page, back
   await expect(page.getByRole('heading', { name: 'Assigned Roles (0)', exact: true })).toBeVisible();
   expect(assigned).toBeNull();
 });
+
+test('leader sees stats for their assigned roles', async ({ page, backend }) => {
+  const pending = { ...signup, id: '00000000-0000-4000-8000-000000000014', status: 'pending' };
+  await openRoster(page, backend, () => [signup, pending]);
+  const stats = page.getByRole('region', { name: 'My role stats' });
+  await expect(stats.getByText('1 / 3', { exact: true })).toBeVisible();
+  await expect(stats.getByText('33%', { exact: true })).toBeVisible();
+  await expect(stats.locator('.stat-card', { hasText: 'Open spots' })).toContainText('2');
+  await expect(stats.locator('.stat-card', { hasText: 'Volunteer' }).last()).toContainText('1');
+});
