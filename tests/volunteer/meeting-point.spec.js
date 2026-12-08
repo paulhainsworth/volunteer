@@ -1,0 +1,38 @@
+import { test, expect, role, signInFixture } from '../helpers/browser.js';
+
+const roadRace = { ...role, id: '00000000-0000-4000-8000-000000000401', name: 'Course Marshal', event_date: '2027-04-17', location: 'Corner 3' };
+const setup = { ...role, id: '00000000-0000-4000-8000-000000000402', name: 'Numbering Setup', event_date: '2027-04-15', location: 'Volunteer leader\'s house' };
+
+function shifts(backend) {
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.has('id') ? roadRace : [roadRace, setup],
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('GET', '/rest/v1/waiver_settings', { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' });
+}
+
+test('race-day shifts say to meet at that day\'s registration and others keep their own place', async ({ page, backend }) => {
+  shifts(backend);
+  const meet = page.getByText('Meet at: Registration, Orinda BART parking lot');
+  await page.goto('/#/volunteer?race=bhrr');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(meet.first()).toBeVisible();
+  await expect(page.getByText('Corner 3').first()).toBeVisible();
+
+  await page.goto(`/#/signup/${roadRace.id}`);
+  await expect(page.locator('.detail', { hasText: 'Meet at:' })).toContainText('Registration, Orinda BART parking lot');
+});
+
+test('My Signups shows the meeting point only for a race-day shift', async ({ page, backend }) => {
+  shifts(backend);
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [
+      { id: 'race-signup', role_id: roadRace.id, status: 'confirmed', role: roadRace },
+      { id: 'setup-signup', role_id: setup.id, status: 'confirmed', role: setup },
+    ],
+  });
+  await expect(page.getByRole('heading', { name: 'Upcoming (2)' })).toBeVisible();
+  await expect(page.getByText('Meet at: Registration, Orinda BART parking lot')).toHaveCount(1);
+  await expect(page.getByText('Volunteer leader\'s house')).toBeVisible();
+});
