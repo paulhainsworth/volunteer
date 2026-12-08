@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Volunteer appreciation links
+
+Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
+
 ## Public shift names
 
 Run `npx --no-install playwright test tests/volunteer/shift-name-sharing.spec.js tests/volunteer/signup.spec.js` to check the public shift card and details, the optional name-sharing control after confirmation, persistence, failure handling, and withdrawal. The disposable database check in [migrations.spec.js](tests/database/migrations.spec.js) verifies that adult opt-in is per signup, non-owners and minors cannot publish, and withdrawal, cancellation, and season rollover remove names from public reads.

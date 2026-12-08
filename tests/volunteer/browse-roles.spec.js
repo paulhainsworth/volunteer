@@ -28,6 +28,35 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
 
 });
 
+test('both shift listings thank volunteers and link to five club stories', async ({ page, backend }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  const news = 'https://berkeleybikeclub.org/news';
+  const slugs = [
+    'berkeley-omnium-volunteer-appreciation-night',
+    'the-backbone-of-berkeley-omnium-thank-you-volunteers',
+    'thank-you-for-showing-up-berkeley-hills-road-race',
+    'thank-you-for-showing-up-berkeley-streets-race',
+    'looking-ahead-to-berkeley-omnium-2027',
+  ];
+
+  for (const route of ['/', '/#/volunteer']) {
+    await page.goto(route);
+    const stories = page.getByRole('region', { name: 'Thank you to our volunteers' });
+    await expect(stories).toHaveCount(1);
+    const links = stories.getByRole('link');
+    await expect(links).toHaveCount(slugs.length);
+    expect(await links.evaluateAll((elements) => elements.map((link) => link.href)))
+      .toEqual(slugs.map((slug) => news + '/' + slug));
+
+    const jobs = page.getByRole('link', { name: 'Duties, time commitment, and required checks' });
+    await jobs.focus();
+    await page.keyboard.press('Tab');
+    await expect(links.first()).toBeFocused();
+    expect(await stories.evaluate((section) => section.scrollWidth <= section.clientWidth)).toBe(true);
+  }
+});
+
 test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Finish line' }]);
