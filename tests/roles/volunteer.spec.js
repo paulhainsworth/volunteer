@@ -211,7 +211,7 @@ for (const path of ['/#/contacts', '/contacts']) {
     backend.reply('GET', '/rest/v1/volunteer_roles', []);
     await page.route('https://berkeleybikeclub.org/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<h1>Fixture club contact</h1>' }));
-    await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
+    await page.clock.setFixedTime(new Date('2027-04-19T07:00:00Z'));
     await page.goto(path);
     await expect(page).toHaveURL('https://berkeleybikeclub.org/contact');
     await expect(page.getByRole('heading', { name: 'Fixture club contact' })).toBeVisible();
@@ -220,7 +220,7 @@ for (const path of ['/#/contacts', '/contacts']) {
 
 for (const staffRole of ['admin', 'volunteer_leader']) {
   test(`${staffRole} can search the event directory during the enabled window`, async ({ page, backend }) => {
-    await page.clock.setFixedTime(new Date('2026-04-18T20:00:00Z'));
+    await page.clock.setFixedTime(new Date('2027-04-18T20:00:00Z'));
     await signInFixture(page, backend, staffRole);
     await expect(page).toHaveURL(signInLanding[staffRole]);
     const endpoint = '/rest/v1/rpc/search_volunteer_contacts';

@@ -18,7 +18,7 @@
       return;
     }
     if (path === '/contacts') {
-      var contactsEnd = new Date('2026-04-19T23:59:59.999-07:00').getTime();
+      var contactsEnd = new Date('2027-04-18T23:59:59.999-07:00').getTime();
       if (Date.now() <= contactsEnd) {
         location.hash = '/contacts';
       } else {
