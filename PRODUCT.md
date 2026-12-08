@@ -8,21 +8,21 @@ web
 
 ## Users
 
-The primary user is a person claiming a volunteer shift for the Berkeley Omnium. They arrive to find a shift that fits their schedule, sign up, and complete the waiver the seat requires. They may be new to the club and may be under 18.
+The primary user is a person claiming a volunteer shift for an event the club runs on this hub. The event staffed today is the Berkeley Omnium. They arrive to find a shift that fits their schedule, sign up, and complete the waiver the seat requires. They may be new to the club and may be under 18.
 
-Volunteer leaders staff the domains they are assigned and use the contact directory, shift rosters, and shareable invites. Administrators staff the event: shifts, capacity, season rollover, communications, and published site copy. A parent or guardian signs once for a minor before that seat is confirmed. A parent also registers a child for the kids' clinic. These are confirmed secondary audiences. Future design work treats the volunteer claiming a shift as primary.
+Volunteer leaders staff the domains they are assigned and use the contact directory, shift rosters, and shareable invites. Administrators staff the club's events: shifts, capacity, season rollover, communications, and published site copy. A parent or guardian signs once for a minor before that seat is confirmed. A parent also registers a child for the kids' clinic. These are confirmed secondary audiences. Future design work treats the volunteer claiming a shift as primary.
 
 ## Product Purpose
 
-Berkeley Bicycle Club uses this hub to staff the Berkeley Omnium. The public job is to turn an open shift into a confirmed signup with the required waiver. Organizer tools exist so the club can see what is filled, what is critical, and who is coming back next season.
+Berkeley Bicycle Club uses this hub to staff its events. The event on the hub today is the Berkeley Omnium, and the club may add another event it names. The public job is to turn an open shift into a confirmed signup with the required waiver. Organizer tools exist so the club can see what is filled, what is critical, and who is coming back next season.
 
 Success is a volunteer who found a fitting shift and holds a confirmed seat, and a club that can see remaining gaps before race weekend. No numeric success target is recorded.
 
 ## Positioning
 
-This is the Berkeley Bicycle Club's volunteer hub for the Berkeley Omnium, not a reusable volunteer product. A neighboring signup tool could not truthfully claim this coupling: Omnium shifts whose proceeds support named East Bay youth cycling teams, a kids' clinic registration with its own waiver, NICA coach and team-roster exports, and public copy the club publishes from inside the app.
+This is the Berkeley Bicycle Club's volunteer hub for the club's events. The event staffed today is the Berkeley Omnium. A neighboring signup tool could not truthfully claim this coupling: Omnium shifts whose proceeds support named East Bay youth cycling teams, a kids' clinic registration with its own waiver, NICA coach and team-roster exports, and public copy the club publishes from inside the app.
 
-The confirmed boundary is this club and this event. Adapting the repository for another organization is outside the product.
+The confirmed boundary is this club. The club may add an event it names. Adapting the repository for another organization is outside the product.
 
 ## Operating Context
 
@@ -51,14 +51,15 @@ Constraints:
 
 - The browser talks to the configured Supabase project with the public anon key. Row Level Security is the access boundary. Service-role credentials stay on the server.
 - The app is a Svelte single-page app. Routes live in the URL hash.
-- Do not invent another club, another event, or a generic product shell.
+- Do not invent another club, an event the club has not named, or a generic product shell. The club may add an event it names.
+- Adding another club event is in scope and not built. The app has no event record and no screen for creating one. Shifts, waivers, the kids' clinic, and NICA exports belong to the Omnium until that work exists. `README.md` still lists the work under future ideas.
 - Passkey sign-in is not a capability. Nothing in the app reads passkey or WebAuthn settings.
 - Calendar export is described in `README.md` and was not found as a shipped flow. Do not treat it as a capability.
-- These are listed as future ideas in `README.md` and are not current product: SMS, QR check-in, volunteer-hour tracking, multi-event management, preference and availability profiles, shift trading, event templates, and bulk role creation from CSV.
+- These are listed as future ideas in `README.md` and are not current product: SMS, QR check-in, volunteer-hour tracking, preference and availability profiles, shift trading, event templates, and bulk role creation from CSV.
 
 ## Brand Commitments
 
-The product name is Berkeley Omnium Volunteer Hub. It belongs to the Berkeley Bicycle Club and the Berkeley Omnium, a two-day race weekend of the Berkeley Hills Road Race and the Berkeley Streets Criterium. Public copy states that the event supports East Bay youth cycling. The club publishes homepage and welcome copy through website messages. No visual system, palette, or type commitment is recorded here.
+The product name is Berkeley Omnium Volunteer Hub. It belongs to the Berkeley Bicycle Club. The event staffed today is the Berkeley Omnium, a two-day race weekend of the Berkeley Hills Road Race and the Berkeley Streets Criterium. The club may add other events it names. Public copy states that the Omnium supports East Bay youth cycling. The club publishes homepage and welcome copy through website messages. No visual system, palette, or type commitment is recorded here.
 
 ## Evidence on Hand
 
@@ -75,7 +76,7 @@ The product name is Berkeley Omnium Volunteer Hub. It belongs to the Berkeley Bi
 ## Product Principles
 
 - Design the public path for someone choosing and claiming a shift.
-- Keep the product specific to the Berkeley Bicycle Club and the Berkeley Omnium.
+- Keep the product specific to the Berkeley Bicycle Club. The club may add events it names. The event staffed today is the Berkeley Omnium.
 - A seat is confirmed only when the waiver the shift requires is complete, including guardian consent for a minor.
 - Public event copy comes from the messages the club publishes, not from a redesign invented beside them.
 - Organizer tools serve staffing. They do not replace the volunteer's job as the primary surface.
