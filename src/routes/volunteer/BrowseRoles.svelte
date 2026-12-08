@@ -19,7 +19,6 @@
     isFlexibleTime,
     formatEstimateDuration,
     formatRoleScheduleDate,
-    formatEventDateInPacific,
     getApproxDaysUntilScheduleEnd,
     getRoleScheduleSortTime
   } from '../../lib/utils/timeDisplay';
@@ -33,10 +32,15 @@
   let searchQuery = '';
   let sortBy = 'date';
   let filterStatus = 'all';
+  const raceLabels = {
+    bhrr: 'BHRR · Hills Road Race',
+    bsc: 'BSC · Streets Criterium',
+    other: 'Other days'
+  };
   let raceDayFilter = 'all'; // 'all', 'bhrr', 'bsc', 'pre-race', 'post-race'
   let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
-  $: activeExtraFilters = Number(raceDayFilter !== 'all') + Number(filterDuration !== 'all');
+  $: activeExtraFilters = Number(filterDuration !== 'all');
   let selectedRole = null; // For modal
   $: infoPhoto = teamPhoto(selectedRole?.domain?.name);
   $: infoGuide = jobGuide(selectedRole);
@@ -285,7 +289,9 @@
   }
 
   function formatDateCompact(role) {
-    return formatRoleScheduleDate(role, 'short');
+    const date = formatRoleScheduleDate(role, 'short');
+    const race = raceForRole(role);
+    return race === 'other' ? date : [race.toUpperCase(), date].filter(Boolean).join(' · ');
   }
 
   // Toggle domain expansion
@@ -323,34 +329,12 @@
         if (!matchesName && !matchesDescription && !matchesLocation) return false;
       }
 
-      // Race day filter (takes precedence over manual date filter)
-      if (raceDayFilter !== 'all') {
-        const roleDateStr = normalizeDate(role.event_date);
-        
-        if (!roleDateStr) {
-          // If we can't parse the date, skip this role for exact date matches
-          if (raceDayFilter === 'bhrr' || raceDayFilter === 'bsc') {
-            return false;
-          }
-          // For pre/post-race, include roles with invalid dates (they'll be filtered elsewhere)
-          return true;
-        }
-        
-        if (raceDayFilter === 'bhrr') {
-          // Show only April 18, 2026
-          if (roleDateStr !== BHRR_DATE) {
-            return false;
-          }
-        } else if (raceDayFilter === 'bsc') {
-          // Show only April 19, 2026
-          if (roleDateStr !== BSC_DATE) return false;
-        } else if (raceDayFilter === 'pre-race') {
-          // Show dates before April 18, 2026 (string comparison works for YYYY-MM-DD format)
-          if (roleDateStr >= BHRR_DATE) return false;
-        } else if (raceDayFilter === 'post-race') {
-          // Show dates after April 19, 2026
-          if (roleDateStr <= BSC_DATE) return false;
-        }
+      if (raceDayFilter === 'bhrr' || raceDayFilter === 'bsc') {
+        if (raceForRole(role) !== raceDayFilter) return false;
+      } else {
+        const roleDate = normalizeDate(role.event_date);
+        if (raceDayFilter === 'pre-race' && roleDate && roleDate >= BHRR_DATE) return false;
+        if (raceDayFilter === 'post-race' && roleDate && roleDate <= BSC_DATE) return false;
       }
 
       // Status filter
@@ -444,41 +428,28 @@
     return (a.name || '').localeCompare(b.name || '');
   }
 
-  function criticalRaceDay(role) {
+  function raceForRole(role) {
+    for (const name of [role.name, role.domain?.name]) {
+      if (/\b(BHRR|Hills Road Race)\b/i.test(name ?? '')) return 'bhrr';
+      if (/\b(BSC|Streets Criterium)\b/i.test(name ?? '')) return 'bsc';
+    }
+
     const roleDate = normalizeDate(role.event_date);
     if (roleDate === BHRR_DATE) return 'bhrr';
     if (roleDate === BSC_DATE) return 'bsc';
     return 'other';
   }
 
-  function criticalDayCopy(dayId) {
-    if (dayId === 'bhrr') {
-      return {
-        title: 'BHRR',
-        when: `Hills Road Race · ${formatEventDateInPacific(BHRR_DATE, 'long')}`
-      };
-    }
-    if (dayId === 'bsc') {
-      return {
-        title: 'BSC',
-        when: `Streets Criterium · ${formatEventDateInPacific(BSC_DATE, 'long')}`
-      };
-    }
-    return { title: 'Other days', when: '' };
-  }
-
   /** Unauthenticated hub: list shifts that still need people, separated by race day. */
   $: criticalDayGroups = isProspectiveVolunteer
     ? ['bhrr', 'bsc', 'other'].map((dayId) => {
-        const copy = criticalDayCopy(dayId);
         return {
           id: dayId,
           headingId: `critical-shifts-${dayId}`,
-          title: copy.title,
-          when: copy.when,
+          title: raceLabels[dayId],
           roles: filteredRoles
             .filter((role) => (
-              criticalRaceDay(role) === dayId
+              raceForRole(role) === dayId
               && getCriticalOpenSpots(role) > 0
               && getRemainingSpots(role) > 0
             ))
@@ -683,6 +654,17 @@
   </div>
 
   <div class="filters">
+    <label class="filter-field filter-race">
+      <span>Event day</span>
+      <select bind:value={raceDayFilter}>
+        <option value="all">All shifts</option>
+        <option value="bhrr">{raceLabels.bhrr}</option>
+        <option value="bsc">{raceLabels.bsc}</option>
+        <option value="pre-race">Pre-race</option>
+        <option value="post-race">Post-race</option>
+      </select>
+    </label>
+
     <label class="filter-field filter-search">
       <span>Search shifts</span>
       <input type="search" placeholder="Search shifts..." bind:value={searchQuery} />
@@ -715,17 +697,6 @@
           <option value="date">Date</option>
           <option value="name">Name</option>
           <option value="duration">Duration</option>
-        </select>
-      </label>
-
-      <label class="filter-field">
-        <span>Event day</span>
-        <select bind:value={raceDayFilter}>
-          <option value="all">Any day</option>
-          <option value="bhrr">Saturday: Hills Road Race</option>
-          <option value="bsc">Sunday: Streets Criterium</option>
-          <option value="pre-race">Pre-race</option>
-          <option value="post-race">Post-race</option>
         </select>
       </label>
 
@@ -768,9 +739,6 @@
           <section class="critical-day-group" aria-labelledby={group.headingId}>
             <h3 id={group.headingId} class="critical-day-heading">
               {group.title}
-              {#if group.when}
-                <span class="critical-day-when">{group.when}</span>
-              {/if}
             </h3>
             <div class="roles-grid critical-spotlight-grid">
           {#each group.roles as role (role.id)}
@@ -1250,7 +1218,7 @@
 
   .filters {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1.6fr)) repeat(3, minmax(0, 1fr));
     align-items: end;
     gap: 0.75rem;
     margin-bottom: 1.25rem;
@@ -1363,16 +1331,6 @@
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.25;
-  }
-
-  .critical-day-when {
-    display: block;
-    margin-top: 0.2rem;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    font-weight: 500;
-    letter-spacing: 0;
-    line-height: 1.4;
   }
 
   .domains-section-heading {
@@ -1987,6 +1945,7 @@
       margin-bottom: 1.25rem;
     }
 
+    .filter-race,
     .filter-search,
     .filter-extra {
       grid-column: 1 / -1;

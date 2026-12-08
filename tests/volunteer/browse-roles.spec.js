@@ -134,6 +134,32 @@ test('splits shifts that need people into Hills Road Race and Streets Criterium'
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test('signed-in volunteers can switch races on a phone after a season rollover', async ({ page, backend }) => {
+  await signInFixture(page, backend);
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  const hills = { ...role, name: 'Road crossing', domain: { id: 'hills', name: 'BHRR Course' }, domain_id: 'hills' };
+  const streets = { ...role, id: '00000000-0000-4000-8000-000000000029', name: 'BSC Corner Marshal' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [hills, streets]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+
+  const race = page.getByRole('combobox', { name: 'Event day' });
+  await expect(race).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await race.selectOption('bhrr');
+  await expect(page.getByText('BSC Corner Marshal', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /BHRR Course/ }).click();
+  await expect(page.getByText('Road crossing', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^BHRR · /).last()).toBeVisible();
+
+  await race.selectOption('bsc');
+  await expect(page.getByRole('button', { name: /BHRR Course/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByText('BSC Corner Marshal', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('homepage leads to volunteer shifts and shows open spots', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);
