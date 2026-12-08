@@ -466,6 +466,10 @@
     width: auto;
   }
 
+  :global([data-theme='dark']) .footer-bbc {
+    filter: brightness(0) invert(1);
+  }
+
   .footer-contact,
   .footer-link {
     margin: 0.35rem 0;
