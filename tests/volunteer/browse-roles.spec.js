@@ -91,6 +91,28 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
 });
 
+test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/');
+  const photos = page.getByRole('list', { name: 'Volunteers at past races' }).getByRole('img');
+  await expect(photos).toHaveCount(3);
+  for (const caption of ['Hand up bottles at the feed zone', 'Check riders in at registration', 'Help run the race on course']) {
+    await expect(page.getByText(caption, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' })).toBeVisible();
+  for (const img of await photos.all()) {
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('Hand up bottles at the feed zone', { exact: true })).toBeVisible();
+  await expect(page.getByText('Check riders in at registration', { exact: true })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('homepage states how proceeds are used and serves a favicon', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', []);
