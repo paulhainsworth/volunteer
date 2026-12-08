@@ -52,6 +52,10 @@ Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --gre
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js` to verify that the individual job page shows each open shift’s leader and signup information before a visitor opens its signup page. The tests cover names shared publicly, the staff roster, and a shift with no signups.
 
+## Volunteer notes on job pages
+
+Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js`. Every published job has a distinct volunteer note. The Course Setup and Course Marshal pages display their own notes, and the open-shifts button comes before the note at phone width. Run the [route accessibility checks](tests/accessibility/routes.spec.js) for the job page in both themes.
+
 ## Volunteer appreciation links
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
