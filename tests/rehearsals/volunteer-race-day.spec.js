@@ -107,6 +107,7 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
   });
 
   await test.step('5. Reload My Signups', async () => {
+    await page.getByRole('link', { name: 'View my signups' }).click();
     await expect(page).toHaveURL(/#\/my-signups$/);
     await page.reload();
     await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
