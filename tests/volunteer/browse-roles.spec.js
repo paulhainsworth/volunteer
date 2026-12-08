@@ -344,9 +344,15 @@ test('signed-in volunteers see a greeting, their shift count, their team count, 
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   const mine = page.locator('.role-card').filter({ hasText: role.name });
   await expect(mine.getByText("You're signed up")).toBeVisible();
-  await expect(mine.getByRole('link', { name: 'Your shift' })).toHaveAttribute('href', `#/signup/${role.id}`);
+  await expect(mine.getByRole('link', { name: `Your shift: ${role.name}` })).toHaveAttribute('href', `#/signup/${role.id}`);
   const open = page.locator('.role-card').filter({ hasText: 'Feed zone' });
   await expect(open.getByRole('button', { name: 'Sign Up' })).toBeVisible();
+
+  // After a reload, sign-in finishes after the page mounts; the summary still loads.
+  await page.reload();
+  await expect(welcome).toContainText('You have 1 upcoming shift.');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(mine.getByText("You're signed up")).toBeVisible();
 });
 
 test('a signed-in volunteer without shifts is invited to pick one and be first from their team', async ({ page, backend }) => {
@@ -358,7 +364,7 @@ test('a signed-in volunteer without shifts is invited to pick one and be first f
   backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 0 }]);
   await page.goto('/#/volunteer');
   const welcome = page.getByRole('region', { name: 'Your volunteering' });
-  await expect(welcome).toContainText("You haven't picked a shift yet.");
+  await expect(welcome).toContainText("You haven't picked a shift yet. Choose one below. Shifts with critical spots need people most.");
   await expect(welcome).toContainText('No one from Fixture Club has signed up yet this season. Be the first.');
 });
 

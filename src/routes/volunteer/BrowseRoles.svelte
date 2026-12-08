@@ -71,6 +71,14 @@
   let mySignupRoleIds = new Set();
   let myUpcomingCount = null;
   let myTeam = null;
+  // Set once onMount has passed its redirects, so the summary loads only on a page that stays.
+  let personalSummaryReady = false;
+  let personalSummaryUser = null;
+  // Auth can finish after mount on a reload, so load whenever a signed-in user appears.
+  $: if (personalSummaryReady && $auth.user?.id && personalSummaryUser !== $auth.user.id) {
+    personalSummaryUser = $auth.user.id;
+    void loadPersonalSummary();
+  }
 
   async function loadPersonalSummary() {
     try {
@@ -148,7 +156,7 @@
       }
     }
 
-    if ($auth.user) void loadPersonalSummary();
+    personalSummaryReady = true;
     const rolesData = await loadShiftList();
 
     // If arrived with ?info=ROLE_ID (e.g. from homepage featured role) → open Role Info modal
@@ -737,7 +745,7 @@
       {#if myUpcomingCount > 0}
         <p>You have {myUpcomingCount} upcoming shift{myUpcomingCount === 1 ? '' : 's'}. <a href="#/my-signups">See your shifts</a></p>
       {:else if myUpcomingCount === 0}
-        <p>You haven't picked a shift yet. Choose one below. Shifts marked ⚠ need people most.</p>
+        <p>You haven't picked a shift yet. Choose one below. Shifts with critical spots need people most.</p>
       {/if}
       {#if myTeam}
         <p class="welcome-team">
@@ -931,7 +939,7 @@
 
               <div class="role-actions-compact">
                 {#if isMine}
-                  <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}">Your shift</a>
+                  <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
                 {:else}
                   <button
                     class="btn btn-primary btn-compact"
@@ -1083,7 +1091,7 @@
 
                   <div class="role-actions-compact">
                     {#if isMine}
-                      <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}">Your shift</a>
+                      <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
                     {:else}
                       <button
                         class="btn btn-primary btn-compact"
