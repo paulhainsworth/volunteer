@@ -1,4 +1,4 @@
-import { expect, role, test } from '../helpers/browser.js';
+import { expect, role, signInFixture, test } from '../helpers/browser.js';
 
 const duty = 'Go to your assigned spot: a junction, a driveway, a park entrance or a pedestrian crossing.';
 
@@ -43,6 +43,51 @@ test('a role page lists duties, time, checks, and its open shift', async ({ page
   await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
   await expect(page.getByRole('heading', { name: 'Sign Up to Volunteer' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Duties, time commitment, and required checks' })).toHaveAttribute('href', '#/roles/course-marshal');
+});
+
+test('Course Setup shows the leader and public signup information beside each shift', async ({ page, backend }) => {
+  const mapper = { ...role, name: 'Setup Mapper' };
+  const truck = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'BHRR Course Setup / Truck Driver' };
+  const crew = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'BSC Course setup' };
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([mapper, truck, crew]));
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [
+    { role_id: truck.id, cnt: 1 }, { role_id: crew.id, cnt: 2 },
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [
+    { role_id: mapper.id, display_name: 'Robin Cho' },
+    { role_id: truck.id, display_name: 'Taylor Kim' },
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_public_shift_names', [{ role_id: truck.id, display_name: 'Jamie R.' }]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/roles/course-setup');
+  const shifts = page.getByRole('region', { name: 'Open shifts' });
+  const mapperLink = shifts.getByRole('link', { name: /^Setup Mapper/ });
+  const truckLink = shifts.getByRole('link', { name: /^BHRR Course Setup/ });
+  await expect(mapperLink).toContainText('Leader: Robin Cho');
+  await expect(mapperLink).toContainText('Signed up: No volunteers yet');
+  await expect(truckLink).toContainText('Leader: Taylor Kim');
+  await expect(truckLink).toContainText('Signed up: Jamie R.');
+  await expect(shifts.getByRole('link', { name: /^BSC Course setup/ })).toContainText('Signed up: 2 volunteers');
+  expect(backend.calls('POST', '/rest/v1/rpc/get_staff_shift_roster')).toBe(0);
+
+  await mapperLink.click();
+  const summary = page.locator('.role-summary');
+  await expect(summary).toContainText('Leader: Robin Cho');
+  await expect(summary).toContainText('Signed up: No volunteers yet');
+});
+
+test('an admin sees confirmed names on a job page', async ({ page, backend }) => {
+  const mapper = { ...role, name: 'Setup Mapper' };
+  await signInFixture(page, backend, 'admin');
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([mapper]));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: mapper.id, cnt: 1 }]);
+  backend.reply('POST', '/rest/v1/rpc/get_staff_shift_roster', [{ role_id: mapper.id, display_name: 'Jamie Rivera' }]);
+
+  await page.goto('/#/roles/course-setup');
+  const shifts = page.getByRole('region', { name: 'Open shifts' });
+  await expect(shifts.getByRole('link', { name: /^Setup Mapper/ })).toContainText('Signed up: Jamie Rivera');
 });
 
 test('an unknown role says it is not listed', async ({ page }) => {

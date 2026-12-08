@@ -547,7 +547,7 @@
           </div>
         </div>
 
-        <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} />
+        <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
         {#if role.description}
           <div class="description">

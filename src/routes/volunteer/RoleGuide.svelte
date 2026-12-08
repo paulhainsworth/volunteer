@@ -1,4 +1,8 @@
 <script>
+  import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
+  import { auth } from '../../lib/stores/auth';
+  import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
   import { roles } from '../../lib/stores/roles';
   import { jobGuide } from '../../lib/jobGuides';
   import { teamPhoto } from '../../lib/teamPhotos';
@@ -14,6 +18,9 @@
   let shiftsLoaded = false;
   let loadToken = 0;
   let loadedFor = null;
+  let leaders = new Map();
+  let publicNames = new Map();
+  let staffNames = new Map();
 
   // Index filters
   let raceFilter = 'all';
@@ -44,6 +51,10 @@
 
   async function loadShifts() {
     const token = ++loadToken;
+    const jobId = pageId;
+    leaders = new Map();
+    publicNames = new Map();
+    staffNames = new Map();
     shiftsError = '';
     shiftsLoading = true;
     try {
@@ -51,6 +62,15 @@
       if (token !== loadToken) return;
       shifts = rows || [];
       shiftsLoaded = true;
+      if (jobId) {
+        const listed = shifts.filter((shift) => isOpenShift(shift) && jobGuide(shift).page === jobId);
+        void fetchPublicShiftLeaders(listed).then((names) => {
+          if (token === loadToken) leaders = names;
+        }).catch(() => {});
+        void fetchPublicShiftNames(listed).then((names) => {
+          if (token === loadToken) publicNames = names;
+        }).catch(() => {});
+      }
     } catch (err) {
       if (token !== loadToken) return;
       shifts = [];
@@ -67,7 +87,11 @@
     loadShifts();
   }
 
-  $: openShiftsAll = (shifts || []).filter((shift) => spotsOpen(shift) > 0 && !isRoleScheduleInPast(shift));
+  function isOpenShift(shift) {
+    return spotsOpen(shift) > 0 && !isRoleScheduleInPast(shift);
+  }
+
+  $: openShiftsAll = shifts.filter(isOpenShift);
   $: openByJob = openShiftsAll.reduce((counts, shift) => {
     const id = jobGuide(shift).page;
     if (id) counts[id] = (counts[id] || 0) + 1;
@@ -77,6 +101,17 @@
   $: openShifts = openShiftsAll
     .filter((shift) => jobGuide(shift).page === pageId)
     .sort((a, b) => getRoleScheduleSortTime(a) - getRoleScheduleSortTime(b) || (a.name || '').localeCompare(b.name || ''));
+
+  $: {
+    const userId = $auth.user?.id;
+    staffNames = new Map();
+    if (userId && isShiftStaff($auth.profile) && openShifts.length && !shiftsLoading) {
+      const token = loadToken;
+      void fetchStaffShiftRoster(openShifts).then((names) => {
+        if (token === loadToken && userId === $auth.user?.id && isShiftStaff($auth.profile)) staffNames = names;
+      }).catch(() => {});
+    }
+  }
 
   // Every published job once, ordered by when it starts on the race weekend.
   const allJobs = roleGroups
@@ -295,6 +330,12 @@
                   <a href="#/signup/{shift.id}">
                     <span class="shift-name">{shift.name}</span>
                     <span class="shift-meta">{formatRoleScheduleDate(shift, 'long')} · {formatTimeRange(shift)}</span>
+                    <span class="shift-meta"><strong>Leader:</strong> {leaders.get(shift.id)?.[0] ?? 'Not assigned'}</span>
+                    <ShiftVolunteerNames
+                      names={staffNames.get(shift.id) ?? publicNames.get(shift.id) ?? []}
+                      confirmedCount={shift.positions_filled}
+                      showEmpty
+                    />
                     <span class="shift-spots">{plural(spotsOpen(shift), 'spot')} open · Sign up <span aria-hidden="true">→</span></span>
                   </a>
                 </li>

@@ -2,6 +2,7 @@
   export let names = [];
   export let compact = false;
   export let confirmedCount = 0;
+  export let showEmpty = false;
   $: visibleCount = compact ? 4 : names.length;
 </script>
 
@@ -15,6 +16,8 @@
   <p class="volunteer-names">
     <strong>Signed up:</strong> {confirmedCount} {confirmedCount === 1 ? 'volunteer' : 'volunteers'}
   </p>
+{:else if showEmpty}
+  <p class="volunteer-names"><strong>Signed up:</strong> No volunteers yet</p>
 {/if}
 
 <style>
