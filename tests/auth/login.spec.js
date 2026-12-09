@@ -36,3 +36,27 @@ test('shows a delivery failure and lets the volunteer retry', async ({ page, bac
   await expect(page.getByText('Check your email')).toBeVisible();
   expect(backend.calls('POST', endpoint)).toBe(2);
 });
+
+test('after sending a link, a free-mail address gets a button to open its inbox', async ({ page, backend }) => {
+  backend.reply('POST', endpoint, { success: true });
+  await page.goto('/#/auth/login');
+  await page.getByRole('textbox', { name: 'Email' }).fill('volunteer.fixture@gmail.com');
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  const open = page.getByRole('link', { name: /Open Gmail/ });
+  await expect(open).toHaveAttribute('href', 'https://mail.google.com/mail/u/0/#inbox');
+  await expect(open).toHaveAttribute('target', '_blank');
+  // "try again." stays on one line with its period.
+  const retry = page.getByRole('button', { name: 'try again' });
+  const tail = await retry.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element.parentElement);
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+  });
+  expect(tail).toBe(1);
+
+  await retry.click();
+  await page.getByRole('textbox', { name: 'Email' }).fill('volunteer@berkeleybikeclub.org');
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  await expect(page.getByText('Check your email')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Open / })).toHaveCount(0);
+});

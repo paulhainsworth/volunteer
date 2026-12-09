@@ -1,4 +1,5 @@
 <script>
+  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
@@ -492,6 +493,7 @@
     <div class="success-card" role="status">
       <h2>Check your email to finish signing up</h2>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
+      <OpenMailButton email={guestForm.email} />
     </div>
   {:else if confirmedSignupId}
     <div class="success-card" role="status">
