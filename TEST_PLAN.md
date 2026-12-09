@@ -88,6 +88,14 @@ Run `deno test --no-config --no-check --cached-only --import-map tests/edge/impo
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
 
+## Teammate shifts in My Signups
+
+Run `npx --no-install playwright test tests/volunteer/teammate-shifts.spec.js tests/volunteer/shift-suggestions.spec.js`. On a phone, the signed-in volunteer sees shared names, positions, and times. The position link opens that exact shift. Upcoming shifts and teammate shifts sit side by side on desktop and stack in that order at 320px and 390px, with no horizontal overflow. My Signups distinguishes an empty team, a missing affiliation, and a failed request that can be retried.
+
+Run `npx --no-install playwright test tests/database/migrations.spec.js --grep 'canonical bootstrap|public shift names require|teammate shifts show'` to verify the authenticated RPC in a disposable database. Only eligible names shared by others on the caller’s own team appear. Anonymous callers cannot execute it, and missing or N/A affiliations return no team.
+
+Run the [My Signups axe scans](tests/accessibility/routes.spec.js) in both themes. Check that the new schedule header, upcoming cards, and compact history show the position, date and time. The calendar, hand-off, cancellation, meeting point, and waiver actions should continue to work.
+
 ## Public shift names
 
 Run `npx --no-install playwright test tests/volunteer/shift-name-sharing.spec.js tests/volunteer/signup.spec.js` to check the public shift card and details, search by a shared name, confirmed counts when names are private, the exact shift link and time in an invitation, and optional name sharing after confirmation or reopening a shift. The disposable database check in [migrations.spec.js](tests/database/migrations.spec.js) verifies that adult opt-in is per signup, non-owners and minors cannot publish, and withdrawal, cancellation, and season rollover remove names from public reads.
