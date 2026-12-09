@@ -10,6 +10,7 @@
   import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
   import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
   import { deriveRaceDatesByYear, meetingPoint, raceEventDay } from '../../lib/raceDays';
+  import { descriptionParagraphs } from '../../lib/descriptionText';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
@@ -310,6 +311,14 @@
   $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
   $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
   $: meetAt = role ? meetingPoint(role, deriveRaceDatesByYear(allShifts)) : null;
+  // When the shift is at the registration spot, "Check in" only needs to say registration.
+  $: checkIn = meetAt && samePlace(meetAt.replace(/^Registration, /, ''), role.location) ? 'At registration' : meetAt;
+  $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
+
+  function samePlace(a, b) {
+    const key = (place) => String(place ?? '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+    return Boolean(key(a)) && key(a) === key(b);
+  }
 
   function firstGuestIssue() {
     const f = guestForm;
@@ -521,50 +530,33 @@
           <p class="signup-stakes">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
         {/if}
 
-        <div class="summary-details">
-          <div class="detail">
-            <strong>Date:</strong>
-            {formatRoleScheduleDate(role, 'long')}
-          </div>
-          
-          <div class="detail">
-            <strong>Time:</strong>
-            {timeDisplay}
-          </div>
-
+        <dl class="summary-details">
+          <div class="detail"><dt>Date</dt><dd>{formatRoleScheduleDate(role, 'long')}</dd></div>
+          <div class="detail"><dt>Time</dt><dd>{timeDisplay}</dd></div>
           {#if role.location}
-            <div class="detail">
-              <strong>Location:</strong>
-              {role.location}
-            </div>
+            <div class="detail"><dt>Where</dt><dd>{role.location}</dd></div>
           {/if}
-
           {#if meetAt}
-            <div class="detail">
-              <strong>Meet at:</strong>
-              {meetAt}
-            </div>
+            <div class="detail"><dt>Check in</dt><dd>{checkIn}</dd></div>
           {/if}
-
-          <CourseMarshalPlace {role} />
-
           <div class="detail">
-            <strong>Availability:</strong>
-            {role.positions_filled} / {role.positions_total} spots filled
+            <dt>Spots</dt>
+            <dd>{openSpots} of {role.positions_total} open</dd>
           </div>
-          <div class="detail">
-            <strong>Leader:</strong>
-            {leaderName || 'Not assigned'}
-          </div>
-        </div>
+          <div class="detail"><dt>Leader</dt><dd>{leaderName || 'Not assigned'}</dd></div>
+        </dl>
+
+        <CourseMarshalPlace {role} />
 
         <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
         {#if role.description}
-          <div class="description">
-            <strong>Description:</strong>
-            <p>{role.description}</p>
-          </div>
+          <section class="description" aria-labelledby="shift-about-title">
+            <h3 id="shift-about-title">About this shift</h3>
+            {#each descriptionParagraphs(role.description) as paragraph}
+              <p>{#each paragraph as piece}{#if piece.href}<a href={piece.href} target="_blank" rel="noopener">{piece.label}<span class="visually-hidden"> (opens in a new tab)</span></a>{:else}{piece.text}{/if}{/each}</p>
+            {/each}
+          </section>
         {/if}
 
         {#if guide.page}
@@ -1019,24 +1011,47 @@
     gap: 0.75rem;
   }
 
-  .detail {
-    display: flex;
-    gap: 0.5rem;
+  .summary-details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.5rem 1.25rem;
+    margin: 0;
   }
 
-  .detail strong {
-    min-width: 100px;
+  .detail {
+    display: contents;
+  }
+
+  .detail dt {
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  .detail dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .description {
-    margin-top: 1rem;
-    padding-top: 1rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
     border-top: 1px solid var(--border-color);
   }
 
+  .description h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
   .description p {
-    margin: 0.5rem 0 0 0;
-    line-height: 1.5;
+    max-width: 65ch;
+    margin: 0.75rem 0 0;
+    line-height: 1.6;
+  }
+
+  .description a {
+    color: var(--primary-color);
+    text-decoration: underline;
   }
 
   .role-page-link {

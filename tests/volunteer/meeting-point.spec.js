@@ -21,7 +21,7 @@ test('race-day shifts say to meet at that day\'s registration and others keep th
   await expect(page.getByText('Corner 3').first()).toBeVisible();
 
   await page.goto(`/#/signup/${roadRace.id}`);
-  await expect(page.locator('.detail', { hasText: 'Meet at:' })).toContainText('Registration, Orinda BART parking lot');
+  await expect(page.locator('.detail', { hasText: 'Check in' })).toContainText('Registration, Orinda BART parking lot');
 });
 
 test('My Signups shows the meeting point only for a race-day shift', async ({ page, backend }) => {
@@ -35,4 +35,27 @@ test('My Signups shows the meeting point only for a race-day shift', async ({ pa
   await expect(page.getByRole('heading', { name: 'Upcoming (2)' })).toBeVisible();
   await expect(page.getByText('Meet at: Registration, Orinda BART parking lot')).toHaveCount(1);
   await expect(page.getByText('Volunteer leader\'s house')).toBeVisible();
+});
+
+test('the signup page reads in short paragraphs with a named link, and check-in says registration when the shift is there', async ({ page, backend }) => {
+  const sag = {
+    ...roadRace,
+    id: '00000000-0000-4000-8000-000000000403',
+    name: 'Sag vehicle',
+    location: 'Orinda BART parking lot',
+    description: 'You need your own car. Bring a friend if you like. Meet at staging. Watch for riders who need help. You will be reimbursed for gas. Details: https://usacycling.org/get-involved/support-role/domestic-drive-license',
+  };
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({ body: url.searchParams.has('id') ? sag : [sag] }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto(`/#/signup/${sag.id}`);
+  await expect(page.locator('.detail', { hasText: 'Check in' })).toContainText('At registration');
+  await expect(page.locator('.detail', { hasText: 'Spots' })).toContainText('3 of 3 open');
+  const about = page.getByRole('region', { name: 'About this shift' });
+  await expect(about.locator('p')).toHaveCount(2);
+  await expect(about.getByRole('link', { name: /usacycling\.org/ }))
+    .toHaveAttribute('href', 'https://usacycling.org/get-involved/support-role/domestic-drive-license');
+  await expect(about).not.toContainText('https://');
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
