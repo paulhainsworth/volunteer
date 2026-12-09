@@ -75,13 +75,9 @@ const shareTimers = {};
   onMount(async () => {
     const authState = await waitForAuthReady();
 
-    const isLeader = authState.profile?.role === 'volunteer_leader';
-    if (!authState.user || !isLeader) {
-      if (authState.profile?.role === 'admin') {
-        push('/admin/roles');
-      } else {
-        push('/volunteer');
-      }
+    const canLead = authState.isAdmin || authState.profile?.role === 'volunteer_leader';
+    if (!authState.user || !canLead) {
+      push('/volunteer');
       return;
     }
 

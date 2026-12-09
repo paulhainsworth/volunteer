@@ -19,8 +19,10 @@ Navigate to **Domains** in the admin menu to:
 
 - **View all domains** - See the list of volunteer domains
 - **Create new domains** - Add custom domains for your event
-- **Assign leaders** - Assign a volunteer leader to manage each domain
+- **Assign leaders** - Select an administrator or volunteer leader to manage each domain
 - **Assign roles to domains** - Click "Assign Roles" to select which roles belong to each domain
+
+Administrators keep their admin access when assigned to lead a domain or shift. Use **My Roles** to see the shifts you lead.
 
 ### 2. Creating Roles with Domains
 
@@ -32,7 +34,7 @@ When creating or editing a role, you have two options:
 - Example: Assign "Course Marshal - Corner 1" to "Course Marshals" domain
 
 #### Option B: Direct Leader Assignment (Legacy)
-- Select a volunteer leader directly from the **"Or Direct Leader Assignment"** dropdown
+- Select an administrator or volunteer leader directly from the **"Or Direct Leader Assignment"** dropdown
 - Only use this if you don't want to use domains
 - This is the old way of assigning leaders
 
@@ -53,7 +55,7 @@ When uploading roles via CSV:
 
 **CSV Columns for Domains:**
 - `domain_name` (optional) - The exact name of the domain (e.g., "Course Marshals")
-- `leader_email` (optional) - Direct leader assignment (only used if no domain is specified)
+- `leader_email` (optional) - Email of an administrator or volunteer leader. Used when no domain is specified.
 
 ### 4. Default Domains
 

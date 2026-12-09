@@ -1,6 +1,7 @@
 <script>
 import { onMount, tick } from 'svelte';
 import { roles } from '../../lib/stores/roles';
+  import { saveRoleAdminNote } from '../../lib/roleAdminNotes';
 import { domains } from '../../lib/stores/domains';
 import { affiliations } from '../../lib/stores/affiliations';
 import { auth } from '../../lib/stores/auth';
@@ -251,8 +252,10 @@ import {
       end_time = flex.end_time;
     }
 
+    // The admin note is saved to its own admin-only table, never with the public shift.
+    const { admin_note: _adminNote, ...shiftFields } = formData;
     return {
-      ...formData,
+      ...shiftFields,
       event_date,
       completion_month,
       start_time,
@@ -278,17 +281,10 @@ import {
     error = '';
 
     try {
-      if (editingRole) {
-        await roles.updateRole(editingRole.id, {
-          ...formData,
-          created_by: $auth.user.id
-        });
-      } else {
-        await roles.createRole({
-          ...formData,
-          created_by: $auth.user.id
-        });
-      }
+      const saved = editingRole
+        ? await roles.updateRole(editingRole.id, { ...formData, created_by: $auth.user.id })
+        : await roles.createRole({ ...formData, created_by: $auth.user.id });
+      await saveRoleAdminNote(saved?.id ?? editingRole?.id, rawFormData.admin_note);
 
       navigateAfterForm();
     } catch (err) {
@@ -352,7 +348,7 @@ import {
               .from('profiles')
               .select('id')
               .eq('email', roleData.leader_email)
-              .eq('role', 'volunteer_leader')
+              .in('role', ['volunteer_leader', 'admin'])
               .single();
             
             if (leaderData) {

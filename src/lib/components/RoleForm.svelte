@@ -6,6 +6,7 @@
   import { supabase } from '../supabaseClient';
   import { domains } from '../stores/domains';
   import { getCriticalPositionsRequired, normalizeCriticalPositionsInput } from '../utils/criticalSpots';
+  import { fetchRoleAdminNote } from '../roleAdminNotes';
 
   export let role = null;
   export let loading = false;
@@ -16,6 +17,12 @@
   const dispatch = createEventDispatcher();
 
   onMount(async () => {
+    if (role?.id) {
+      // Load the admin-only note separately; the shift itself is public.
+      fetchRoleAdminNote(role.id)
+        .then((note) => { if (!formData.admin_note) formData.admin_note = note; })
+        .catch(() => { adminNoteError = 'The admin note could not be loaded.'; });
+    }
     // Use domains store (same as RolesList/Domains page). Fetch if empty (e.g. direct nav to /admin/roles/new).
     if (get(domains).length === 0) {
       try {
@@ -49,8 +56,10 @@
     critical_positions_required: 0,
     domain_id: null,
     leader_id: null,
-    critical: false
+    critical: false,
+    admin_note: ''
   };
+  let adminNoteError = '';
 
   if (role) {
     formData.name = role.name || '';
@@ -114,6 +123,20 @@
       placeholder="Describe the volunteer responsibilities..."
       disabled={loading}
     ></textarea>
+    <small>Volunteers and visitors can read the description. Put names or contacts only admins should see in the admin note.</small>
+  </div>
+
+  <div class="form-group">
+    <label for="admin_note">Admin note</label>
+    <textarea
+      id="admin_note"
+      bind:value={formData.admin_note}
+      rows="2"
+      aria-describedby="admin-note-hint"
+      disabled={loading}
+    ></textarea>
+    <small id="admin-note-hint">Only administrators see this. It isn't copied when you copy shifts to a new season.</small>
+    {#if adminNoteError}<small role="alert">{adminNoteError}</small>{/if}
   </div>
 
   <div class="form-row">

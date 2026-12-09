@@ -13,6 +13,7 @@
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { descriptionParagraphs } from '../../lib/descriptionText';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
@@ -543,6 +544,9 @@
           {/if}
           {#if meetAt}
             <div class="detail"><dt>Check in</dt><dd><MeetingPointText point={meetAt} label={checkIn} /></dd></div>
+          {/if}
+          {#if reimbursesVehicleGas(role)}
+            <div class="detail"><dt>Gas</dt><dd>{vehicleGasNote}</dd></div>
           {/if}
           <div class="detail">
             <dt>Spots</dt>

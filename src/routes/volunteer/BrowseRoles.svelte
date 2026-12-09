@@ -17,6 +17,7 @@
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   /** On the homepage the intro above already has the page heading and tagline. */
@@ -932,6 +933,11 @@
                       <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints, derivedRaceDates)} /></span>
                     </div>
                   {/if}
+                  {#if reimbursesVehicleGas(role)}
+                    <div class="detail-inline">
+                      <span>{vehicleGasNote}</span>
+                    </div>
+                  {/if}
 
                   <CourseMarshalPlace {role} compact />
 
@@ -1099,6 +1105,11 @@
                           <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints, derivedRaceDates)} /></span>
                         </div>
                       {/if}
+                      {#if reimbursesVehicleGas(role)}
+                        <div class="detail-inline">
+                          <span>{vehicleGasNote}</span>
+                        </div>
+                      {/if}
 
                       <CourseMarshalPlace {role} compact />
 
@@ -1228,6 +1239,13 @@
               <div>
                 <strong>Meet at</strong>
                 <p><MeetingPointText point={meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)} /></p>
+              </div>
+            </div>
+          {/if}
+          {#if reimbursesVehicleGas(selectedRole)}
+            <div class="detail-row">
+              <div>
+                <p>{vehicleGasNote}</p>
               </div>
             </div>
           {/if}

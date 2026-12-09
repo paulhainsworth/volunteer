@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Skip to content
+
+Run `npx --no-install playwright test tests/volunteer/skip-link.spec.js`. From the shift list, Enter on Skip to main content focuses the main region and leaves the address on `#/volunteer`.
+
 ## Shift leader and roster
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --grep "leader and roster"` to check that a shift card and its details name the leader, and that an admin sees who has a confirmed seat. Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "canonical bootstrap|shift leader"` so the fresh database exists before the leader check. The database check verifies the public leader name, that anonymous visitors cannot read the roster, and that only an admin or that shift's leader sees a confirmed name.
@@ -56,9 +60,17 @@ Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js` to ver
 
 Run `npx --no-install playwright test tests/volunteer/course-marshal-place.spec.js`. A Berkeley Hills Road Race course marshal shift shows the Orinda BART East Lot, its registration address, and the Three Bears course map. A Berkeley Streets Criterium course marshal shift shows registration at McGee Avenue and Hearst Avenue and the criterium course map. A course marshal shift on an unpublished date, and a shift that is not course marshal, omit both. The course marshal job page shows both places, and the page fits a phone width.
 
+## Vehicle gas
+
+Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'reimburses gas'`. The SAG vehicle and the full-race follow car say the club reimburses gas on the shift card, shift details, signup page, upcoming signup, and the full-race follow car job page. A leadout follow car, signage for follow cars, and the other follow-car job page do not.
+
 ## Berkeley Hills Road Race photos
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'registration photo|follow car photo'`. The supplied photo loads on the Registration job page at phone and desktop widths and in a BHRR registration shift’s details. The follow car photo loads on both driving job pages and on follow car shift details. Criterium registration and sag use their existing photos.
+
+## Job guide load recovery
+
+Run `npx --no-install playwright test --config playwright.release.config.js tests/volunteer/role-guide.spec.js`. The built app preserves the Marketing link when its page file goes missing. One failed request triggers a reload and opens the guide. If the file still fails to load, the page offers a manual reload and a link back to shifts.
 
 ## Volunteer notes on job pages
 
@@ -70,9 +82,23 @@ Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --gre
 
 Run `npx --no-install playwright test tests/accessibility/routes.spec.js --grep ' / in (light|dark) mode$'` to check the homepage in both themes.
 
+## Admins as volunteer leaders
+
+Run `npx --no-install playwright test tests/roles/admin.spec.js tests/organizer/assignment.spec.js --grep 'admin can lead|creates, edits, and deletes a domain|leader dashboard|volunteer leader|previews a CSV'`. An admin appears in the team-leader picker, sees the team's shifts under My Roles, and can return to the admin dashboard. The existing volunteer leader flow still works, and a shift imported with an admin’s email assigns that admin as its leader.
+
+Run `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY tests/edge/create-leader.test.ts`. The server assigns an existing admin without changing their profile and still promotes an ordinary volunteer when assigning them as a leader.
+
 ## Volunteer appreciation links
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
+
+## Teammate shifts in My Signups
+
+Run `npx --no-install playwright test tests/volunteer/teammate-shifts.spec.js tests/volunteer/shift-suggestions.spec.js`. On a phone, the signed-in volunteer sees shared names, positions, and times. The position link opens that exact shift. Upcoming shifts and teammate shifts sit side by side on desktop and stack in that order at 320px and 390px, with no horizontal overflow. My Signups distinguishes an empty team, a missing affiliation, and a failed request that can be retried.
+
+Run `npx --no-install playwright test tests/database/migrations.spec.js --grep 'canonical bootstrap|public shift names require|teammate shifts show'` to verify the authenticated RPC in a disposable database. Only eligible names shared by others on the caller’s own team appear. Anonymous callers cannot execute it, and missing or N/A affiliations return no team.
+
+Run the [My Signups axe scans](tests/accessibility/routes.spec.js) in both themes. Check that the new schedule header, upcoming cards, and compact history show the position, date and time. The calendar, hand-off, cancellation, meeting point, and waiver actions should continue to work.
 
 ## Public shift names
 
@@ -237,12 +263,14 @@ Run `npm run test:roles` to record the browser suite against the production bund
 | Volunteer and public visitor | Switch between BHRR and BSC on phones, including copied shifts with new dates, and browse opportunities with labeled filters, retain filter selections when closing the phone panel, view fill counts, see shifts that need people separated into Hills Road Race (BHRR) and Streets Criterium (BSC), accept team invites, use the signup dialog’s full-width affiliation picker in both themes, sign in from the signup dialog and return to the shift with saved profile details, choose another open shift from a signup page, and cancel assignments | [Browse](tests/volunteer/browse-roles.spec.js), [signup and cancellation](tests/volunteer/signup.spec.js), [team invite](tests/roles/volunteer.spec.js) | Hosted shift-specific sign-in link delivery, native sharing, and physical-device checks |
 | Public visitor | On the homepage, follow how a volunteer shift supports youth cycling and use the button to return to the shift list. Check the phone layout and the reduced-motion preference. | [Homepage impact](tests/volunteer/browse-roles.spec.js) | Check placement on the deployed homepage |
 | Volunteer and public visitor | Share a first name and last initial after confirmation or in My Signups. See it on the matching public shift. Remove it from My Signups. | [Name sharing](tests/volunteer/shift-name-sharing.spec.js) and [signup check](tests/volunteer/signup.spec.js) | Verification on the deployed site |
+| Administrator | The shift form saves an admin note to its own table, never with the public shift, shows it again when editing, and a blank note deletes it. Only administrators can read or change notes; leaders, volunteers and anonymous visitors get nothing. | [Admin shift form](tests/roles/admin.spec.js), [database access](tests/database/migrations.spec.js) | Check a note on the deployed admin form |
 | Volunteer | The signup page lists date, time, where, check-in, open spots and leader as a label list. Check-in says "At registration" when the shift is at the registration spot. A long description is split into short paragraphs under About this shift, and web addresses become links named for their site. It fits a 320px screen. | [Signup details](tests/volunteer/meeting-point.spec.js), [description text](tests/edge/description-text.test.ts) | Check a long description on the deployed site |
 | Volunteer, leader and administrator | A race-day shift shows where to meet on its card, signup page, My Signups, calendar file and emails, beside its own location; other shifts show none. Leaders and admins edit each race day's place and address from their dashboards, and the address links to a map. Anyone can read the meeting points; only leaders and admins can change them. Emails fall back to the defaults when the table cannot be read. | [Meeting point](tests/volunteer/meeting-point.spec.js), [email and calendar](tests/edge/meeting-point.test.ts), [database access](tests/database/migrations.spec.js) | Edit a meeting point on the deployed dashboard and check a shift |
 | Operator | The hourly check reports a missed daily summary and NICA digest after 10 a.m. Pacific, unconfirmed clinic registrations, and missing or failing scheduler jobs for enabled emails, once per day. A failed alert email releases its claim, a test run claims nothing, and app roles cannot run the checks. | [Database checks](tests/database/migrations.spec.js), [alert function](tests/edge/delivery-alerts.test.ts) | Send a test alert on production and confirm it arrives |
 | Public visitor | `/privacy` opens the privacy notice with its own title, the footer and the analytics choice link to it, and it passes axe in both themes at phone width. | [Routing and footer](tests/volunteer/browse-roles.spec.js), [analytics choice](tests/volunteer/analytics.spec.js), [route scans](tests/accessibility/routes.spec.js) | Check `/privacy` on the deployed site |
 | Volunteer | With nothing upcoming, My Signups suggests open shifts: last time's shift first for a returning volunteer, otherwise the most needed. Full, past and held shifts are excluded, and nothing is suggested when a shift is upcoming. | [Shift suggestions](tests/volunteer/shift-suggestions.spec.js) | Check on the deployed site with a returning account |
 | Volunteer | A confirmed dated shift offers the same calendar event on the confirmation screen and in My Signups. An undated shift has no export. A calendar file downloaded on a New York device keeps the Pacific shift time and escapes punctuation and line breaks. The cancel dialog closes with Escape and returns focus. | [Signup and cancellation](tests/volunteer/signup.spec.js) | Import into Apple, Google, and Outlook calendars; Safari click-outside fallback |
+| Administrator | Assign an administrator to a team, open its shifts under My Roles, and return to the admin dashboard. | [Admin review](tests/roles/admin.spec.js) | Verify on staging after publishing the frontend and leader assignment function |
 | Administrator | Users table headers sort with Enter, set `aria-sort` only on the active column, compare names regardless of case, and announce the new order. Deletes and role changes confirm in an in-app dialog, and Cancel leaves the domain in place. | [Admin review](tests/roles/admin.spec.js), [leader review](tests/roles/leader.spec.js) | Screen reader announcement checks with VoiceOver and NVDA |
 | Administrator and leader | Press Enter on a coach’s name to open the edit dialog and use the keyboard to delete the coach. Expand and collapse an admin role with Enter and Space. Open the leader’s roster actions with Enter and Tab to Edit or Remove. | [Admin review](tests/roles/admin.spec.js), [leader review](tests/roles/leader.spec.js) | Physical keyboards on mobile |
 | Guest and administrator | Outside clicks dismiss shift details and untouched forms. In guest signup, edit-user, and add-volunteer forms, choose Keep editing to retain the draft or Discard changes to close the form. Escape on an edited admin form opens the same confirmation. | [Browse](tests/volunteer/browse-roles.spec.js), [admin review](tests/roles/admin.spec.js) | Safari and touch on physical devices |

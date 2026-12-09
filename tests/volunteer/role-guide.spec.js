@@ -102,6 +102,39 @@ test('an admin sees confirmed names on a job page', async ({ page, backend }) =>
   await expect(shifts.getByRole('link', { name: /^Setup Mapper/ })).toContainText('Signed up: Jamie Rivera');
 });
 
+for (const failure of ['once', 'twice']) {
+  test(`Marketing job link recovers when its page file fails ${failure}`, async ({ page, backend }) => {
+    const marketing = { ...role, name: 'Marketing' };
+    backend.reply('GET', '/rest/v1/volunteer_roles', [marketing]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    let requests = 0;
+    await page.route(/\/(?:RoleGuide\.svelte|RoleGuide-[\w-]+\.js)(?:\?|$)/, async (route) => {
+      requests += 1;
+      if (requests <= (failure === 'once' ? 1 : 2)) {
+        await route.fulfill({ status: 404, body: 'Not found' });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto('/#/volunteer');
+    await page.getByRole('button', { name: /General Opportunities/ }).click();
+    await page.getByRole('link', { name: /What this job involves: Marketing and club outreach/i }).click();
+
+    if (failure === 'twice') {
+      await expect(page.getByRole('heading', { name: 'Marketing and club outreach is unavailable' })).toBeVisible();
+      expect(requests).toBe(2);
+      await expect(page.getByRole('link', { name: 'Browse open shifts' }).last()).toHaveAttribute('href', '#/volunteer');
+      await page.getByRole('button', { name: 'Reload page' }).click();
+    }
+
+    await expect(page).toHaveURL('/#/roles/marketing');
+    await expect(page.getByRole('heading', { name: 'Marketing and club outreach' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Duties' })).toBeVisible();
+    expect(requests).toBe(failure === 'once' ? 2 : 3);
+  });
+}
+
 test('an unknown role says it is not listed', async ({ page }) => {
   await page.goto('/#/roles/not-a-job');
   await expect(page.getByText("This job isn't listed.")).toBeVisible();
@@ -199,6 +232,53 @@ test('the BHRR registration photo loads on the job page and the correct shift', 
     await page.keyboard.press('Escape');
     await expect(details).toBeHidden();
   }
+});
+
+test('the club reimburses gas for the sag and the full-race follow car', async ({ page, backend }) => {
+  const sag = { ...role, id: '00000000-0000-4000-8000-000000000091', name: 'Sag vehicle' };
+  const fullRace = { ...role, id: '00000000-0000-4000-8000-000000000092', name: 'Follow car - full race' };
+  const leadout = { ...role, id: '00000000-0000-4000-8000-000000000093', name: 'Follow car - leadout' };
+  const signage = { ...role, id: '00000000-0000-4000-8000-000000000094', name: 'Signage for follow cars' };
+  const sentence = 'The club reimburses gas for this vehicle.';
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([sag, fullRace, leadout, signage]));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+
+  await page.goto('/#/roles/full-race-follow-car');
+  await expect(page.getByRole('heading', { level: 1, name: 'Full-race follow car' })).toBeVisible();
+  await expect(page.getByText(sentence).first()).toBeVisible();
+  await page.goto('/#/roles/follow-car');
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow car driver' })).toBeVisible();
+  await expect(page.getByText(sentence)).toHaveCount(0);
+
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  for (const name of [sag.name, fullRace.name]) {
+    await expect(page.locator('.role-card.compact').filter({ hasText: name }).getByText(sentence)).toBeVisible();
+  }
+  for (const name of [leadout.name, signage.name]) {
+    await expect(page.locator('.role-card.compact').filter({ hasText: name }).getByText(sentence)).toHaveCount(0);
+  }
+
+  await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Info', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByText(sentence)).toBeVisible();
+
+  await page.goto(`/#/signup/${sag.id}`);
+  await expect(page.getByRole('heading', { level: 2, name: sag.name })).toBeVisible();
+  await expect(page.getByText(sentence)).toBeVisible();
+  await page.goto(`/#/signup/${leadout.id}`);
+  await expect(page.getByRole('heading', { level: 2, name: leadout.name })).toBeVisible();
+  await expect(page.getByText(sentence)).toHaveCount(0);
+
+  await signInFixture(page, backend, 'volunteer', {
+    search: '?gas=1',
+    signups: [
+      { id: '00000000-0000-4000-8000-0000000000a1', role_id: sag.id, status: 'confirmed', role: sag },
+      { id: '00000000-0000-4000-8000-0000000000a2', role_id: leadout.id, status: 'confirmed', role: leadout },
+    ],
+  });
+  await expect(page.locator('.signup-card').filter({ hasText: sag.name }).getByText(sentence)).toBeVisible();
+  await expect(page.locator('.signup-card').filter({ hasText: leadout.name }).getByText(sentence)).toHaveCount(0);
 });
 
 test('the follow car photo loads on both driving job pages and its shift details', async ({ page, backend }) => {
