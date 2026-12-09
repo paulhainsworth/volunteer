@@ -10,7 +10,7 @@
   import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
   import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
   import { deriveRaceDatesByYear, raceEventDay } from '../../lib/raceDays';
-  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import { loadMeetingPoints, meetingPointFor, meetingPointLabel, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { descriptionParagraphs } from '../../lib/descriptionText';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
@@ -318,13 +318,8 @@
   $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
   $: meetAt = role ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
   // When the shift is at the registration spot, "Check in" only needs to say registration.
-  $: checkIn = meetAt && samePlace(meetAt.place.replace(/^Registration,\s*/i, ''), role.location) ? 'At registration' : '';
+  $: checkIn = meetingPointLabel(meetAt, role?.location);
   $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
-
-  function samePlace(a, b) {
-    const key = (place) => String(place ?? '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
-    return Boolean(key(a)) && key(a) === key(b);
-  }
 
   function firstGuestIssue() {
     const f = guestForm;
