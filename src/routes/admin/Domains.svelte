@@ -757,33 +757,18 @@ onMount(() => {
       <table class="domains-table">
         <thead>
           <tr>
-            <th>Domain</th>
-            <th>Description</th>
-            <th>Leader</th>
-            <th>Contact</th>
-            <th>Roles</th>
-            <th class="actions-column">Actions</th>
+            <th scope="col">Domain</th>
+            <th scope="col">Leader</th>
+            <th scope="col">Contact</th>
+            <th scope="col">Roles</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
           {#each $domains as domain (domain.id)}
             <tr>
               <td class="domain-name-cell">
-                <div class="domain-name">
-                  <strong>{domain.name}</strong>
-                  {#if canManageDomain(domain)}
-                    <button
-                      class="btn btn-xs btn-info"
-                      type="button"
-                      on:click={() => showRoleAssignment(domain)}
-                    >
-                      📋 Manage Roles
-                    </button>
-                  {/if}
-                </div>
-              </td>
-              <td class="domain-desc">
-                {domain.description || '—'}
+                <strong class="domain-name">{domain.name}</strong>
               </td>
               <td>
                 {#if domain.leader}
@@ -811,6 +796,17 @@ onMount(() => {
               </td>
               <td class="action-buttons-cell">
                 <div class="action-buttons">
+                  {#if canManageDomain(domain)}
+                    <button
+                      class="btn btn-xs btn-secondary"
+                      type="button"
+                      on:click={() => showRoleAssignment(domain)}
+                      aria-label={`Manage roles for ${domain.name}`}
+                    >
+                      Manage roles
+                    </button>
+                  {/if}
+
                   {#if canEditDomain(domain)}
                     <button
                       class="btn btn-xs btn-secondary"
@@ -1294,18 +1290,9 @@ onMount(() => {
     color: var(--text-secondary);
   }
 
-  .domain-name {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .domain-desc {
-    color: var(--text-muted);
-  }
-
   .leader-name {
     font-weight: 600;
+    white-space: nowrap;
   }
 
   .leader-contact {
@@ -1340,17 +1327,12 @@ onMount(() => {
   }
 
   .action-buttons-cell {
-    min-width: 200px;
+    white-space: nowrap;
   }
 
   .action-buttons {
     display: flex;
     gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .actions-column {
-    width: 18%;
   }
 
   .modal-content {

@@ -542,6 +542,21 @@ test('admin creates, edits, and deletes a domain', async ({ page, backend }) => 
   await page.getByRole('button', { name: 'Create Domain', exact: true }).click();
   await expect(page.getByText('Fixture Course Operations', { exact: true })).toBeVisible();
   expect(domain.leader_id).toBe(leader.id);
+  // The table leaves out the description, keeps the leader's name on one line, and puts
+  // Manage roles with the other row actions.
+  domain = { ...domain, description: 'Fixture description', leader };
+  await page.goto('/#/admin');
+  await page.goto('/#/admin/domains');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader')).toHaveText(['Domain', 'Leader', 'Contact', 'Roles', 'Actions']);
+  await expect(table).not.toContainText('Fixture description');
+  const row = table.getByRole('row', { name: /Fixture Course Operations/ });
+  await expect(row.getByRole('button', { name: 'Manage roles for Fixture Course Operations' })).toBeVisible();
+  expect(await row.locator('.leader-name').evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+  })).toBe(1);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByLabel(/Domain Name/).fill('Fixture Updated Operations');
   await page.getByRole('button', { name: 'Update Domain', exact: true }).click();
