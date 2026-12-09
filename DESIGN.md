@@ -202,7 +202,7 @@ Light theme uses the `light-` tokens for the same roles: a pale page, a white pa
 
 ## Layout
 
-The app is a single column of content inside a bar. The shared column stops at 1200px and pads 1rem on the sides. The homepage column stops earlier, at 1000px. The homepage hero is centered. Below the intro and photo row, the homepage shows the full shift list with its filters and team sections, so visitors can sign up without leaving it. Shift cards wrap in a grid whose columns are at least 260px.
+The app is a single column of content inside a bar. The shared column stops at 1200px and pads 1rem on the sides. The homepage column stops earlier, at 1000px. The homepage hero is centered. Below the intro and photo row, the homepage shows the shift filters and the first four shifts that need people for each race, each race with a Show all button, then a link to every shift by team on `#/volunteer`. A search or filter shows the full list, so visitors can still sign up without leaving the page. Shift cards wrap in a grid whose columns are at least 260px.
 
 Spacing steps are extra-small, small, medium, large, and extra-large. Reach for those steps before inventing a new gap.
 

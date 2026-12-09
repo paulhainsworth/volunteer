@@ -112,6 +112,8 @@ Run `npx --no-install playwright test tests/volunteer/analytics.spec.js`. The te
 
 ## Volunteer event day filters
 
+Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --grep 'previews a few shifts'`. The homepage shows four shifts that need people per race until a search, a filter, or Show all, links to every shift by team, and `#/volunteer` is never previewed. Run `npx --no-install playwright test tests/auth/login.spec.js` to check the phone sign-in form sits in the top half of the screen.
+
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js`. The homepage test checks that 2027 Saturday, Sunday, pre-race, and post-race each show only shifts for that event day. Undated shifts remain visible under All shifts.
 
 ## NICA notification monitoring

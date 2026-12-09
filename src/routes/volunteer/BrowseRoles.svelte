@@ -86,6 +86,13 @@
     if (id === 'short') filterDuration = filterDuration === '1-or-less' ? 'all' : '1-or-less';
   }
   $: activeExtraFilters = Number(filterDuration !== 'all');
+  // The homepage shows a few shifts per race until the visitor searches, filters or asks for more.
+  const homePreviewCount = 4;
+  let expandedRaceGroups = new Set();
+  $: homePreview = embedded && !searchQuery.trim() && filterStatus === 'all' && filterDuration === 'all';
+  function showWholeRaceGroup(id) {
+    expandedRaceGroups = new Set(expandedRaceGroups).add(id);
+  }
   let selectedRole = null; // For modal
   $: infoPhoto = teamPhoto(selectedRole?.domain?.name, selectedRole?.name);
   $: infoGuide = jobGuide(selectedRole);
@@ -553,7 +560,7 @@
           title: dayId === 'other' && (raceDayFilter === 'pre-race' || raceDayFilter === 'post-race')
             ? (raceDayFilter === 'pre-race' ? 'Pre-race' : 'Post-race')
             : raceLabels[dayId],
-          roles: filteredRoles
+          allRoles: filteredRoles
             .filter((role) => (
               raceForRole(role, derivedRaceDates) === dayId
               && getCriticalOpenSpots(role) > 0
@@ -561,10 +568,15 @@
             ))
             .toSorted(compareCriticalDayRoles)
         };
-      }).filter((group) => group.roles.length > 0)
+      })
+        .filter((group) => group.allRoles.length > 0)
+        .map((group) => ({
+          ...group,
+          roles: homePreview && !expandedRaceGroups.has(group.id) ? group.allRoles.slice(0, homePreviewCount) : group.allRoles,
+        }))
     : [];
 
-  $: topCriticalRoles = criticalDayGroups.flatMap((group) => group.roles);
+  $: topCriticalRoles = criticalDayGroups.flatMap((group) => group.allRoles);
 
   $: topCriticalRoleIds = new Set(topCriticalRoles.map((r) => r.id));
 
@@ -814,15 +826,6 @@
       <input type="search" placeholder="Shift or volunteer name" bind:value={searchQuery} />
     </label>
 
-    <label class="filter-field">
-      <span>Availability</span>
-      <select bind:value={filterStatus}>
-        <option value="all">Any availability</option>
-        <option value="available">Available only</option>
-        <option value="urgent">Urgent need</option>
-      </select>
-    </label>
-
     <button
       type="button"
       class="filters-toggle"
@@ -897,11 +900,19 @@
                 onSignup={handleSignup} onDetails={showMoreInfo} />
           {/each}
             </div>
+            {#if group.allRoles.length > group.roles.length}
+              <button type="button" class="show-whole-group" on:click={() => showWholeRaceGroup(group.id)}>
+                Show all {group.allRoles.length} {group.title} shifts
+              </button>
+            {/if}
           </section>
         {/each}
       </section>
     {/if}
 
+    {#if homePreview && topCriticalRoles.length > 0}
+      <p class="browse-every-shift"><a href="#/volunteer">Browse every shift by team</a></p>
+    {:else}
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0 && groupedDomainsDisplay.length > 0}
       <h2 class="domains-section-heading">Browse by team</h2>
       <p class="domains-section-lead">Expand a team to see more shifts and sign up.</p>
@@ -962,6 +973,7 @@
         </section>
       {/each}
     </div>
+    {/if}
   {/if}
   <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
   <slot name="before-stories" />
@@ -1369,7 +1381,7 @@
 
   .filters {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1.6fr)) repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1.6fr)) repeat(2, minmax(0, 1fr));
     align-items: end;
     gap: 0.75rem;
     margin-bottom: 1.25rem;
@@ -1471,6 +1483,25 @@
 
   .critical-spotlight-grid {
     margin-top: 0;
+  }
+
+  .show-whole-group {
+    margin-top: 1rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--primary-color);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--primary-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .browse-every-shift {
+    margin: 2rem 0 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
   }
 
   .critical-day-group + .critical-day-group {
@@ -2027,7 +2058,8 @@
 
     .filter-race,
     .filter-search,
-    .filter-extra {
+    .filter-extra,
+    .filters-toggle {
       grid-column: 1 / -1;
     }
 
