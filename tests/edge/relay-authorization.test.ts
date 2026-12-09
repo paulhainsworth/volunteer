@@ -1,4 +1,4 @@
-import { equal } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { handler, setClient } from './stubs.ts';
 
 Deno.env.set('SEND_EMAIL_STAFF_ONLY', 'true');
@@ -39,6 +39,62 @@ Deno.test('staff-only mode refuses volunteer relay requests', async () => {
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => ({ data: { role: 'volunteer' } }) }) }) }),
   }));
   equal((await relay(message('Bearer synthetic-volunteer-session'))).status, 403);
+});
+
+const groupKey = 'communications/00000000-0000-4000-8000-000000000111/0';
+
+function groupMessage(fields = {}) {
+  return new Request('https://fixture.invalid/send-email', {
+    method: 'POST',
+    headers: { authorization: 'Bearer synthetic-organizer-session' },
+    body: JSON.stringify({
+      bcc: ['One@example.invalid', 'two@example.invalid', 'one@example.invalid'],
+      subject: 'Fixture', html: '<p>Fixture</p>', idempotencyKey: groupKey,
+      ...fields,
+    }),
+  });
+}
+
+function asGroupSender(role: string) {
+  setClient(() => ({
+    auth: { getUser: () => ({ data: { user: { id: 'fixture-sender' } } }) },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => ({ data: { role } }) }) }) }),
+  }));
+}
+
+Deno.test('admin group mail keeps each volunteer address in BCC and passes on the retry key', async () => {
+  asGroupSender('admin');
+  const fetchBefore = globalThis.fetch;
+  try {
+    globalThis.fetch = (_url, init) => {
+      const { to, cc, bcc } = JSON.parse(init?.body as string);
+      deepEqual(to, ['notifications@berkeleyomnium.com']);
+      equal(cc, undefined);
+      deepEqual(bcc, ['one@example.invalid', 'two@example.invalid']);
+      equal(new Headers(init?.headers).get('idempotency-key'), groupKey);
+      return Promise.resolve(Response.json({ id: 'fixture-message' }));
+    };
+    equal((await relay(groupMessage())).status, 200);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
+});
+
+Deno.test('BCC rejects non-admin callers and mixed or oversized recipient fields', async () => {
+  const fetchBefore = globalThis.fetch;
+  try {
+    globalThis.fetch = () => Promise.reject(new Error('Unexpected delivery'));
+    asGroupSender('volunteer_leader');
+    equal((await relay(groupMessage())).status, 403);
+    asGroupSender('volunteer');
+    equal((await relay(groupMessage())).status, 403);
+    asGroupSender('admin');
+    equal((await relay(groupMessage({ to: 'visible@example.invalid' }))).status, 400);
+    equal((await relay(groupMessage({ cc: ['visible@example.invalid'] }))).status, 400);
+    equal((await relay(groupMessage({ bcc: Array(50).fill('fixture@example.invalid') }))).status, 400);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
 });
 
 Deno.test('volunteer notification uses trusted activity fields and private individual deliveries', async () => {

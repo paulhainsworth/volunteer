@@ -5,6 +5,8 @@ import { buildVolunteerMail, isVolunteerNotification } from './volunteer-templat
 import { readMeetingPoints } from '../_shared/meeting-point.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
+const SENDER_ADDRESS = 'notifications@berkeleyomnium.com'
+const MAX_BCC_RECIPIENTS = 49
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,15 +26,16 @@ function jsonSuccess(body: Record<string, unknown>) {
   })
 }
 
-async function deliverEmail(to: string | string[], subject: string, html: string, bcc: string[] = []) {
+async function deliverEmail(to: string | string[], subject: string, html: string, bcc: string[] = [], idempotencyKey?: string) {
   const result = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${RESEND_API_KEY}`,
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
     },
     body: JSON.stringify({
-      from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
+      from: `Volunteer Manager <${SENDER_ADDRESS}>`,
       to: Array.isArray(to) ? to : [to], subject, html,
       ...(bcc.length ? { bcc } : {}),
     }),
@@ -100,12 +103,33 @@ serve(async (req) => {
       return jsonSuccess({})
     }
 
-    if (Deno.env.get('SEND_EMAIL_STAFF_ONLY') !== 'false') {
+    const isGroupMail = body.bcc !== undefined
+    if (isGroupMail || Deno.env.get('SEND_EMAIL_STAFF_ONLY') !== 'false') {
       const { data: profile, error } = await supabase.from('profiles')
         .select('role').eq('id', user.id).maybeSingle()
-      if (error || !['admin', 'volunteer_leader'].includes(profile?.role)) {
+      if (isGroupMail) {
+        if (error || profile?.role !== 'admin') return jsonError('Administrator access required', 403)
+      } else if (error || !['admin', 'volunteer_leader'].includes(profile?.role)) {
         return jsonError('Staff access required', 403)
       }
+    }
+
+    if (isGroupMail) {
+      const { bcc, to, cc, subject, html, idempotencyKey } = body
+      if (to !== undefined || cc !== undefined || typeof subject !== 'string' || !subject.trim() ||
+          typeof html !== 'string' || !html.trim() || !Array.isArray(bcc) ||
+          bcc.length < 1 || bcc.length > MAX_BCC_RECIPIENTS ||
+          bcc.some((address) => typeof address !== 'string' || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address.trim())) ||
+          typeof idempotencyKey !== 'string' || !/^communications\/[a-f0-9-]{36}\/\d+$/.test(idempotencyKey)) {
+        return jsonError('Invalid BCC message', 400)
+      }
+
+      const recipients = [...new Set<string>(bcc.map((address) => address.trim().toLowerCase()))]
+        .filter((address) => address !== SENDER_ADDRESS)
+      const delivery = await deliverEmail(SENDER_ADDRESS, subject, html, recipients, idempotencyKey)
+      if (delivery.status === 429) return jsonError('Mail provider rate limit reached', 429)
+      if (delivery.status) return jsonError('Failed to send BCC email', 502)
+      return jsonSuccess({ id: delivery.id })
     }
 
     const { to, subject, html } = body

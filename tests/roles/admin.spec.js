@@ -656,6 +656,43 @@ test('admin email completes after a successful session refresh', async ({ page, 
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(1);
 });
 
+test('Communications sends a group announcement in BCC batches and safely retries the same draft', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  mockAdminReads(backend);
+  const recipients = Array.from({ length: 50 }, (_, index) => ({
+    ...profile, id: `fixture-recipient-${index}`, email: `volunteer-${index}@example.invalid`, signups: [], waivers: [],
+  }));
+  backend.reply('GET', '/rest/v1/profiles', recipients);
+  backend.reply('GET', '/rest/v1/email_digest_settings', []);
+  backend.reply('POST', '/auth/v1/token', fixtureSession());
+  const outgoing = [];
+  backend.handle('POST', '/functions/v1/send-email', (request) => {
+    const message = request.postDataJSON();
+    outgoing.push(message);
+    expect(message).not.toHaveProperty('to');
+    expect(message).not.toHaveProperty('cc');
+    expect(message.subject).toBe('Fixture organizer update');
+    expect(message.html).toContain('Check in at registration');
+    return outgoing.length === 2
+      ? { status: 502, body: { error: 'Fixture delivery failed' } }
+      : { body: { success: true } };
+  });
+
+  await page.goto('/#/admin/communications');
+  await page.getByLabel('Subject').fill('Fixture organizer update');
+  await page.getByLabel('Message', { exact: true }).fill('Check in at registration');
+  await expect(page.getByText('Recipients are blind-copied.')).toBeVisible();
+  const send = page.getByRole('button', { name: 'Send Email to 50 Recipients' });
+  await send.click();
+  await expect(page.getByText('Couldn’t send to 1 of 50 recipients.')).toBeVisible();
+  expect(outgoing.map(({ bcc }) => bcc.length)).toEqual([49, 1]);
+  expect(outgoing.flatMap(({ bcc }) => bcc)).toEqual(recipients.map(({ email }) => email));
+  expect(outgoing[0].idempotencyKey).not.toBe(outgoing[1].idempotencyKey);
+  await send.click();
+  await expect(page.getByText('Email sent to 50 recipients.')).toBeVisible();
+  expect(outgoing.slice(2)).toEqual([outgoing[1]]);
+});
+
 test('admin previews a CSV before importing a role and can export the roster', async ({ page, backend }) => {
   let imported;
   await signInFixture(page, backend, 'admin');
