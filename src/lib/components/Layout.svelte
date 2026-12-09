@@ -3,6 +3,7 @@
   import { auth } from '../stores/auth';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
+  import { onMount, tick } from 'svelte';
 
   const currentYear = new Date().getFullYear();
 
@@ -11,6 +12,38 @@
 
   let showMobileMenu = false;
   let mobileMenuButton;
+  let navContainer;
+  let navMenu;
+  let navTitle;
+  /** Hide the title text (the logo stays) when the links leave no room for it on a wide screen. */
+  let hideTitle = false;
+  let titleWidth = 0;
+
+  function fitNav() {
+    if (!navContainer || !navMenu || !navTitle) return;
+    if (!hideTitle) titleWidth = navTitle.scrollWidth;
+    // In the phone layout the links sit in a dropdown, so the title always has room.
+    if (getComputedStyle(navMenu).position === 'absolute') {
+      hideTitle = false;
+      return;
+    }
+    const style = getComputedStyle(navContainer);
+    const content = navContainer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const brandGap = 14; // gap between logo and title
+    const rowGap = parseFloat(style.columnGap) || 16;
+    const logo = navContainer.querySelector('.nav-logo')?.getBoundingClientRect().width || 105;
+    hideTitle = logo + brandGap + titleWidth + rowGap + navMenu.scrollWidth > content;
+  }
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => fitNav());
+    observer.observe(navContainer);
+    fitNav();
+    return () => observer.disconnect();
+  });
+
+  // Admins, leaders and volunteers see different links, so refit when the account changes.
+  $: $auth.user, $auth.isAdmin, $auth.profile?.role, tick().then(fitNav);
   let signingOut = false;
 
   async function handleSignOut(event) {
@@ -71,10 +104,10 @@
   <a class="skip-link" href="#main-content" on:click={skipToContent}>Skip to main content</a>
   {#if !isKidsLanding}
   <nav class="navbar" aria-label="Main">
-    <div class="nav-container">
+    <div class="nav-container" bind:this={navContainer}>
       <a href={navHref('/')} class="nav-brand-link">
         <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
-        <span class="nav-title">Omnium Volunteer Hub</span>
+        <span class="nav-title" class:visually-hidden={hideTitle} bind:this={navTitle}>Omnium Volunteer Hub</span>
       </a>
 
       <div class="nav-right">
@@ -91,7 +124,7 @@
           <span></span>
           <span></span>
         </button>
-        <div id="main-navigation" class="nav-menu" class:active={showMobileMenu}>
+        <div id="main-navigation" class="nav-menu" class:active={showMobileMenu} bind:this={navMenu}>
         {#if $auth.user}
           {#if $auth.isAdmin}
             <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
@@ -203,7 +236,8 @@
   }
 
   .nav-container {
-    max-width: 1200px;
+    /* Wider than page content so the admin links fit beside the logo and title. */
+    max-width: 1440px;
     margin: 0 auto;
     padding: 0 1rem;
     display: flex;
@@ -413,7 +447,7 @@
     border-top: 1px solid var(--border-color);
   }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1140px) {
     .nav-title {
       white-space: normal;
     }

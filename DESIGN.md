@@ -206,7 +206,7 @@ The app is a single column of content inside a bar. The shared column stops at 1
 
 Spacing steps are extra-small, small, medium, large, and extra-large. Reach for those steps before inventing a new gap.
 
-At 1100px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
+The bar spans up to 1440px, wider than page content. When the links leave no room for the title, the title text is hidden (it stays in the link's accessible name) and the logo remains. At 1140px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
 
 ## Imagery
 

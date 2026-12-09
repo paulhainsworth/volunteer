@@ -65,7 +65,7 @@ test('the footer shows the current calendar year', async ({ page, backend }) => 
 for (const [accountRole, destinations] of [
   ['volunteer', ['Browse Roles', 'My Signups']],
   ['volunteer_leader', ['My Roles', 'Browse Roles', 'My Signups']],
-  ['admin', ['Dashboard', 'Roles', 'Domains', 'Users', 'Communications']],
+  ['admin', ['Dashboard', 'Roles', 'My Roles', 'Domains', 'Users', 'Communications', 'Browse Roles']],
 ]) {
   test(`header fits the desktop and tablet layout for ${accountRole}`, async ({ page, backend }) => {
     const email = 'fixture.long.volunteer.account.address@example.invalid';
@@ -76,7 +76,7 @@ for (const [accountRole, destinations] of [
     const signOut = nav.getByRole('button', { name: 'Sign Out' });
     const profileLink = nav.getByRole('link', { name: email, exact: true });
 
-    for (const width of [1256, 1101]) {
+    for (const width of [1393, 1256, 1141]) {
       await page.setViewportSize({ width, height: 720 });
       await expect(menu).toBeHidden();
       await expect(profileLink).toHaveCSS('text-overflow', 'ellipsis');
@@ -87,6 +87,13 @@ for (const [accountRole, destinations] of [
         profileLink,
         signOut,
       ];
+      // The title text can spill past its link box, so measure the text when it is shown.
+      // The nav refits after a resize, so wait for the title to clear the first link.
+      await expect.poll(() => nav.evaluate((element) => {
+        const title = element.querySelector('.nav-title').getBoundingClientRect();
+        const firstLink = element.querySelector('.nav-menu a').getBoundingClientRect();
+        return title.width <= 1 || title.right <= firstLink.left;
+      })).toBe(true);
       let right = 0;
       const header = await nav.boundingBox();
       for (const control of controls) {
