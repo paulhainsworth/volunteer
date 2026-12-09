@@ -739,7 +739,9 @@ test('each team shows a photo of its job, and shift info describes it', async ({
   const feedZone = { ...role, domain_id: 'fixture-feed', domain: { id: 'fixture-feed', name: 'BHRR Feed Zone' } };
   const lunch = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Lunch', domain_id: 'fixture-lunch',
     domain: { id: 'fixture-lunch', name: 'BHRR Lunch' } };
-  backend.reply('GET', '/rest/v1/volunteer_roles', [feedZone, lunch]);
+  const committee = { ...role, id: '00000000-0000-4000-8000-000000000032', name: 'Chief ref main POC', domain_id: 'fixture-committee',
+    domain: { id: 'fixture-committee', name: 'BHRR Committee' } };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [feedZone, lunch, committee]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
@@ -750,6 +752,8 @@ test('each team shows a photo of its job, and shift info describes it', async ({
   await expect(rowPhoto('BHRR Feed Zone')).toHaveAttribute('src', '/images/volunteers/volunteers-01.jpg');
   // A team with no photo of its own job gets its race's photo.
   await expect(rowPhoto('BHRR Lunch')).toHaveAttribute('src', '/images/teams/road-race-pack.jpg');
+  // The race committee, formerly the promoter team, keeps the race official photo.
+  await expect(rowPhoto('BHRR Committee')).toHaveAttribute('src', '/images/teams/promoter.jpg');
   for (const team of ['BHRR Feed Zone', 'BHRR Lunch']) {
     await expect.poll(() => rowPhoto(team).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   }
