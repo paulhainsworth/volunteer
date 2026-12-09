@@ -9,7 +9,7 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
   await expect(page.getByText('Loading shifts…')).toBeVisible();
-  for (const name of ['Sort by', 'Event day', 'Availability', 'Duration']) {
+  for (const name of ['Sort by', 'Event day', 'Duration']) {
     await expect(page.getByRole('combobox', { name, exact: true })).toBeVisible();
   }
   finish({ body: [role, { ...role, id: 'other-role', name: 'Registration Desk' }] });
@@ -112,14 +112,18 @@ for (const { width, height, theme, motion } of [
   });
 }
 
-test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {
+test('phone filters keep search and the availability picks visible and retain selections', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Finish line' }]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   await page.goto('/#/volunteer');
 
   await expect(page.getByRole('searchbox', { name: 'Search shifts' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Availability' })).toBeVisible();
+  const quick = page.getByRole('group', { name: 'Quick filters' });
+  await expect(quick.getByRole('button', { name: 'Open spots' })).toBeVisible();
+  await expect(quick.getByRole('button', { name: 'Most needed' })).toBeVisible();
+  // The picks replace the Availability menu, so there is only one control for it.
+  await expect(page.getByRole('combobox', { name: 'Availability' })).toHaveCount(0);
   const filters = page.getByRole('button', { name: /^Filters/ });
   const duration = page.getByRole('combobox', { name: 'Duration', exact: true });
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
@@ -818,7 +822,7 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
   });
 }
 
-test('quick filters narrow the list in one tap and stay in sync with the menus', async ({ page, backend }) => {
+test('quick filters narrow the list in one tap and stay in sync with the Duration menu', async ({ page, backend }) => {
   const short = { ...role, id: '00000000-0000-4000-8000-000000000081', name: 'Water table', start_time: '08:00:00', end_time: '08:45:00', critical_positions_required: 1, positions_filled: 0 };
   const long = { ...role, id: '00000000-0000-4000-8000-000000000082', name: 'Course setup', start_time: '06:00:00', end_time: '12:00:00', critical_positions_required: 1, positions_filled: 0 };
   backend.reply('GET', '/rest/v1/volunteer_roles', [short, long]);
@@ -838,14 +842,20 @@ test('quick filters narrow the list in one tap and stay in sync with the menus',
   await expect(shortPick).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('heading', { name: 'Course setup' })).toBeVisible();
 
+  // Open spots and Most needed are one choice, so picking one releases the other.
   const openPick = quick.getByRole('button', { name: 'Open spots' });
+  const neededPick = quick.getByRole('button', { name: 'Most needed' });
   await openPick.click();
-  await expect(page.getByLabel('Availability')).toHaveValue('available');
-  await quick.getByRole('button', { name: 'Most needed' }).click();
+  await expect(openPick).toHaveAttribute('aria-pressed', 'true');
+  await neededPick.click();
   await expect(openPick).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByLabel('Availability')).toHaveValue('urgent');
-  await page.getByLabel('Availability').selectOption('all');
-  await expect(quick.getByRole('button', { name: 'Most needed' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(neededPick).toHaveAttribute('aria-pressed', 'true');
+  await neededPick.click();
+  await expect(neededPick).toHaveAttribute('aria-pressed', 'false');
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('combobox', { name: 'Duration', exact: true }).selectOption('1-or-less');
+  await expect(shortPick).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the shift leader and roster stay on the card for a visitor', async ({ page, backend }) => {
@@ -873,4 +883,37 @@ test('the shift leader and roster include confirmed names for an admin', async (
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
   await expect(page.getByText('Signed up: Ada Lovelace').first()).toBeVisible();
+});
+
+test('the homepage previews a few shifts per race and links to every shift', async ({ page, backend }) => {
+  const shift = (n) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000008${String(n).padStart(2, '0')}`, name: `Road race job ${n}`,
+    event_date: '2027-04-17', critical_positions_required: 1,
+  });
+  const quiet = { ...role, id: '00000000-0000-4000-8000-000000000899', name: 'Quiet team job', event_date: '2027-04-17' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [1, 2, 3, 4, 5, 6].map(shift).concat(quiet));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/');
+
+  const roadRace = page.getByRole('region', { name: 'BHRR · Hills Road Race' });
+  await expect(roadRace.locator('.role-card')).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'Browse every shift by team' })).toHaveAttribute('href', '#/volunteer');
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
+
+  // A search shows everything it matches, including shifts outside the preview.
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('Quiet');
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByRole('heading', { name: 'Quiet team job' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('');
+
+  await roadRace.getByRole('button', { name: 'Show all 6 BHRR · Hills Road Race shifts' }).click();
+  await expect(roadRace.locator('.role-card')).toHaveCount(6);
+  await expect(roadRace.getByRole('button', { name: /Show all/ })).toHaveCount(0);
+
+  // The shift list itself is never previewed.
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).locator('.role-card')).toHaveCount(6);
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toBeVisible();
 });

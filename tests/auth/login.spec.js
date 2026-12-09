@@ -60,3 +60,12 @@ test('after sending a link, a free-mail address gets a button to open its inbox'
   await expect(page.getByText('Check your email')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Open / })).toHaveCount(0);
 });
+
+test('on a phone the sign-in form sits near the top of the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/auth/login');
+  const email = page.getByLabel('Email');
+  await expect(email).toBeVisible();
+  // Above the middle of the screen, so the keyboard does not cover it.
+  expect((await email.boundingBox()).y).toBeLessThan(844 / 2 - 100);
+});

@@ -94,6 +94,19 @@
     max-width: 450px;
   }
 
+  /* On a phone the form sits near the top, where the keyboard leaves it visible. */
+  @media (max-width: 640px) {
+    .auth-page {
+      min-height: 0;
+      align-items: flex-start;
+      padding: 1.5rem 1rem;
+    }
+
+    .auth-card {
+      padding: 1.75rem 1.25rem;
+    }
+  }
+
   h1 {
     margin: 0 0 0.5rem 0;
     font-size: 2rem;
