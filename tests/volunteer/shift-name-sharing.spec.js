@@ -29,7 +29,7 @@ test('visitors find a friend’s exact shift using their public name', async ({ 
   await page.getByRole('searchbox', { name: 'Search shifts' }).fill(' jamie r ');
   await expect(marshal).toBeVisible();
   await expect(water).toHaveCount(0);
-  await marshal.getByRole('button', { name: 'Info' }).click();
+  await marshal.getByRole('button', { name: 'Details' }).click();
   const details = page.getByRole('dialog', { name: role.name });
   await expect(details).toContainText('Jamie R.');
   await expect(details).toContainText('8:00 AM – 10:00 AM');

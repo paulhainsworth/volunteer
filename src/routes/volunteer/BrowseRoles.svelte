@@ -20,6 +20,8 @@
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
+  import ShiftCard from '../../lib/components/ShiftCard.svelte';
+  import Icon from '../../lib/components/Icon.svelte';
 
   /** On the homepage the intro above already has the page heading and tagline. */
   export let embedded = false;
@@ -344,6 +346,22 @@
     if (seen.length === 1) return seen[0];
     if (seen.length === 2) return `${seen[0]} and ${seen[1]}`;
     return `${seen[0]} and ${seen.length - 1} other days`;
+  }
+
+  // The leader line is left off a card until someone leads the shift.
+  function assignedLeaderName(role) {
+    const { leaderName } = getDomainMeta(role);
+    return leaderName === 'Not assigned' ? '' : leaderName;
+  }
+
+  function cardEstimateLabel(role) {
+    const label = formatEstimateDuration(role.estimate_duration_hours);
+    return label === '—' ? '' : label;
+  }
+
+  function cardTimeLabel(role) {
+    const duration = calculateDuration(role.start_time, role.end_time);
+    return formatTimeRange(role) + (!cardEstimateLabel(role) && duration != null ? ` (~${duration}h)` : '');
   }
 
   function getRemainingSpots(role) {
@@ -871,124 +889,12 @@
             </h3>
             <div class="roles-grid critical-spotlight-grid">
           {#each group.roles as role (role.id)}
-            {@const status = getFillStatus(role)}
-            {@const duration = calculateDuration(role.start_time, role.end_time)}
-            {@const showEstimate = formatEstimateDuration(role.estimate_duration_hours) !== '—'}
-            {@const isFull = role.positions_filled >= role.positions_total}
-            {@const criticalOpenSpots = getCriticalOpenSpots(role)}
-            {@const guide = jobGuide(role)}
-            {@const eventDay = eventDayForRole(role, derivedRaceDates)}
-            {@const isMine = mySignupRoleIds.has(role.id)}
-
-            <div class="role-card compact">
-              <div class="role-main">
-                <div class="role-title-row">
-                  <h4>
-                    {#if criticalOpenSpots > 0}
-                      <span class="critical-icon" aria-hidden="true">⚠</span>
-                    {/if}
-                    {role.name}
-                  </h4>
-                  {#if isMine}
-                    <span class="status-badge mine">You're signed up</span>
-                  {:else}
-                    <span class="status-badge {status.class}">{status.label}</span>
-                  {/if}
-                </div>
-
-                <div class="role-details-compact">
-                  {#if raceCardLabels[eventDay]}
-                    <div class="detail-inline race-line">
-                      <span class="icon" aria-hidden="true">🏁</span>
-                      <span>{raceCardLabels[eventDay]}</span>
-                    </div>
-                  {/if}
-
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">📅</span>
-                    <span>{formatDateCompact(role)}</span>
-                  </div>
-
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">🕐</span>
-                    <span>{formatTimeRange(role)}{#if !showEstimate && duration != null} (~{duration}h){/if}</span>
-                  </div>
-
-                  {#if showEstimate}
-                    <div class="detail-inline">
-                      <span class="icon" aria-hidden="true">⏱</span>
-                      <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
-                    </div>
-                  {/if}
-
-                  {#if role.location}
-                    <div class="detail-inline">
-                      <span class="icon" aria-hidden="true">📍</span>
-                      <span>{role.location}</span>
-                    </div>
-                  {/if}
-
-                  {#if meetingPointFor(role, $meetingPoints, derivedRaceDates)}
-                    <div class="detail-inline">
-                      <span class="icon" aria-hidden="true">🚩</span>
-                      <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints, derivedRaceDates)} /></span>
-                    </div>
-                  {/if}
-                  {#if reimbursesVehicleGas(role)}
-                    <div class="detail-inline">
-                      <span>{vehicleGasNote}</span>
-                    </div>
-                  {/if}
-
-                  <CourseMarshalPlace {role} compact />
-
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">👥</span>
-                    <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
-                  </div>
-
-                  {#if criticalOpenSpots > 0}
-                    <div class="detail-inline critical-detail">
-                      <span class="icon" aria-hidden="true">⚠</span>
-                      <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
-                    </div>
-                  {/if}
-                </div>
-                <div class="detail-inline">
-                  <span class="icon" aria-hidden="true">★</span>
-                  <span>Leader: {getDomainMeta(role).leaderName}</span>
-                </div>
-                <ShiftVolunteerNames names={signedUpNames(role)} confirmedCount={role.positions_filled} compact />
-                <a class="job-guide" href={guide.url}
-                  target={guide.page ? undefined : '_blank'}
-                  rel={guide.page ? undefined : 'noopener'}
-                  aria-label={guide.page ? `What this job involves: ${guide.job}` : (guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
-                  {guide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !guide.page}<span aria-hidden="true"> ↗</span>{/if}
-                </a>
-              </div>
-
-              <div class="role-actions-compact">
-                {#if isMine}
-                  <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
-                {:else}
-                  <button
-                    class="btn btn-primary btn-compact"
-                    on:click={() => handleSignup(role)}
-                    disabled={isFull}
-                  >
-                    {isFull ? 'Full' : 'Sign Up'}
-                  </button>
-                {/if}
-
-                <button
-                  class="btn btn-secondary btn-compact"
-                  on:click={() => showMoreInfo(role)}
-                  title="View full details"
-                >
-                  Info
-                </button>
-              </div>
-            </div>
+              <ShiftCard {role} headingLevel={4} raceLabel={group.id === 'other' ? (raceCardLabels[eventDayForRole(role, derivedRaceDates)] || '') : ''}
+                dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
+                meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
+                criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role)} names={signedUpNames(role)}
+                status={getFillStatus(role)} isMine={mySignupRoleIds.has(role.id)} guide={jobGuide(role)}
+                onSignup={handleSignup} onDetails={showMoreInfo} />
           {/each}
             </div>
           </section>
@@ -1044,123 +950,12 @@
           {#if isExpanded}
             <div class="roles-grid">
               {#each domain.roles as role (role.id)}
-                {@const status = getFillStatus(role)}
-                {@const duration = calculateDuration(role.start_time, role.end_time)}
-                {@const showEstimate = formatEstimateDuration(role.estimate_duration_hours) !== '—'}
-                {@const isFull = role.positions_filled >= role.positions_total}
-                {@const criticalOpenSpots = getCriticalOpenSpots(role)}
-                {@const guide = jobGuide(role)}
-                {@const eventDay = eventDayForRole(role, derivedRaceDates)}
-                {@const isMine = mySignupRoleIds.has(role.id)}
-
-                <div class="role-card compact">
-                  <div class="role-main">
-                    <div class="role-title-row">
-                      <h3>
-                        {#if criticalOpenSpots > 0}
-                          <span class="critical-icon" aria-hidden="true">⚠</span>
-                        {/if}
-                        {role.name}
-                      </h3>
-                      {#if isMine}
-                        <span class="status-badge mine">You're signed up</span>
-                      {:else}
-                        <span class="status-badge {status.class}">{status.label}</span>
-                      {/if}
-                    </div>
-
-                    <div class="role-details-compact">
-                      {#if raceCardLabels[eventDay]}
-                        <div class="detail-inline race-line">
-                          <span class="icon" aria-hidden="true">🏁</span>
-                          <span>{raceCardLabels[eventDay]}</span>
-                        </div>
-                      {/if}
-
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">📅</span>
-                        <span>{formatDateCompact(role)}</span>
-                      </div>
-                      
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">🕐</span>
-                        <span>{formatTimeRange(role)}{#if !showEstimate && duration != null} (~{duration}h){/if}</span>
-                      </div>
-
-                      {#if showEstimate}
-                        <div class="detail-inline">
-                          <span class="icon" aria-hidden="true">⏱</span>
-                          <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
-                        </div>
-                      {/if}
-
-                      {#if role.location}
-                        <div class="detail-inline">
-                          <span class="icon" aria-hidden="true">📍</span>
-                          <span>{role.location}</span>
-                        </div>
-                      {/if}
-                      {#if meetingPointFor(role, $meetingPoints, derivedRaceDates)}
-                        <div class="detail-inline">
-                          <span class="icon" aria-hidden="true">🚩</span>
-                          <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints, derivedRaceDates)} /></span>
-                        </div>
-                      {/if}
-                      {#if reimbursesVehicleGas(role)}
-                        <div class="detail-inline">
-                          <span>{vehicleGasNote}</span>
-                        </div>
-                      {/if}
-
-                      <CourseMarshalPlace {role} compact />
-
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">👥</span>
-                        <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
-                      </div>
-
-                      {#if criticalOpenSpots > 0}
-                        <div class="detail-inline critical-detail">
-                          <span class="icon" aria-hidden="true">⚠</span>
-                          <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
-                        </div>
-                      {/if}
-                    </div>
-                    <div class="detail-inline">
-                      <span class="icon" aria-hidden="true">★</span>
-                      <span>Leader: {getDomainMeta(role).leaderName}</span>
-                    </div>
-                    <ShiftVolunteerNames names={signedUpNames(role)} confirmedCount={role.positions_filled} compact />
-                    <a class="job-guide" href={guide.url}
-                      target={guide.page ? undefined : '_blank'}
-                      rel={guide.page ? undefined : 'noopener'}
-                      aria-label={guide.page ? `What this job involves: ${guide.job}` : (guide.job ? `What this job involves: ${guide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
-                      {guide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !guide.page}<span aria-hidden="true"> ↗</span>{/if}
-                    </a>
-                  </div>
-
-                  <div class="role-actions-compact">
-                    {#if isMine}
-                      <a class="btn btn-secondary btn-compact" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
-                    {:else}
-                      <button
-                        class="btn btn-primary btn-compact"
-                        on:click={() => handleSignup(role)}
-                        disabled={isFull}
-                      >
-                        {isFull ? 'Full' : 'Sign Up'}
-                      </button>
-                    {/if}
-                    
-                    <button
-                      class="btn btn-secondary btn-compact"
-                      on:click={() => showMoreInfo(role)}
-                      title="View full details"
-                    >
-                      Info
-                    </button>
-                  </div>
-                </div>
+                  <ShiftCard {role} headingLevel={3} raceLabel={raceCardLabels[eventDayForRole(role, derivedRaceDates)] || ''}
+                    dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
+                    meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
+                    criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role)} names={signedUpNames(role)}
+                    status={getFillStatus(role)} isMine={mySignupRoleIds.has(role.id)} guide={jobGuide(role)}
+                    onSignup={handleSignup} onDetails={showMoreInfo} />
               {/each}
             </div>
           {/if}
@@ -1201,7 +996,7 @@
       <div class="modal-body">
         <div class="modal-details">
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">📅</span>
+            <Icon name="calendar" />
             <div>
               <strong>Date</strong>
               <p>{formatDateForDisplay(selectedRole)}</p>
@@ -1209,7 +1004,7 @@
           </div>
           
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">🕐</span>
+            <Icon name="clock" />
             <div>
               <strong>Time</strong>
               <p>{timeDisplay}</p>
@@ -1217,7 +1012,7 @@
           </div>
 
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">⏱</span>
+            <Icon name="timer" />
             <div>
               <strong>Est. duration</strong>
               <p>{estimateLabel}</p>
@@ -1226,7 +1021,7 @@
 
           {#if selectedRole.location}
             <div class="detail-row">
-              <span class="icon" aria-hidden="true">📍</span>
+              <Icon name="pin" />
               <div>
                 <strong>Location</strong>
                 <p>{selectedRole.location}</p>
@@ -1236,7 +1031,7 @@
 
           {#if meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)}
             <div class="detail-row">
-              <span class="icon" aria-hidden="true">🚩</span>
+              <Icon name="meet" />
               <div>
                 <strong>Meet at</strong>
                 <p><MeetingPointText point={meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)} /></p>
@@ -1254,7 +1049,7 @@
           <CourseMarshalPlace role={selectedRole} />
 
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">👥</span>
+            <Icon name="people" />
             <div>
               <strong>Positions</strong>
               <p>{getRemainingSpots(selectedRole)} of {selectedRole.positions_total} spots open</p>
@@ -1262,7 +1057,7 @@
           </div>
 
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">🤝</span>
+            <Icon name="leader" />
             <div>
               <strong>Team</strong>
               <p>{domainMeta.name} • Leader: {domainMeta.leaderName}</p>
@@ -1407,10 +1202,6 @@
     margin: 0 0 0.5rem 0;
   }
 
-  .race-line {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
 
   .job-guide {
     display: inline-block;
@@ -1837,80 +1628,14 @@
     white-space: nowrap;
   }
 
-  .role-card.compact {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 1rem;
-    transition: transform 0.2s, box-shadow 0.2s;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-  }
 
-  .role-card.compact:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    border-color: var(--primary-color);
-  }
 
-  .role-main {
-    flex: 1;
-    min-width: 0;
-  }
 
-  .role-title-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.75rem;
-    margin-bottom: 0.5rem;
-  }
 
-  .role-title-row h3,
-  .role-title-row h4 {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 1rem;
-    font-weight: 600;
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-  }
 
-  .critical-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--danger-color);
-    font-size: 0.85rem;
-    line-height: 1;
-  }
 
-  .role-meta {
-    margin-top: 0.35rem;
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-  }
 
-  .role-meta-label {
-    text-transform: uppercase;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-  }
 
-  .role-meta-value {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
 
   .status-badge {
     padding: 0.25rem 0.75rem;
@@ -1978,11 +1703,6 @@
     margin-bottom: 1rem;
   }
 
-  .role-details-compact {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
 
   .detail {
     display: flex;
@@ -1992,28 +1712,8 @@
     color: var(--text-muted);
   }
 
-  .detail-inline {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    line-height: 1.4;
-  }
 
-  .detail-inline.critical-detail {
-    color: var(--danger-text);
-    font-weight: 600;
-  }
 
-  .icon {
-    font-size: 1rem;
-    flex-shrink: 0;
-  }
-
-  .detail-inline .icon {
-    font-size: 0.9rem;
-  }
 
   .role-actions {
     display: flex;
@@ -2021,12 +1721,6 @@
     margin-top: 1rem;
   }
 
-  .role-actions-compact {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    flex-shrink: 0;
-  }
 
   .btn {
     flex: 1;
@@ -2038,16 +1732,7 @@
     transition: background 0.2s;
   }
 
-  .btn-compact {
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    white-space: nowrap;
-    min-width: 70px;
-  }
 
-  .role-actions-compact .btn {
-    flex: none;
-  }
 
   .btn-primary {
     background: var(--primary-button-bg);
@@ -2171,9 +1856,11 @@
     align-items: flex-start;
   }
 
-  .detail-row .icon {
-    font-size: 1.5rem;
-    flex-shrink: 0;
+  .detail-row :global(.icon) {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.1rem;
+    color: var(--text-secondary);
   }
 
   .detail-row div {
@@ -2387,18 +2074,8 @@
       grid-template-columns: 1fr;
     }
 
-    .role-card.compact {
-      flex-direction: column;
-    }
 
-    .role-actions-compact {
-      flex-direction: row;
-      width: 100%;
-    }
 
-    .role-actions-compact .btn {
-      flex: 1;
-    }
 
     .modal-content {
       max-height: 95vh;

@@ -25,6 +25,7 @@
   import { descriptionSummary } from '../../lib/descriptionText';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
+  import Icon from '../../lib/components/Icon.svelte';
   import {
     formatTimeRange,
     calculateDuration,
@@ -568,11 +569,11 @@
         
         <div class="role-info-box">
           <div class="detail">
-            <span class="icon">📅</span>
+            <Icon name="calendar" />
             <span>{formatRoleScheduleDate(cancellingSignup.role, 'long')}</span>
           </div>
           <div class="detail">
-            <span class="icon">🕐</span>
+            <Icon name="clock" />
             <span>{formatTimeRange(cancellingSignup.role)}</span>
           </div>
           {#if cancellingSignup.role.location}
@@ -1123,10 +1124,6 @@
 
   .role-info-box .detail:last-child {
     margin-bottom: 0;
-  }
-
-  .role-info-box .icon {
-    font-size: 1.25rem;
   }
 
   .info-text {

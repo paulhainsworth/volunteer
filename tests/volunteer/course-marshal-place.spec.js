@@ -67,7 +67,7 @@ test('signup and the shift list show the meetup and the course map', async ({ pa
   await expect(card).toContainText(hearst);
   await expect(card).toContainText('Meet at: Registration, Ohlone Park at McGee');
   await expect(card.getByRole('link', { name: 'Map of the criterium course, opens in a new tab' })).toHaveAttribute('href', critMap);
-  await card.getByRole('button', { name: 'Info' }).click();
+  await card.getByRole('button', { name: 'Details' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(hearst);
   await expect(dialog.getByRole('link', { name: 'Map of criterium registration, opens in a new tab' })).toBeVisible();
