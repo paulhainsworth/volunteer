@@ -601,11 +601,11 @@
                 <td>
                   <span class="role-badge {volunteer.role}">
                     {#if volunteer.role === 'admin'}
-                      👑 Admin
+                      <span class="role-icon" aria-hidden="true">👑</span>Admin
                     {:else if volunteer.role === 'volunteer_leader'}
-                      ⭐ Leader
+                      <span class="role-icon" aria-hidden="true">⭐</span>Leader
                     {:else}
-                      👤 Volunteer
+                      <span class="role-icon" aria-hidden="true">👤</span>Volunteer
                     {/if}
                   </span>
                 </td>
@@ -683,11 +683,11 @@
               <span class="label">Role:</span>
               <span class="value role-badge {volunteer.role}">
                 {#if volunteer.role === 'admin'}
-                  👑 Admin
+                  <span class="role-icon" aria-hidden="true">👑</span>Admin
                 {:else if volunteer.role === 'volunteer_leader'}
-                  ⭐ Volunteer Leader
+                  <span class="role-icon" aria-hidden="true">⭐</span>Volunteer Leader
                 {:else}
-                  👤 Volunteer
+                  <span class="role-icon" aria-hidden="true">👤</span>Volunteer
                 {/if}
               </span>
             </div>
@@ -1284,11 +1284,19 @@
   }
 
   .role-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
     padding: 0.25rem 0.75rem;
     border-radius: 12px;
     font-weight: 600;
     font-size: 0.85rem;
+  }
+
+  .role-icon {
+    font-size: 0.9em;
+    line-height: 1;
   }
 
   .role-badge.admin {

@@ -901,6 +901,10 @@ test('admin assigns an existing volunteer to a role and cancels that assignment'
   });
   await page.goto('/#/admin/volunteers');
   const row = page.getByRole('row').filter({ hasText: member.email });
+  // The role badge keeps its icon and label on one line in the narrow Role column.
+  const badge = row.locator('.role-badge');
+  await expect(badge).toHaveText('👤Volunteer');
+  expect(await badge.evaluate((element) => Math.round(element.getBoundingClientRect().height))).toBeLessThan(32);
   await row.getByRole('cell', { name: member.first_name }).click();
   await page.getByLabel('Select a role to assign').selectOption(role.id);
   await page.getByRole('button', { name: 'Add to Role' }).click();
