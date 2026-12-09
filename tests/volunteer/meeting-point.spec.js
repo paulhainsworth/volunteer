@@ -33,7 +33,10 @@ test('My Signups shows the meeting point only for a race-day shift', async ({ pa
     ],
   });
   await expect(page.getByRole('heading', { name: 'Upcoming (2)' })).toBeVisible();
-  await expect(page.getByText('Meet at: Registration, Orinda BART parking lot')).toHaveCount(1);
+  const meet = page.locator('.signup-details p', { hasText: 'Meet at:' });
+  await expect(meet).toHaveCount(1);
+  await expect(meet).toContainText('Registration, Orinda BART parking lot');
+
   await expect(page.getByText('Volunteer leader\'s house')).toBeVisible();
 });
 
@@ -93,4 +96,40 @@ test('a leader can edit meeting points from the leader dashboard', async ({ page
   await criterium.getByLabel('Street address').fill('1600 Hearst Ave, Berkeley');
   await criterium.getByRole('button', { name: 'Save meeting point' }).click();
   await expect(criterium.getByRole('status')).toContainText('Saved');
+});
+
+test('My Signups explains each shift: what you will do, when, and where to meet', async ({ page, backend }) => {
+  const marketing = { ...role, id: '00000000-0000-4000-8000-000000000404', name: 'Marketing', event_date: null, completion_month: null, start_time: null, end_time: null, location: null };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [
+      { id: 'race-signup', role_id: roadRace.id, status: 'confirmed', role: { ...roadRace, start_time: '07:15:00', end_time: '14:00:00' } },
+      { id: 'marketing-signup', role_id: marketing.id, status: 'confirmed', role: marketing },
+    ],
+  });
+  const card = (name) => page.locator('.signup-card', { has: page.getByRole('heading', { name, exact: true }) });
+
+  const race = card('Course Marshal');
+  await expect(race.getByText("What you'll do")).toBeVisible();
+  await expect(race.getByRole('link', { name: /What this job involves/ })).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(race.locator('.shift-schedule')).toContainText('Saturday, April 17, 2027');
+  await expect(race.locator('.shift-schedule')).toContainText('7:15 AM – 2:00 PM');
+  await expect(race.locator('.signup-details p', { hasText: 'Meet at:' })).toContainText('Registration, Orinda BART parking lot');
+  await expect(race).not.toContainText(roadRace.description);
+
+  const flexible = card('Marketing');
+  await expect(flexible.getByRole('link', { name: /What this job involves/ })).toHaveAttribute('href', '#/roles/marketing');
+  await expect(flexible.locator('.shift-schedule')).toHaveText('Flexible. Your leader will set a time with you.');
+  await expect(flexible.locator('.signup-details p', { hasText: 'Where:' })).toContainText('Your leader will tell you where to go.');
+  await expect(flexible).not.toContainText('Meet at');
+});
+
+test('past shifts on My Signups also say what the volunteer did, with the job link', async ({ page, backend }) => {
+  const past = { ...roadRace, id: '00000000-0000-4000-8000-000000000405', event_date: '2020-04-18', start_time: '08:00:00', end_time: '10:00:00' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'past-signup', role_id: past.id, status: 'confirmed', role: past }],
+  });
+  const row = page.locator('.history-row', { has: page.getByRole('heading', { name: past.name }) });
+  await expect(row.getByText('Stand at an assigned spot', { exact: false })).toBeVisible();
+  await expect(row.getByRole('link', { name: /What this job involves/ })).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(row).toContainText('April 18, 2020');
 });

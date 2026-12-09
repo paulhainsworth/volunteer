@@ -30,3 +30,15 @@ export function descriptionParagraphs(description = '') {
   });
   return paragraphs.map(linkPieces);
 }
+
+/** The opening sentences of a description, kept under about `max` characters, for a short summary. */
+export function descriptionSummary(description = '', max = 180) {
+  const text = String(description ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  let summary = '';
+  for (const sentence of splitSentences(text)) {
+    if (summary && summary.length + sentence.length + 1 > max) break;
+    summary = summary ? `${summary} ${sentence}` : sentence;
+  }
+  return summary.length > max + 60 ? `${summary.slice(0, max).replace(/\s+\S*$/, '')}…` : summary;
+}

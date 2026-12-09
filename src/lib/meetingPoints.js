@@ -62,3 +62,13 @@ export function meetingPointMapUrl(point) {
   const query = point?.address || point?.place;
   return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : '';
 }
+
+/**
+ * "At registration" when the shift's own location is already the meeting place (the place minus
+ * a leading "Registration,"), so the page doesn't repeat it; otherwise '' to show the full place.
+ */
+export function meetingPointLabel(point, location) {
+  const key = (text) => String(text ?? '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+  const place = key(String(point?.place ?? '').replace(/^Registration,\s*/i, ''));
+  return place && place === key(location) ? 'At registration' : '';
+}

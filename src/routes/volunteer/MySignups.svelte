@@ -18,7 +18,10 @@
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
-  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import { loadMeetingPoints, meetingPointFor, meetingPointLabel, meetingPoints } from '../../lib/meetingPoints';
+  import { jobGuide } from '../../lib/jobGuides';
+  import { rolePages } from '../../lib/rolePages';
+  import { descriptionSummary } from '../../lib/descriptionText';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import {
@@ -284,6 +287,28 @@
     return null;
   }
 
+  /** What the volunteer signed up for: the published job's summary, or the shift's own description. */
+  function shiftAbout(role) {
+    const guide = jobGuide(role);
+    const page = guide.page ? rolePages[guide.page] : null;
+    return {
+      summary: page?.summary || descriptionSummary(role.description),
+      href: guide.page ? guide.url : `#/signup/${role.id}`,
+      linkText: guide.page ? 'What this job involves' : 'Shift details'
+    };
+  }
+
+  /** A flexible shift's schedule in one line, so "Flexible" isn't shown twice; null for a timed shift. */
+  function flexibleWhen(role) {
+    const timed = formatTimeRange(role) !== 'Flexible';
+    if (role.event_date) return timed ? null : `${formatRoleScheduleDate(role, 'long')}, time to be set with your leader`;
+    if (role.completion_month) {
+      const month = formatRoleScheduleDate(role, 'long');
+      return isRoleScheduleInPast(role) ? month : `Any time in ${month}. Your leader will help you pick a time.`;
+    }
+    return 'Flexible. Your leader will set a time with you.';
+  }
+
   $: upcomingSignups = mySignups.filter((s) => !isRoleScheduleInPast(s.role));
   $: pastSignups = mySignups.filter((s) => isRoleScheduleInPast(s.role));
 </script>
@@ -336,6 +361,9 @@
                 {@const role = signup.role}
                 {@const duration = calculateDuration(role.start_time, role.end_time)}
                 {@const leader = getEffectiveLeader(role)}
+                {@const about = shiftAbout(role)}
+                {@const meet = meetingPointFor(role, $meetingPoints)}
+                {@const when = flexibleWhen(role)}
 
                 <div class="signup-card">
                   <div class="signup-header">
@@ -343,18 +371,30 @@
                     {#if role.domain}<p>{role.domain.name}</p>{/if}
                   </div>
 
+                  <div class="shift-about">
+                    <h4>What you'll do</h4>
+                    {#if about.summary}<p>{about.summary}</p>{/if}
+                    <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
+                  </div>
+
                   <div class="shift-schedule">
-                    <span>{formatRoleScheduleDate(role, 'long')}</span>
-                    <span>{formatTimeRange(role)}{#if duration != null}<span class="shift-duration">&nbsp;({duration}h)</span>{/if}</span>
+                    {#if when}
+                      <span>{when}</span>
+                    {:else}
+                      <span>{formatRoleScheduleDate(role, 'long')}</span>
+                      <span>{formatTimeRange(role)}{#if duration != null}<span class="shift-duration">&nbsp;({duration}h)</span>{/if}</span>
+                    {/if}
                   </div>
 
                   <div class="signup-details">
                     {#if role.location}
-                      <p>{role.location}</p>
+                      <p><strong>Where:</strong> {role.location}</p>
+                    {:else if !meet}
+                      <p><strong>Where:</strong> Your leader will tell you where to go.</p>
                     {/if}
 
-                    {#if meetingPointFor(role, $meetingPoints)}
-                      <p>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints)} /></p>
+                    {#if meet}
+                      <p><strong>Meet at:</strong> <MeetingPointText point={meet} label={meetingPointLabel(meet, role.location)} /></p>
                     {/if}
                     {#if reimbursesVehicleGas(role)}
                       <p>{vehicleGasNote}</p>
@@ -366,10 +406,6 @@
                       <p>{signup.phone}</p>
                     {/if}
                   </div>
-
-                  {#if role.description}
-                    <p class="description">{role.description}</p>
-                  {/if}
 
                   {#if leader}
                     <ContactLeader {leader} />
@@ -440,9 +476,14 @@
         {#each pastSignups as signup (signup.id)}
           {@const role = signup.role}
           {@const duration = calculateDuration(role.start_time, role.end_time)}
+          {@const about = shiftAbout(role)}
 
           <div class="history-row">
-            <h3>{role.name}</h3>
+            <div class="history-about">
+              <h3>{role.name}</h3>
+              {#if about.summary}<p>{about.summary}</p>{/if}
+              <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
+            </div>
             <div class="history-schedule">
               <span>{formatRoleScheduleDate(role, 'long')}</span>
               <div class="history-time">
@@ -1263,6 +1304,39 @@
     .modal-actions {
       padding: 1rem 1.5rem 1.5rem 1.5rem;
     }
+  }
+
+  .shift-about {
+    margin: 0 0 0.875rem;
+  }
+
+  .shift-about h4 {
+    margin: 0 0 0.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .shift-about p,
+  .history-about p {
+    margin: 0 0 0.375rem;
+    max-width: 65ch;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .shift-about a,
+  .history-about a {
+    color: var(--primary-color);
+    font-weight: 600;
+  }
+
+  .history-about {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+
+  .signup-details strong {
+    color: var(--text-secondary);
+    font-weight: 600;
   }
 </style>
 
