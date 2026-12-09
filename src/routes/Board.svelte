@@ -68,20 +68,6 @@
       ]
     },
     {
-      name: "Maya Wolf",
-      title: "Co-President",
-      memberSince: "2021",
-      image: "https://images.squarespace-cdn.com/content/v1/5e5356aaa0357c1eab66f2c2/1616652643687-M4SNFB2PAXROQTHPVOBH/mayaWolf.jpg",
-      bio: [
-        "As a BBC Board Member, my priority is helping BBC to make cycling a sport where riders of all genders, races, and economic means feel welcomed and resourced.",
-        "I grew up watching my dad bike commute and also train each year for the Tour of the Unknown Coast race in Humboldt County. I began riding myself when I moved to the cycling mecca of Portland, OR for college. I started with bike commuting, then got into bike touring, and more recently began racing. Biking for me is a way to take care of my mental health, spend quality time with others, explore my competitive side, challenge myself, and delight in this beautiful place I get to call home. You'll most often see me on the road in my Gulf Oil-colored Specialized Amira. When not out riding, I work to advance California's clean energy goals.",
-        "I see this club as home for existing high performance cyclists as well as those newly-avid cyclists out there who want to take their riding to the next level. If you're thinking about becoming a member but not sure if this Club is \"right\" for you, please reach out to me by emailing berkeleybike1979@gmail.com or finding me on Strava so we can talk!"
-      ],
-      links: [
-        { text: "Strava", url: "https://www.strava.com/athletes/9067175" }
-      ]
-    },
-    {
       name: "Todd Edmister",
       title: "Board Member",
       memberSince: "2023",
@@ -149,13 +135,6 @@
         "I'm a recent joiner to the club. This December will mark my second year. I've enjoyed being part of the BBC. The club members I've met are welcoming and I find our group rides are well organized.",
         "My main motivation for joining the club was to improve as a cyclist. From my perspective the group rides provided me with an opportunity to pursue my goal. The rides allow our members to explore different routes and the ability to learn from more experienced riders."
       ]
-    },
-    {
-      name: "Deepak",
-      title: "Treasurer",
-      memberSince: "2022",
-      image: null,
-      bio: []
     }
   ];
 

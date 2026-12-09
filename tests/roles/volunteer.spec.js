@@ -254,6 +254,13 @@ test('the public board page shows directors and expands a biography', async ({ p
   }));
   await page.goto('/#/board');
   await expect(page.getByRole('heading', { name: 'Board of Directors' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Todd Brydon' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Maya Wolf' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Deepak', exact: true })).toHaveCount(0);
+  const boardDocument = await (await page.request.get('/board.html')).text();
+  expect(boardDocument).toContain('Todd Brydon');
+  expect(boardDocument).not.toContain('Maya Wolf');
+  expect(boardDocument).not.toContain('>Deepak<');
   await page.getByRole('button', { name: 'Expand bio' }).first().click();
   const collapse = page.getByRole('button', { name: 'Collapse bio' });
   await expect(collapse).toBeVisible();
