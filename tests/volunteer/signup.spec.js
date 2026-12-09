@@ -68,15 +68,14 @@ test('completed signups remain readable in both themes at phone width', async ({
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('heading', { name: 'Past (1)' })).toBeVisible();
-  const card = page.locator('.signup-card').filter({ has: page.getByRole('heading', { name: pastRole.name }) });
-  const time = card.getByText('8:00 AM – 11:00 AM', { exact: true });
-  const duration = card.getByText('(3h)', { exact: true });
+  const history = page.getByRole('region', { name: 'Past (1)' });
+  const time = history.getByText('8:00 AM – 11:00 AM', { exact: true });
+  const duration = history.getByText('(3h)', { exact: true });
 
   for (const mode of ['dark', 'light']) {
     await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
-    await expect(card).toHaveCSS('opacity', '1');
-    await expect(card.getByText('Past', { exact: true })).toBeVisible();
-    await expect(card.getByText('Sunday, April 19, 2026', { exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: pastRole.name })).toBeVisible();
+    await expect(history.getByText('Sunday, April 19, 2026', { exact: true })).toBeVisible();
     await expect(time).toBeVisible();
     await expect(duration).toBeVisible();
     const timeBox = await time.boundingBox();

@@ -1,6 +1,7 @@
 <script>
   import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
   import ShiftSuggestions from '../../lib/components/ShiftSuggestions.svelte';
+  import TeammateShifts from '../../lib/components/TeammateShifts.svelte';
   import { suggestShifts } from '../../lib/shiftSuggestions';
   import { roles as rolesStore } from '../../lib/stores/roles';
   import { fetchMyShiftNameSharing } from '../../lib/shiftNameSharing';
@@ -286,12 +287,18 @@
 
 
 <div class="my-signups">
-  <div class="header">
-    <div>
+  <header class="schedule-header">
+    <div class="schedule-heading">
       <h1>My Omnium shifts</h1>
-      <p>Shifts you're signed up for</p>
+      {#if mySignups.length}
+        <a class="browse-shifts" href="#/volunteer">Browse open shifts <span aria-hidden="true">→</span></a>
+      {/if}
     </div>
-  </div>
+    <picture class="schedule-photo" aria-hidden="true">
+      <source srcset="/images/volunteers/volunteers-01.avif" type="image/avif" />
+      <img src="/images/volunteers/volunteers-01.jpg" width="1000" height="667" alt="" decoding="async" />
+    </picture>
+  </header>
 
   {#if staffNeedsWaiver}
     <div class="waiver-notice" role="status">
@@ -300,179 +307,149 @@
     </div>
   {/if}
 
-  {#if loading}
-    <div class="loading">Loading your signups...</div>
-  {:else if error}
-    <div class="error">{error}</div>
-  {:else if mySignups.length === 0}
-    <div class="empty">
-      <h2>No signups yet</h2>
-      <p>You haven't signed up for a shift yet.</p>
-      {#if !suggestions.length}
-        <a href="#/volunteer" class="btn btn-primary">Find a shift</a>
+  <div class="schedule-columns" class:with-teammates={!loading && !error && Boolean($auth.user)}>
+    <div class="personal-schedule">
+      {#if loading}
+        <div class="loading">Loading your signups...</div>
+      {:else if error}
+        <div class="error">{error}</div>
+      {:else if mySignups.length === 0}
+        <div class="empty">
+          <h2>No signups yet</h2>
+          <p>You haven't signed up for a shift yet.</p>
+          {#if !suggestions.length}
+            <a href="#/volunteer" class="btn btn-primary">Find a shift</a>
+          {/if}
+        </div>
+        <ShiftSuggestions {suggestions} />
+      {:else}
+        {#if upcomingSignups.length > 0}
+          <section class="signups-section" aria-labelledby="upcoming-shifts-title">
+            <h2 id="upcoming-shifts-title">Upcoming ({upcomingSignups.length})</h2>
+
+            <div class="signups-list">
+              {#each upcomingSignups as signup (signup.id)}
+                {@const role = signup.role}
+                {@const duration = calculateDuration(role.start_time, role.end_time)}
+                {@const leader = getEffectiveLeader(role)}
+
+                <div class="signup-card">
+                  <div class="signup-header">
+                    <h3>{role.name}</h3>
+                    {#if role.domain}<p>{role.domain.name}</p>{/if}
+                  </div>
+
+                  <div class="shift-schedule">
+                    <span>{formatRoleScheduleDate(role, 'long')}</span>
+                    <span>{formatTimeRange(role)}{#if duration != null}<span class="shift-duration">&nbsp;({duration}h)</span>{/if}</span>
+                  </div>
+
+                  <div class="signup-details">
+                    {#if role.location}
+                      <p>{role.location}</p>
+                    {/if}
+
+                    {#if meetingPoint(role)}
+                      <p>Meet at: {meetingPoint(role)}</p>
+                    {/if}
+                    {#if reimbursesVehicleGas(role)}
+                      <p>{vehicleGasNote}</p>
+                    {/if}
+
+                    <CourseMarshalPlace {role} />
+
+                    {#if signup.phone}
+                      <p>{signup.phone}</p>
+                    {/if}
+                  </div>
+
+                  {#if role.description}
+                    <p class="description">{role.description}</p>
+                  {/if}
+
+                  {#if leader}
+                    <ContactLeader {leader} />
+                  {/if}
+
+                  {#if pendingHandoffs.get(signup.id)}
+                    {@const offer = pendingHandoffs.get(signup.id)}
+                    <p class="handoff-pending">
+                      Offered to <strong>{offer.recipient_email}</strong>. The shift stays yours until they accept.
+                      <button type="button" class="link-button" on:click={() => withdrawHandoff(offer)}>Cancel hand-off</button>
+                    </p>
+                  {/if}
+
+                  {#if namePreferences.has(signup.id)}
+                    <ShiftNamePreference preference={namePreferences.get(signup.id)} />
+                  {/if}
+
+                  <div class="signup-actions">
+                    {#if role.event_date}
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-primary"
+                        on:click={() => downloadRoleCalendar(role, signup.id)}
+                      >
+                        Add to Calendar
+                      </button>
+                    {/if}
+
+                    <button
+                      class="btn btn-sm btn-secondary"
+                      on:click={() => openHandoffDialog(signup)}
+                    >
+                      {pendingHandoffs.get(signup.id) ? 'Offer to someone else' : 'Hand off shift'}
+                    </button>
+
+                    <button
+                      class="btn btn-sm btn-danger"
+                      on:click={() => showCancelConfirmation(signup)}
+                      disabled={cancellingId === signup.id}
+                    >
+                      {cancellingId === signup.id ? 'Cancelling...' : 'Cancel Signup'}
+                    </button>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        {#if upcomingSignups.length === 0}
+          <ShiftSuggestions {suggestions} heading="Back for another year?" />
+        {/if}
       {/if}
     </div>
-    <ShiftSuggestions {suggestions} />
-  {:else}
-    {#if upcomingSignups.length > 0}
-      <section class="signups-section">
-        <h2>Upcoming ({upcomingSignups.length})</h2>
-        
-        <div class="signups-list">
-          {#each upcomingSignups as signup (signup.id)}
-            {@const role = signup.role}
-            {@const duration = calculateDuration(role.start_time, role.end_time)}
-            {@const leader = getEffectiveLeader(role)}
-            
-            <div class="signup-card">
-              <div class="signup-header">
-                <h3>{role.name}</h3>
-                <span class="upcoming-badge">Upcoming</span>
-              </div>
 
-              <div class="signup-details">
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">📅</span>
-                  <span>{formatRoleScheduleDate(role, 'long')}</span>
-                </div>
-                
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">🕐</span>
-                  <div class="shift-time">
-                    <span>{formatTimeRange(role)}</span>
-                    {#if duration != null}
-                      <span class="shift-duration">({duration}h)</span>
-                    {/if}
-                  </div>
-                </div>
+    {#if !loading && !error && $auth.user}
+      {#key $auth.user.id}
+        <TeammateShifts />
+      {/key}
+    {/if}
+  </div>
 
-                {#if role.location}
-                  <div class="detail">
-                    <span class="icon">📍</span>
-                    <span>{role.location}</span>
-                  </div>
-                {/if}
+  {#if !loading && !error && pastSignups.length > 0}
+    <section class="signups-section shift-history" aria-labelledby="past-shifts-title">
+      <h2 id="past-shifts-title">Past ({pastSignups.length})</h2>
 
-                {#if meetingPoint(role)}
-                  <div class="detail">
-                    <span class="icon" aria-hidden="true">🚩</span>
-                    <span>Meet at: {meetingPoint(role)}</span>
-                  </div>
-                {/if}
-                {#if reimbursesVehicleGas(role)}
-                  <div class="detail">
-                    <span>{vehicleGasNote}</span>
-                  </div>
-                {/if}
+      <div class="signups-list">
+        {#each pastSignups as signup (signup.id)}
+          {@const role = signup.role}
+          {@const duration = calculateDuration(role.start_time, role.end_time)}
 
-                <CourseMarshalPlace {role} />
-
-                {#if signup.phone}
-                  <div class="detail">
-                    <span class="icon">📱</span>
-                    <span>{signup.phone}</span>
-                  </div>
-                {/if}
-              </div>
-
-              {#if role.description}
-                <p class="description">{role.description}</p>
-              {/if}
-
-              {#if role.domain}
-                <div class="domain-info">
-                  <span class="domain-badge">📁 {role.domain.name}</span>
-                </div>
-              {/if}
-
-              {#if leader}
-                <ContactLeader {leader} />
-              {/if}
-
-              {#if pendingHandoffs.get(signup.id)}
-                {@const offer = pendingHandoffs.get(signup.id)}
-                <p class="handoff-pending">
-                  Offered to <strong>{offer.recipient_email}</strong>. The shift stays yours until they accept.
-                  <button type="button" class="link-button" on:click={() => withdrawHandoff(offer)}>Cancel hand-off</button>
-                </p>
-              {/if}
-
-              {#if namePreferences.has(signup.id)}
-                <ShiftNamePreference preference={namePreferences.get(signup.id)} />
-              {/if}
-
-              <div class="signup-actions">
-                {#if role.event_date}
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-secondary"
-                    on:click={() => downloadRoleCalendar(role, signup.id)}
-                  >
-                    Add to Calendar
-                  </button>
-                {/if}
-
-                <button
-                  class="btn btn-sm btn-secondary"
-                  on:click={() => openHandoffDialog(signup)}
-                >
-                  {pendingHandoffs.get(signup.id) ? 'Offer to someone else' : 'Hand off shift'}
-                </button>
-                
-                <button
-                  class="btn btn-sm btn-danger"
-                  on:click={() => showCancelConfirmation(signup)}
-                  disabled={cancellingId === signup.id}
-                >
-                  {cancellingId === signup.id ? 'Cancelling...' : 'Cancel Signup'}
-                </button>
+          <div class="history-row">
+            <h3>{role.name}</h3>
+            <div class="history-schedule">
+              <span>{formatRoleScheduleDate(role, 'long')}</span>
+              <div class="history-time">
+                <span>{formatTimeRange(role)}</span>
+                {#if duration != null}<span>({duration}h)</span>{/if}
               </div>
             </div>
-          {/each}
-        </div>
-      </section>
-    {/if}
-
-    {#if upcomingSignups.length === 0}
-      <ShiftSuggestions {suggestions} heading="Back for another year?" />
-    {/if}
-
-    {#if pastSignups.length > 0}
-      <section class="signups-section">
-        <h2>Past ({pastSignups.length})</h2>
-        
-        <div class="signups-list">
-          {#each pastSignups as signup (signup.id)}
-            {@const role = signup.role}
-            {@const duration = calculateDuration(role.start_time, role.end_time)}
-            
-            <div class="signup-card">
-              <div class="signup-header">
-                <h3>{role.name}</h3>
-                <span class="past-badge">Past</span>
-              </div>
-
-              <div class="signup-details">
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">📅</span>
-                  <span>{formatRoleScheduleDate(role, 'long')}</span>
-                </div>
-                
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">🕐</span>
-                  <div class="shift-time">
-                    <span>{formatTimeRange(role)}</span>
-                    {#if duration != null}
-                      <span class="shift-duration">({duration}h)</span>
-                    {/if}
-                  </div>
-                </div>
-              </div>
-            </div>
-          {/each}
-        </div>
-      </section>
-    {/if}
+          </div>
+        {/each}
+      </div>
+    </section>
   {/if}
 </div>
 
@@ -545,7 +522,6 @@
           </div>
           {#if cancellingSignup.role.location}
             <div class="detail">
-              <span class="icon">📍</span>
               <span>{cancellingSignup.role.location}</span>
             </div>
           {/if}
@@ -649,43 +625,98 @@
     margin: 0 auto;
   }
 
-  .header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 2rem;
-    flex-wrap: wrap;
-    gap: 2rem;
+  .schedule-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(5.25rem, 32%);
+    overflow: hidden;
+    margin-bottom: clamp(1.5rem, 4vw, 2.5rem);
+    border: 1px solid var(--info-border);
+    border-radius: var(--radius-lg);
+    background: var(--info-surface);
   }
 
-  .header h1 {
-    margin: 0 0 0.5rem 0;
-    color: var(--text-primary);
+  .schedule-heading {
+    align-self: center;
+    padding: clamp(1rem, 4vw, 2.5rem);
   }
 
-  .header p {
-    color: var(--text-muted);
+  .schedule-heading h1 {
     margin: 0;
+    font-size: clamp(1.65rem, 4.65vw, 3rem);
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .schedule-photo {
+    position: relative;
+    min-height: clamp(6rem, 16vw, 12rem);
+    background: var(--bg-tertiary);
+  }
+
+  .schedule-photo img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 44% 37%;
+  }
+
+  .browse-shifts {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+    min-height: 44px;
+    color: var(--info-text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  .browse-shifts:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  .schedule-columns {
+    display: grid;
+    gap: clamp(1.25rem, 3vw, 2rem);
+    align-items: start;
+  }
+
+  .personal-schedule {
+    min-width: 0;
   }
 
   .loading,
   .error,
   .empty {
-    text-align: center;
-    padding: 4rem 2rem;
-    color: var(--text-muted);
+    padding: clamp(1rem, 3vw, 1.75rem);
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+  }
+
+  .empty {
+    margin-bottom: 1.5rem;
   }
 
   .empty h2 {
-    color: var(--text-primary);
-    margin: 0 0 1rem 0;
-    font-size: 1.75rem;
+    margin: 0 0 0.5rem;
+    font-size: 1.25rem;
   }
 
   .empty p {
-    margin: 0 0 2rem 0;
-    font-size: 1.05rem;
-    line-height: 1.6;
+    max-width: 55ch;
+    margin: 0 0 1rem;
+  }
+
+  @media (min-width: 820px) {
+    .schedule-columns.with-teammates {
+      grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+    }
   }
 
   .error {
@@ -711,94 +742,109 @@
   }
 
   .signups-section {
-    margin-bottom: 3rem;
+    margin-bottom: 1.5rem;
   }
 
   .signups-section h2 {
-    margin: 0 0 1rem 0;
-    color: var(--text-primary);
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
   }
 
   .signups-list {
     display: grid;
-    gap: 1.5rem;
+    gap: 1rem;
   }
 
   .signup-card {
     background: var(--bg-primary);
     border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 1.5rem;
-    transition: box-shadow 0.2s;
-  }
-
-  .signup-card:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    border-radius: var(--radius-lg);
+    padding: clamp(1rem, 2.5vw, 1.5rem);
+    overflow-wrap: anywhere;
   }
 
   .signup-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 1rem;
-    gap: 1rem;
+    margin-bottom: 0.875rem;
   }
 
   .signup-header h3 {
     margin: 0;
-    color: var(--text-primary);
+    font-size: clamp(1.15rem, 2vw, 1.45rem);
+    letter-spacing: -0.015em;
   }
 
-  .upcoming-badge {
-    padding: 0.25rem 0.75rem;
-    border-radius: 20px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    background: var(--success-surface);
-    color: var(--success-text);
-    white-space: nowrap;
+  .signup-header p {
+    margin: 0.25rem 0 0;
+    color: var(--text-secondary);
+    line-height: 1.45;
   }
 
-  .past-badge {
-    padding: 0.25rem 0.75rem;
-    border-radius: 20px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    background: var(--bg-tertiary);
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-
-  .signup-details {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-  }
-
-  .signup-details:last-child {
-    margin-bottom: 0;
-  }
-
-  .detail {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--text-muted);
-  }
-
-  .shift-time {
+  .shift-schedule {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 0.5rem;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-bottom: 0.875rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .shift-duration {
     color: var(--text-secondary);
+    font-weight: 400;
   }
 
-  .icon {
-    font-size: 1.1rem;
+  .signup-details {
+    display: grid;
+    gap: 0.375rem;
+    color: var(--text-muted);
+  }
+
+  .signup-details > p {
+    margin: 0;
+  }
+
+  .shift-history {
+    margin-top: 1.5rem;
+  }
+
+  .shift-history .signups-list {
+    gap: 0;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .history-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+  }
+
+  .history-schedule,
+  .history-time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .history-time {
+    column-gap: 0.5rem;
+  }
+
+  .history-row h3 {
+    margin: 0;
+    font-size: 1rem;
   }
 
   .description {
@@ -812,7 +858,20 @@
     display: flex;
     gap: 0.75rem;
     margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-color);
     flex-wrap: wrap;
+  }
+
+  .signup-actions .btn-danger {
+    background: transparent;
+    border-color: transparent;
+    color: var(--danger-text);
+  }
+
+  .signup-actions .btn-danger:hover:not(:disabled) {
+    background: var(--danger-surface);
+    color: var(--danger-text);
   }
 
   .handoff-pending {
@@ -922,21 +981,6 @@
   .btn-danger:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .domain-info {
-    margin: 1rem 0;
-  }
-
-  .domain-badge {
-    display: inline-block;
-    padding: 0.5rem 1rem;
-    background: var(--info-surface);
-    border: 1px solid var(--info-border);
-    border-radius: 20px;
-    font-size: 0.9rem;
-    color: var(--info-text);
-    font-weight: 500;
   }
 
   /* Modal Styles */
@@ -1194,10 +1238,6 @@
   }
 
   @media (max-width: 768px) {
-    .header {
-      flex-direction: column;
-    }
-
     .modal-content {
       max-height: 95vh;
       margin: 0.5rem;
