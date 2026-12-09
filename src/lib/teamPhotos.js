@@ -34,7 +34,7 @@ const rules = [
   [/result/i, 'results'],
   [/prize|podium/i, 'podium'],
   [/sag/i, 'sag'],
-  [/promoter/i, 'promoter'],
+  [/promoter|committee/i, 'promoter'],
   [/beneficiar/i, 'juniors'],
 ];
 
