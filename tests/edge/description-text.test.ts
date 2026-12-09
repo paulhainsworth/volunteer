@@ -23,3 +23,13 @@ Deno.test('an empty description has no paragraphs', () => {
   deepEqual(descriptionParagraphs(''), []);
   deepEqual(descriptionParagraphs(null), []);
 });
+
+Deno.test('a summary keeps whole opening sentences and shortens one long sentence', async () => {
+  const { descriptionSummary } = await import('../../src/lib/descriptionText.js');
+  equal(descriptionSummary('Drive the course. Pick up riders who need help. Bring water for yourself and a friend.', 50),
+    'Drive the course. Pick up riders who need help.');
+  const long = descriptionSummary(`${'word '.repeat(80)}end.`, 40);
+  equal(long.endsWith('…'), true);
+  equal(long.length <= 41, true);
+  equal(descriptionSummary(''), '');
+});

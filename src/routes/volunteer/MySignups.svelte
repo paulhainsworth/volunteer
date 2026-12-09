@@ -17,7 +17,10 @@
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
-  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import { jobGuide } from '../../lib/jobGuides';
+  import { rolePages } from '../../lib/rolePages';
+  import { descriptionSummary } from '../../lib/descriptionText';
+  import { loadMeetingPoints, meetingPointFor, meetingPointLabel, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import {
     formatTimeRange,
@@ -282,6 +285,28 @@
     return null;
   }
 
+  /** What the volunteer signed up for: the published job's summary, or the shift's own description. */
+  function shiftAbout(role) {
+    const guide = jobGuide(role);
+    const page = guide.page ? rolePages[guide.page] : null;
+    return {
+      summary: page?.summary || descriptionSummary(role.description),
+      href: guide.page ? guide.url : `#/signup/${role.id}`,
+      linkText: guide.page ? 'What this job involves' : 'Shift details'
+    };
+  }
+
+  /** One line for when the shift happens, without repeating "Flexible". */
+  function whenText(role, duration) {
+    const time = formatTimeRange(role);
+    const timed = time && time !== 'Flexible';
+    if (role.event_date) {
+      return `${formatRoleScheduleDate(role, 'long')}${timed ? ` · ${time}${duration != null ? ` (${duration}h)` : ''}` : ', time to be set with your leader'}`;
+    }
+    if (role.completion_month) return `Any time in ${formatRoleScheduleDate(role, 'long')}. Your leader will help you pick a time.`;
+    return 'Flexible. Your leader will set a time with you.';
+  }
+
   $: upcomingSignups = mySignups.filter((s) => !isRoleScheduleInPast(s.role));
   $: pastSignups = mySignups.filter((s) => isRoleScheduleInPast(s.role));
 </script>
@@ -326,6 +351,8 @@
             {@const role = signup.role}
             {@const duration = calculateDuration(role.start_time, role.end_time)}
             {@const leader = getEffectiveLeader(role)}
+            {@const about = shiftAbout(role)}
+            {@const meet = meetingPointFor(role, $meetingPoints)}
             
             <div class="signup-card">
               <div class="signup-header">
@@ -333,35 +360,25 @@
                 <span class="upcoming-badge">Upcoming</span>
               </div>
 
-              <div class="signup-details">
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">📅</span>
-                  <span>{formatRoleScheduleDate(role, 'long')}</span>
-                </div>
-                
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">🕐</span>
-                  <div class="shift-time">
-                    <span>{formatTimeRange(role)}</span>
-                    {#if duration != null}
-                      <span class="shift-duration">({duration}h)</span>
-                    {/if}
-                  </div>
-                </div>
+              <div class="shift-about">
+                <h4>What you'll do</h4>
+                {#if about.summary}<p>{about.summary}</p>{/if}
+                <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
+              </div>
 
+              <dl class="shift-facts">
+                <div class="fact"><dt>When</dt><dd>{whenText(role, duration)}</dd></div>
                 {#if role.location}
-                  <div class="detail">
-                    <span class="icon">📍</span>
-                    <span>{role.location}</span>
-                  </div>
+                  <div class="fact"><dt>Where</dt><dd>{role.location}</dd></div>
+                {:else if !meet}
+                  <div class="fact"><dt>Where</dt><dd>Your leader will tell you where to go.</dd></div>
                 {/if}
+                {#if meet}
+                  <div class="fact"><dt>Meet at</dt><dd><MeetingPointText point={meet} label={meetingPointLabel(meet, role.location)} /></dd></div>
+                {/if}
+              </dl>
 
-                {#if meetingPointFor(role, $meetingPoints)}
-                  <div class="detail">
-                    <span class="icon" aria-hidden="true">🚩</span>
-                    <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints)} /></span>
-                  </div>
-                {/if}
+              <div class="signup-details">
 
                 <CourseMarshalPlace {role} />
 
@@ -373,9 +390,6 @@
                 {/if}
               </div>
 
-              {#if role.description}
-                <p class="description">{role.description}</p>
-              {/if}
 
               {#if role.domain}
                 <div class="domain-info">
@@ -1217,6 +1231,50 @@
     .modal-actions {
       padding: 1rem 1.5rem 1.5rem 1.5rem;
     }
+  }
+
+  .shift-about {
+    margin: 0 0 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    background: var(--bg-secondary);
+  }
+
+  .shift-about h4 {
+    margin: 0 0 0.35rem;
+    font-size: 0.95rem;
+  }
+
+  .shift-about p {
+    margin: 0 0 0.5rem;
+    line-height: 1.5;
+    max-width: 65ch;
+  }
+
+  .shift-about a {
+    color: var(--primary-color);
+    font-weight: 600;
+  }
+
+  .shift-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.4rem 1rem;
+    margin: 0 0 1rem;
+  }
+
+  .fact {
+    display: contents;
+  }
+
+  .fact dt {
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  .fact dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 </style>
 
