@@ -40,6 +40,8 @@ export const test = base.extend({
       ['POST /rest/v1/rpc/get_staff_shift_roster', () => ({ body: [] })],
       ['POST /rest/v1/rpc/get_my_shift_name_sharing', () => ({ body: [] })],
       ['GET /rest/v1/volunteer_season', () => ({ body: [{ active_year: null }] })],
+      // An empty table means the site shows its default race-day meeting points.
+      ['GET /rest/v1/race_meeting_points', () => ({ body: [] })],
     ]);
     const requests = [];
     const unexpected = [];

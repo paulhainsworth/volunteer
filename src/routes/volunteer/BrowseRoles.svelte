@@ -14,7 +14,9 @@
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
-  import { deriveRaceDatesByYear, meetingPoint, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   /** On the homepage the intro above already has the page heading and tagline. */
@@ -34,6 +36,9 @@
   import { signups } from '../../lib/stores/signups';
   import { affiliations } from '../../lib/stores/affiliations';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
+
+  // Race-day meeting points are edited by leaders and admins; load them once per page view.
+  loadMeetingPoints();
 
   let loading = true;
   let error = '';
@@ -921,10 +926,10 @@
                     </div>
                   {/if}
 
-                  {#if meetingPoint(role, derivedRaceDates)}
+                  {#if meetingPointFor(role, $meetingPoints, derivedRaceDates)}
                     <div class="detail-inline">
                       <span class="icon" aria-hidden="true">🚩</span>
-                      <span>Meet at: {meetingPoint(role, derivedRaceDates)}</span>
+                      <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints, derivedRaceDates)} /></span>
                     </div>
                   {/if}
 
@@ -1088,10 +1093,10 @@
                           <span>{role.location}</span>
                         </div>
                       {/if}
-                      {#if meetingPoint(role, derivedRaceDates)}
+                      {#if meetingPointFor(role, $meetingPoints, derivedRaceDates)}
                         <div class="detail-inline">
                           <span class="icon" aria-hidden="true">🚩</span>
-                          <span>Meet at: {meetingPoint(role, derivedRaceDates)}</span>
+                          <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints, derivedRaceDates)} /></span>
                         </div>
                       {/if}
 
@@ -1217,12 +1222,12 @@
             </div>
           {/if}
 
-          {#if meetingPoint(selectedRole, derivedRaceDates)}
+          {#if meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)}
             <div class="detail-row">
               <span class="icon" aria-hidden="true">🚩</span>
               <div>
                 <strong>Meet at</strong>
-                <p>{meetingPoint(selectedRole, derivedRaceDates)}</p>
+                <p><MeetingPointText point={meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)} /></p>
               </div>
             </div>
           {/if}

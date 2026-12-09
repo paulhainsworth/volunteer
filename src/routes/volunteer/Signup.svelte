@@ -9,7 +9,9 @@
   import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
   import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
-  import { deriveRaceDatesByYear, meetingPoint, raceEventDay } from '../../lib/raceDays';
+  import { deriveRaceDatesByYear, raceEventDay } from '../../lib/raceDays';
+  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { descriptionParagraphs } from '../../lib/descriptionText';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
@@ -21,6 +23,9 @@
   import { supabase } from '../../lib/supabaseClient';
   import { jobGuide } from '../../lib/jobGuides';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
+
+  // Race-day meeting points are edited by leaders and admins; load them once per page view.
+  loadMeetingPoints();
 
   export let params = {};
 
@@ -310,9 +315,9 @@
 
   $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
   $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
-  $: meetAt = role ? meetingPoint(role, deriveRaceDatesByYear(allShifts)) : null;
+  $: meetAt = role ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
   // When the shift is at the registration spot, "Check in" only needs to say registration.
-  $: checkIn = meetAt && samePlace(meetAt.replace(/^Registration, /, ''), role.location) ? 'At registration' : meetAt;
+  $: checkIn = meetAt && samePlace(meetAt.place.replace(/^Registration,\s*/i, ''), role.location) ? 'At registration' : '';
   $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
 
   function samePlace(a, b) {
@@ -537,7 +542,7 @@
             <div class="detail"><dt>Where</dt><dd>{role.location}</dd></div>
           {/if}
           {#if meetAt}
-            <div class="detail"><dt>Check in</dt><dd>{checkIn}</dd></div>
+            <div class="detail"><dt>Check in</dt><dd><MeetingPointText point={meetAt} label={checkIn} /></dd></div>
           {/if}
           <div class="detail">
             <dt>Spots</dt>

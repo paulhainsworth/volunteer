@@ -1071,3 +1071,39 @@ test('delivery alerts report missed mail once a day and stay closed to app roles
     'grants|false|false|false',
   ].filter(Boolean));
 });
+
+test('race meeting points are public to read and editable by leaders and administrators only', () => {
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000201', 'mp-admin@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000202', 'mp-leader@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000203', 'mp-volunteer@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE email = 'mp-admin@example.invalid';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE email = 'mp-leader@example.invalid';
+    SET LOCAL ROLE anon;
+    SELECT 'anon-read|' || string_agg(race || '=' || place, ',' ORDER BY race) FROM public.race_meeting_points;
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000203', true);
+    WITH changed AS (UPDATE public.race_meeting_points SET address = 'volunteer edit' RETURNING 1) SELECT 'volunteer|' || count(*) FROM changed;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000202', true);
+    WITH changed AS (UPDATE public.race_meeting_points SET address = '1 Hearst Ave' WHERE race = 'bsc' RETURNING 1) SELECT 'leader|' || count(*) FROM changed;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000201', true);
+    WITH changed AS (UPDATE public.race_meeting_points SET place = 'Registration tent' WHERE race = 'bhrr' RETURNING 1) SELECT 'admin|' || count(*) FROM changed;
+    RESET ROLE;
+    SELECT 'grants|' || has_table_privilege('authenticated', 'public.race_meeting_points', 'INSERT')
+      || '|' || has_table_privilege('authenticated', 'public.race_meeting_points', 'DELETE')
+      || '|' || has_table_privilege('anon', 'public.race_meeting_points', 'UPDATE');
+    SELECT 'after|' || string_agg(race || '=' || place || '/' || coalesce(address, ''), ',' ORDER BY race) FROM public.race_meeting_points;
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'anon-read|bhrr=Registration, Orinda BART parking lot,bsc=Registration, Ohlone Park at McGee',
+    'volunteer|0',
+    'leader|1',
+    'admin|1',
+    'grants|false|false|false',
+    'after|bhrr=Registration tent/,bsc=Registration, Ohlone Park at McGee/1 Hearst Ave',
+  ]);
+});

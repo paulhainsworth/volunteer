@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 import { buildVolunteerMail, isVolunteerNotification } from './volunteer-templates.ts'
+import { readMeetingPoints } from '../_shared/meeting-point.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 
@@ -75,7 +76,7 @@ serve(async (req) => {
       })
       if (error) return jsonError('Failed to prepare volunteer notification', 500)
       if (!notice) return jsonSuccess({ skipped: true })
-      const mail = buildVolunteerMail(kind, notice)
+      const mail = buildVolunteerMail(kind, notice, await readMeetingPoints(supabase))
       const { subject, html } = mail
       if (kind === 'cancellation') {
         // One message to the role's leader with every admin account blind-copied, so the leader

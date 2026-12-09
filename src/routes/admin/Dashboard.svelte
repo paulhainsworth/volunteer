@@ -1,4 +1,5 @@
 <script>
+  import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import { onMount } from 'svelte';
   import { roles, dashboardStats } from '../../lib/stores/roles';
   import { auth } from '../../lib/stores/auth';
@@ -339,6 +340,8 @@
         </div>
       </div>
     {/if}
+
+    <MeetingPointsEditor />
 
     <!-- Quick Actions -->
     <div class="dashboard-section">

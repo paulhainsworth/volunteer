@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { buildVolunteerMail } from '../send-email/volunteer-templates.ts'
 
 import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
+import { readMeetingPoints } from '../_shared/meeting-point.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -81,6 +82,7 @@ serve(async (req) => {
   // Released only after the loop, so a later batch in this run cannot claim them again.
   const retryLater: Array<{ signupId: string; daysBefore: number; roleDate: string }> = []
   let claimError = false
+  const meetingPoints = await readMeetingPoints(supabase)
   while (Date.now() - started < RUN_BUDGET_MS) {
     const { data: notices, error } = await supabase.rpc('claim_shift_reminders', {
       p_today: now.date, p_limit: CLAIM_BATCH_SIZE,
@@ -93,7 +95,7 @@ serve(async (req) => {
     for (const notice of notices ?? []) {
       let status = 0
       try {
-        const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice)
+        const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice, meetingPoints)
         status = await deliverEmail(recipients[0], subject, html)
       } catch (_) {
         status = 0

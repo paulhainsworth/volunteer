@@ -17,13 +17,17 @@
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
-  import { meetingPoint } from '../../lib/raceDays';
+  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import {
     formatTimeRange,
     calculateDuration,
     formatRoleScheduleDate,
     isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
+
+  // Race-day meeting points are edited by leaders and admins; load them once per page view.
+  loadMeetingPoints();
 
   let loading = true;
   let error = '';
@@ -352,10 +356,10 @@
                   </div>
                 {/if}
 
-                {#if meetingPoint(role)}
+                {#if meetingPointFor(role, $meetingPoints)}
                   <div class="detail">
                     <span class="icon" aria-hidden="true">🚩</span>
-                    <span>Meet at: {meetingPoint(role)}</span>
+                    <span>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints)} /></span>
                   </div>
                 {/if}
 
