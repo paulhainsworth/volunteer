@@ -844,6 +844,41 @@ test('quick filters narrow the list in one tap and stay in sync with the menus',
   await expect(quick.getByRole('button', { name: 'Most needed' })).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('most needed is course marshal, follow car, and follow leadout car', async ({ page, backend }) => {
+  const shift = (id, name, extra = {}) => ({
+    ...role,
+    id,
+    name,
+    event_date: '2099-04-18',
+    critical_positions_required: 1,
+    positions_total: 3,
+    ...extra,
+  });
+  const course = shift('00000000-0000-4000-8000-000000000091', 'Course Marshal');
+  const cornerPost = shift('00000000-0000-4000-8000-000000000092', 'Course Marshal - Corner 1');
+  const follow = shift('00000000-0000-4000-8000-000000000093', 'Follow car - full race');
+  const leadout = shift('00000000-0000-4000-8000-000000000094', 'Follow car - leadout');
+  const full = shift('00000000-0000-4000-8000-000000000095', 'BSC Course Marshal', { positions_total: 2 });
+  const signage = shift('00000000-0000-4000-8000-000000000096', 'Signage for follow cars');
+  const sag = shift('00000000-0000-4000-8000-000000000097', 'Sag vehicle', { event_date: '2026-12-10' });
+  const corner = shift('00000000-0000-4000-8000-000000000098', 'Corner marshal', { event_date: '2026-12-10' });
+  const water = shift('00000000-0000-4000-8000-000000000099', 'Water table', { event_date: '2026-12-10' });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [course, cornerPost, follow, leadout, full, signage, sag, corner, water]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: full.id, cnt: 2 }]);
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('heading', { name: 'Water table' })).toBeVisible();
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Most needed' }).click();
+  for (const name of ['Course Marshal', 'Course Marshal - Corner 1', 'Follow car - full race', 'Follow car - leadout']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  }
+  for (const name of ['BSC Course Marshal', 'Signage for follow cars', 'Sag vehicle', 'Corner marshal', 'Water table']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
+  }
+});
+
 test('the shift leader and roster stay on the card for a visitor', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);

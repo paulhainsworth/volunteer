@@ -25,7 +25,6 @@
     isFlexibleTime,
     formatEstimateDuration,
     formatRoleScheduleDate,
-    getApproxDaysUntilScheduleEnd,
     getRoleScheduleSortTime,
     isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
@@ -343,6 +342,15 @@
     return Math.max((role.positions_total || 0) - (role.positions_filled || 0), 0);
   }
 
+  // These jobs stay most needed for the whole season. A full shift drops off.
+  function isMostNeededShift(role) {
+    const name = role?.name || '';
+    if (/\bsign(?:age)?\b/i.test(name)) return false;
+    if (/\bcourse[\s-]?marshals?\b/i.test(name)) return true;
+    if (/\blead[\s-]?out\b/i.test(name)) return true;
+    return /\bfollow[\s-]?cars?\b/i.test(name);
+  }
+
   function compareRolesForDomain(a, b) {
     const criticalCompare = Number(getCriticalOpenSpots(b) > 0) - Number(getCriticalOpenSpots(a) > 0);
     if (criticalCompare !== 0) return criticalCompare;
@@ -423,11 +431,7 @@
       const total = role.positions_total ?? 0;
       const filled = role.positions_filled ?? 0;
       if (filterStatus === 'available' && total > 0 && filled >= total) return false;
-      if (filterStatus === 'urgent') {
-        const percentage = total > 0 ? (filled / total) * 100 : 0;
-        const daysUntil = getApproxDaysUntilScheduleEnd(role);
-        if (percentage >= 50 || daysUntil > 7) return false;
-      }
+      if (filterStatus === 'urgent' && (!isMostNeededShift(role) || getRemainingSpots(role) <= 0)) return false;
 
       // Duration filter
       if (!roleMatchesDurationFilter(role, filterDuration)) return false;
@@ -794,7 +798,7 @@
       <select bind:value={filterStatus}>
         <option value="all">Any availability</option>
         <option value="available">Available only</option>
-        <option value="urgent">Urgent need</option>
+        <option value="urgent">Most needed</option>
       </select>
     </label>
 
