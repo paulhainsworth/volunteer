@@ -352,7 +352,7 @@ import {
               .from('profiles')
               .select('id')
               .eq('email', roleData.leader_email)
-              .eq('role', 'volunteer_leader')
+              .in('role', ['volunteer_leader', 'admin'])
               .single();
             
             if (leaderData) {

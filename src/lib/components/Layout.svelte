@@ -50,6 +50,12 @@
     return onAppShell() ? `#${route}` : `/#${route}`;
   }
 
+  // The hash is the route. Following #main-content would leave the current page.
+  function skipToContent(event) {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
+  }
+
   function handleMenuKeydown(event) {
     if (event.key !== 'Escape' || !showMobileMenu || !mobileMenuButton?.offsetWidth) return;
 
@@ -62,7 +68,7 @@
 <svelte:window on:keydown={handleMenuKeydown} on:hashchange={handleNavClick} />
 
 <div class="app-layout" class:kids-landing={isKidsLanding}>
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <a class="skip-link" href="#main-content" on:click={skipToContent}>Skip to main content</a>
   {#if !isKidsLanding}
   <nav class="navbar" aria-label="Main">
     <div class="nav-container">
@@ -90,6 +96,7 @@
           {#if $auth.isAdmin}
             <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
             <a href={navHref('/admin/roles')} class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
+            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
             <a href={navHref('/admin/domains')} class="nav-link" aria-current={$location === '/admin/domains' ? 'page' : undefined} on:click={handleNavClick}>Domains</a>
             <a href={navHref('/admin/volunteers')} class="nav-link" aria-current={$location === '/admin/volunteers' ? 'page' : undefined} on:click={handleNavClick}>Users</a>
             <a href={navHref('/admin/communications')} class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
