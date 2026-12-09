@@ -1,5 +1,6 @@
 // Published job facts copied from https://berkeleyomnium.com/volunteer/roles on 2026-12-08.
 // Summaries and duty lines are that page's text. It has no sag or HAM radio job.
+// `driving` marks race-caravan jobs, whose page lists the USA Cycling driver license, MVR and insurance.
 
 export const roleGroups = [
   {
@@ -371,6 +372,7 @@ export const rolePages = {
     "when": "During racing",
     "days": "Saturday: road race",
     "experience": "Experience needed",
+    "driving": true,
     "firstTime": "Better with experience",
     "duties": [
       "Drive your assigned position in the caravan behind a group of racers.",
@@ -385,6 +387,7 @@ export const rolePages = {
     "when": "During racing",
     "days": "Saturday: road race",
     "experience": "Experience needed",
+    "driving": true,
     "firstTime": "Better with experience",
     "duties": [
       "Everything a follow car driver does, for the full race.",

@@ -237,6 +237,21 @@ test('the follow car photo loads on both driving job pages and its shift details
     .toHaveAttribute('src', '/images/teams/follow-car.jpg');
 });
 
+test('driving job pages list the USA Cycling license, MVR and insurance; other jobs do not', async ({ page, backend }) => {
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([]));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  for (const job of ['follow-car', 'full-race-follow-car']) {
+    await page.goto(`/#/roles/${job}`);
+    const checks = page.getByRole('region', { name: 'Required checks' });
+    await expect(checks.getByRole('link', { name: /USA Cycling Domestic Driver License/ }))
+      .toHaveAttribute('href', 'https://usacycling.org/get-involved/support-role/domestic-drive-license');
+    await expect(checks).toContainText('Motor Vehicle Report submitted through NCSI every two years');
+    await expect(checks).toContainText("USA Cycling's secondary auto insurance covers you while you drive.");
+  }
+  await page.goto('/#/roles/course-marshal');
+  await expect(page.getByRole('region', { name: 'Required checks' })).not.toContainText('Driver License');
+});
+
 test('the course marshal photo loads on the job page and on road race marshal teams only', async ({ page, backend }) => {
   const roadMarshal = {
     ...role, id: '00000000-0000-4000-8000-000000000061', name: 'Course marshal - early morning',
