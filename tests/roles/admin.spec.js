@@ -461,6 +461,19 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
     return { body: record };
   });
   backend.reply('GET', '/rest/v1/signups', []);
+  // Admin-only notes live in their own table, so the public shift record never carries them.
+  const notes = '/rest/v1/volunteer_role_admin_notes';
+  let note = null;
+  backend.handle('GET', notes, () => ({ body: note }));
+  backend.handle('POST', notes, (request) => {
+    note = request.postDataJSON();
+    return { body: {} };
+  });
+  backend.handle('DELETE', notes, (_, url) => {
+    expect(url.searchParams.get('role_id')).toBe(`eq.${role.id}`);
+    note = null;
+    return { body: {} };
+  });
   backend.handle('DELETE', roles, (_, url) => {
     records.delete(url.searchParams.get('id').slice(3));
     return { body: {} };
@@ -472,16 +485,22 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
   await page.getByLabel('Event date').fill('2099-04-18');
   await page.getByLabel('Start time').fill('08:00');
   await page.getByLabel('End time').fill('09:30');
+  await page.getByLabel('Admin note').fill('Worked with the fixture engineer.');
   await page.getByRole('button', { name: /create role/i }).click();
   await expect(page).toHaveURL(/#\/admin\/roles$/);
   expect(records.get(role.id)).toMatchObject({ name: 'Fixture New Shift', positions_total: 4 });
+  expect(records.get(role.id)).not.toHaveProperty('admin_note');
+  expect(note).toMatchObject({ role_id: role.id, note: 'Worked with the fixture engineer.' });
 
   await page.goto(`/#/admin/roles/${role.id}`);
   await expect(page.getByLabel(/Role Name/)).toHaveValue('Fixture New Shift');
+  await expect(page.getByLabel('Admin note')).toHaveValue('Worked with the fixture engineer.');
   await page.getByLabel(/Role Name/).fill('Fixture Updated Shift');
+  await page.getByLabel('Admin note').fill('');
   await page.getByRole('button', { name: /update role|save changes/i }).click();
   await expect(page).toHaveURL(/#\/admin\/roles$/);
   expect(records.get(role.id).name).toBe('Fixture Updated Shift');
+  expect(note).toBeNull();
 
   await page.goto(`/#/admin/roles/${role.id}`);
   await page.getByRole('button', { name: 'Duplicate role', exact: true }).click();
