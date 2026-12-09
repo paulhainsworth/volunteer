@@ -10,6 +10,7 @@
   import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
   import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
   import { deriveRaceDatesByYear, meetingPoint, raceEventDay } from '../../lib/raceDays';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
@@ -543,6 +544,11 @@
             <div class="detail">
               <strong>Meet at:</strong>
               {meetAt}
+            </div>
+          {/if}
+          {#if reimbursesVehicleGas(role)}
+            <div class="detail">
+              {vehicleGasNote}
             </div>
           {/if}
 

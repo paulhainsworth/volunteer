@@ -56,6 +56,10 @@ Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js` to ver
 
 Run `npx --no-install playwright test tests/volunteer/course-marshal-place.spec.js`. A Berkeley Hills Road Race course marshal shift shows the Orinda BART East Lot, its registration address, and the Three Bears course map. A Berkeley Streets Criterium course marshal shift shows registration at McGee Avenue and Hearst Avenue and the criterium course map. A course marshal shift on an unpublished date, and a shift that is not course marshal, omit both. The course marshal job page shows both places, and the page fits a phone width.
 
+## Vehicle gas
+
+Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'reimburses gas'`. The SAG vehicle and the full-race follow car say the club reimburses gas on the shift card, shift details, signup page, upcoming signup, and the full-race follow car job page. A leadout follow car, signage for follow cars, and the other follow-car job page do not.
+
 ## Berkeley Hills Road Race photos
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'registration photo|follow car photo'`. The supplied photo loads on the Registration job page at phone and desktop widths and in a BHRR registration shift’s details. The follow car photo loads on both driving job pages and on follow car shift details. Criterium registration and sag use their existing photos.
