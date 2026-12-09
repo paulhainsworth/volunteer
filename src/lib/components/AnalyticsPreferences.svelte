@@ -32,8 +32,14 @@
 
     function syncPreference(event) {
       if (event.key !== preferenceKey && event.key !== null) return;
+      const wasGranted = preference === 'granted';
       preference = readAnalyticsPreference();
       if (preference !== 'granted') clearAnalyticsCookies();
+      // Withdrawn in another tab: reload so this tab's Google tag stops too.
+      if (wasGranted && preference !== 'granted') {
+        window.location.reload();
+        return;
+      }
       update();
     }
 
