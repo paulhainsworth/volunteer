@@ -18,6 +18,7 @@
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
+  import { shareShift } from '../../lib/shareShift';
   import { loadMeetingPoints, meetingPointFor, meetingPointLabel, meetingPoints } from '../../lib/meetingPoints';
   import { jobGuide } from '../../lib/jobGuides';
   import { rolePages } from '../../lib/rolePages';
@@ -433,6 +434,15 @@
                         Add to Calendar
                       </button>
                     {/if}
+
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-secondary"
+                      on:click={() => shareShift(role)}
+                      aria-label={`Invite a friend to ${role.name}`}
+                    >
+                      Invite a friend
+                    </button>
 
                     <button
                       class="btn btn-sm btn-secondary"
