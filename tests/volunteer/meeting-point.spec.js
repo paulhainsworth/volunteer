@@ -59,3 +59,38 @@ test('the signup page reads in short paragraphs with a named link, and check-in 
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('an admin edits a race-day meeting point and shift pages show the new place with a map link', async ({ page, backend }) => {
+  let points = [];
+  backend.handle('GET', '/rest/v1/race_meeting_points', () => ({ body: points }));
+  backend.handle('PATCH', '/rest/v1/race_meeting_points', (request, url) => {
+    expect(url.searchParams.get('race')).toBe('eq.bhrr');
+    const fields = request.postDataJSON();
+    points = [{ race: 'bhrr', place: fields.place, address: fields.address }];
+    return { body: { race: 'bhrr' } };
+  });
+  await signInFixture(page, backend, 'admin');
+  const card = page.getByRole('region', { name: 'Race-day meeting points' });
+  const roadRaceForm = card.getByRole('form', { name: /Road race/ });
+  await expect(roadRaceForm.getByLabel('Meeting place')).toHaveValue('Registration, Orinda BART parking lot');
+  await roadRaceForm.getByLabel('Meeting place').fill('Registration tent');
+  await roadRaceForm.getByLabel('Street address').fill('11 Camino Pablo, Orinda');
+  await roadRaceForm.getByRole('button', { name: 'Save meeting point' }).click();
+  await expect(roadRaceForm.getByRole('status')).toContainText('Saved');
+
+  shifts(backend);
+  await page.goto(`/#/signup/${roadRace.id}`);
+  const checkIn = page.locator('.detail', { hasText: 'Check in' });
+  await expect(checkIn).toContainText('Registration tent, 11 Camino Pablo, Orinda');
+  await expect(checkIn.getByRole('link', { name: /11 Camino Pablo, Orinda/ }))
+    .toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=11%20Camino%20Pablo%2C%20Orinda');
+});
+
+test('a leader can edit meeting points from the leader dashboard', async ({ page, backend }) => {
+  backend.handle('PATCH', '/rest/v1/race_meeting_points', () => ({ body: { race: 'bsc' } }));
+  await signInFixture(page, backend, 'volunteer_leader');
+  const criterium = page.getByRole('region', { name: 'Race-day meeting points' }).getByRole('form', { name: /Criterium/ });
+  await criterium.getByLabel('Street address').fill('1600 Hearst Ave, Berkeley');
+  await criterium.getByRole('button', { name: 'Save meeting point' }).click();
+  await expect(criterium.getByRole('status')).toContainText('Saved');
+});

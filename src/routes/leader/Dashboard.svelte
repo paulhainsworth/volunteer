@@ -1,4 +1,5 @@
 <script>
+  import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import { activeShiftQuery, readVolunteerSeason } from '../../lib/volunteerSeason';
   import { onMount, onDestroy } from 'svelte';
   import { auth } from '../../lib/stores/auth';
@@ -1380,6 +1381,7 @@ Examples:
       {/each}
     </div>
   {/if}
+  <MeetingPointsEditor />
 </div>
 
 <style>

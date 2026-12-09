@@ -1,7 +1,10 @@
+import { get } from 'svelte/store';
 import { buildRoleCalendarFile } from './timeDisplay';
+import { meetingPointFor, meetingPointText, meetingPoints } from '../meetingPoints';
 
 export function downloadRoleCalendar(role, signupId) {
-  const calendar = buildRoleCalendarFile(role, { uid: signupId });
+  const meetAt = meetingPointText(meetingPointFor(role, get(meetingPoints)));
+  const calendar = buildRoleCalendarFile(role, { uid: signupId, meetAt });
   if (!calendar) return;
 
   const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar' }));

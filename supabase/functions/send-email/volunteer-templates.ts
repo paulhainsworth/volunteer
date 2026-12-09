@@ -1,4 +1,4 @@
-import { meetingPointFor } from '../_shared/meeting-point.ts';
+import { defaultMeetingPoints, meetingPointFor, type MeetingPoints } from '../_shared/meeting-point.ts';
 
 const site = 'https://volunteer.berkeleyomnium.com/#';
 const htmlEntities: Record<string, string> = {
@@ -40,7 +40,7 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
 }
 
-export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotification, notice: Notice) {
+export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotification, notice: Notice, meetingPoints: MeetingPoints = defaultMeetingPoints) {
   const volunteer = notice.volunteerName?.trim() || 'the volunteer';
   const guardianGreeting = escapeHtml(notice.guardianName?.trim() || 'there');
   const roleName = notice.roleName || 'volunteer role';
@@ -52,7 +52,7 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
   const roleTime = notice.roleStart && notice.roleEnd
     ? `${notice.roleStart.slice(0, 5)}–${notice.roleEnd.slice(0, 5)}`
     : 'Flexible';
-  const meetAt = meetingPointFor(notice.roleDate);
+  const meetAt = meetingPointFor(notice.roleDate, meetingPoints);
   const roleInfo = `<ul><li><strong>${escapeHtml(roleName)}</strong></li><li>Date: ${escapeHtml(roleDate)}</li><li>Time: ${escapeHtml(roleTime)}</li>${notice.roleLocation ? `<li>Location: ${escapeHtml(notice.roleLocation)}</li>` : ''}${meetAt ? `<li>Meet at: ${escapeHtml(meetAt)}</li>` : ''}</ul>`;
   const roleLink = `<p><a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">View role details</a></p>`;
 

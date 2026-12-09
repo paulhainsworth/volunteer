@@ -1,4 +1,3 @@
-import { meetingPoint } from '../raceDays.js';
 /**
  * Time display helpers for volunteer roles.
  * Roles with flexible times are stored as start_time "00:00", end_time "00:00" in the DB.
@@ -278,7 +277,7 @@ function icsLocalDateTime(dateString, minutes) {
  * TZID, so calendar apps place the shift correctly whatever the device time zone.
  * Flexible or untimed roles become all-day events. Returns null when the role has no date.
  */
-export function buildRoleCalendarFile(role, { uid, now = new Date() } = {}) {
+export function buildRoleCalendarFile(role, { uid, now = new Date(), meetAt = '' } = {}) {
   const day = String(role?.event_date || role?.completion_month || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
 
@@ -311,7 +310,7 @@ export function buildRoleCalendarFile(role, { uid, now = new Date() } = {}) {
     `DTSTAMP:${stamp}`,
     ...when,
     `SUMMARY:${escapeIcsText(`${role.name} - Volunteer`)}`,
-    `DESCRIPTION:${escapeIcsText([meetingPoint(role) && `Meet at: ${meetingPoint(role)}`, role.description].filter(Boolean).join('\n\n'))}`,
+    `DESCRIPTION:${escapeIcsText([meetAt && `Meet at: ${meetAt}`, role.description].filter(Boolean).join('\n\n'))}`,
     `LOCATION:${escapeIcsText(role.location)}`,
     'END:VEVENT',
     'END:VCALENDAR'

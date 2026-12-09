@@ -18,7 +18,8 @@
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
-  import { meetingPoint } from '../../lib/raceDays';
+  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import {
     formatTimeRange,
@@ -26,6 +27,9 @@
     formatRoleScheduleDate,
     isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
+
+  // Race-day meeting points are edited by leaders and admins; load them once per page view.
+  loadMeetingPoints();
 
   let loading = true;
   let error = '';
@@ -349,8 +353,8 @@
                       <p>{role.location}</p>
                     {/if}
 
-                    {#if meetingPoint(role)}
-                      <p>Meet at: {meetingPoint(role)}</p>
+                    {#if meetingPointFor(role, $meetingPoints)}
+                      <p>Meet at: <MeetingPointText point={meetingPointFor(role, $meetingPoints)} /></p>
                     {/if}
                     {#if reimbursesVehicleGas(role)}
                       <p>{vehicleGasNote}</p>
