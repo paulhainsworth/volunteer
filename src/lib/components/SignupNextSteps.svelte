@@ -1,9 +1,8 @@
 <script>
-  import { notify } from '../stores/notifications';
+  import { shareShift } from '../shareShift';
   import { downloadRoleCalendar } from '../utils/downloadRoleCalendar';
   import { raceCardLabels } from '../raceDays';
   import { fetchMyShiftNameSharing } from '../shiftNameSharing';
-  import { formatRoleScheduleDate, formatTimeRange } from '../utils/timeDisplay';
   import ShiftNamePreference from './ShiftNamePreference.svelte';
 
   export let role;
@@ -14,24 +13,6 @@
 
   $: otherRace = eventDay === 'bhrr' ? 'bsc' : eventDay === 'bsc' ? 'bhrr' : null;
 
-  async function share() {
-    const url = `${window.location.origin}/#/signup/${role.id}`;
-    try {
-      if (navigator.share) {
-        const schedule = [formatRoleScheduleDate(role, 'long'), formatTimeRange(role)]
-          .filter((part) => part !== 'Flexible')
-          .join(' · ');
-        const details = schedule ? ` (${schedule})` : '';
-        await navigator.share({ title: role.name, text: `Volunteer with me at the Berkeley Omnium for ${role.name}${details}.`, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      notify('Link copied. Send it to a friend.');
-    } catch (err) {
-      // Closing the share sheet is not an error.
-      if (err?.name !== 'AbortError') notify(`Copy this link to share: ${url}`, { tone: 'error' });
-    }
-  }
 </script>
 
 <section class="next-steps" aria-labelledby="next-steps-title">
@@ -49,7 +30,7 @@
     {#if role.event_date}
       <button type="button" class="action primary" on:click={() => downloadRoleCalendar(role, signupId)}>Add to Calendar</button>
     {/if}
-    <button type="button" class="action" on:click={share}>Invite a friend</button>
+    <button type="button" class="action" on:click={() => shareShift(role)}>Invite a friend</button>
     <a href="#/my-signups" class="action">View My Signups</a>
   </div>
   {#if otherRace}

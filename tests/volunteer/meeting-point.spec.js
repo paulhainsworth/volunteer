@@ -133,3 +133,30 @@ test('past shifts on My Signups also say what the volunteer did, with the job li
   await expect(row.getByRole('link', { name: /What this job involves/ })).toHaveAttribute('href', '#/roles/course-marshal');
   await expect(row).toContainText('April 18, 2020');
 });
+
+test('a volunteer can invite a friend to a shift from My Signups', async ({ page, backend, context }) => {
+  const shift = { ...roadRace, start_time: '07:15:00', end_time: '14:00:00' };
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async (invitation) => { window.testInvitation = invitation; } });
+  });
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'race-signup', role_id: shift.id, status: 'confirmed', role: shift }],
+  });
+  await page.getByRole('button', { name: `Invite a friend to ${shift.name}` }).click();
+  expect(await page.evaluate(() => window.testInvitation)).toMatchObject({
+    title: shift.name,
+    url: new URL(`/#/signup/${shift.id}`, page.url()).href,
+    text: expect.stringContaining('7:15 AM – 2:00 PM'),
+  });
+});
+
+test('without a share sheet, Invite a friend copies the shift link', async ({ page, backend, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }); });
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'race-signup', role_id: roadRace.id, status: 'confirmed', role: roadRace }],
+  });
+  await page.getByRole('button', { name: `Invite a friend to ${roadRace.name}` }).click();
+  await expect(page.getByText('Link copied. Send it to a friend.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(`/#/signup/${roadRace.id}`, page.url()).href);
+});
