@@ -376,6 +376,10 @@
             <span class="mark" aria-hidden="true">{pageFirstTimers ? '✓' : '!'}</span>
             <span>{pageFirstTimers ? 'First-time volunteers can do this job.' : 'Better with experience.'}</span>
           </li>
+          {#if page.driving}
+            <li><span class="mark" aria-hidden="true">✎</span><span>A <a href="https://usacycling.org/get-involved/support-role/domestic-drive-license" target="_blank" rel="noopener">USA Cycling Domestic Driver License<span class="visually-hidden"> (opens in a new tab)</span></a> and a Motor Vehicle Report submitted through NCSI every two years. A state-issued report isn't accepted.</span></li>
+            <li><span class="mark" aria-hidden="true">✓</span><span>USA Cycling's secondary auto insurance covers you while you drive.</span></li>
+          {/if}
           <li><span class="mark" aria-hidden="true">✎</span><span>Everyone signs the liability waiver.</span></li>
           <li><span class="mark" aria-hidden="true">✎</span><span>A parent or guardian signs for anyone under 18.</span></li>
         </ul>
@@ -831,6 +835,11 @@
   }
 
   .duties,
+  .check-list a {
+    color: var(--primary-color);
+    text-decoration: underline;
+  }
+
   .checks {
     grid-column: 1;
   }
@@ -902,6 +911,10 @@
     margin: 0.25rem 0 0;
     color: var(--text-secondary);
     font-size: 0.9rem;
+  }
+
+  .note a {
+    text-decoration: underline;
   }
 
   .duty-list {
