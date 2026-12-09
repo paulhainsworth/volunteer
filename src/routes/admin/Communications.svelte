@@ -30,6 +30,10 @@
   let selectedWaiverVolunteerId = '';
   let sending = false;
   let currentWaiverVersion = null;
+  let bccAttempt;
+  const SEND_DELAY_MS = 300;
+  // Leave one address for the hub in the visible To field.
+  const BCC_BATCH_SIZE = 49;
 
   // {event} becomes the event name with the year set on Website messages.
   const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for the {event}';
@@ -121,6 +125,7 @@ Berkeley Omnium Volunteer Team`;
   }
 
   function insertMergeField(field) {
+    if (sending) return;
     const textarea = document.getElementById('body');
     if (textarea instanceof HTMLTextAreaElement) {
       const start = textarea.selectionStart;
@@ -249,7 +254,7 @@ Berkeley Omnium Volunteer Team`;
         data,
         'Failed to invoke send-email'
       );
-      const retryable =
+      const retryable = invokeError?.context?.status === 429 ||
         message.toLowerCase().includes('429') || message.toLowerCase().includes('rate limit');
 
       if (!retryable || attempt === MAX_ATTEMPTS) {
@@ -300,6 +305,107 @@ Berkeley Omnium Volunteer Team`;
     void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
   }
 
+  function renderEmail(emailSubject, bodyHtml) {
+    return `
+      <h2>${escapeHtml(emailSubject)}</h2>
+      ${bodyHtml}
+      <hr style="margin: 2rem 0; border: none; border-top: 1px solid #dee2e6;">
+      <p style="color: #6c757d; font-size: 0.9rem;">Sent via Berkeley Omnium Volunteer Hub</p>
+    `;
+  }
+
+  async function sendBccMessages(recipientsToSend) {
+    const successes = [];
+    const failureRecords = [];
+    const addresses = recipientsToSend.map(({ email }) => email.trim().toLowerCase());
+    const draft = JSON.stringify([subject, body, addresses]);
+    if (bccAttempt?.draft !== draft) bccAttempt = { draft, id: crypto.randomUUID(), sent: new Set() };
+    const html = renderEmail(subject, formatEmailBodyHtml(body));
+
+    for (let start = 0; start < addresses.length; start += BCC_BATCH_SIZE) {
+      const bcc = addresses.slice(start, start + BCC_BATCH_SIZE);
+      if (bccAttempt.sent.has(start)) {
+        successes.push(...bcc);
+        continue;
+      }
+      try {
+        await sendEmailWithRetry({
+          bcc, subject, html,
+          idempotencyKey: `communications/${bccAttempt.id}/${start / BCC_BATCH_SIZE}`,
+        }, 'BCC message');
+        bccAttempt.sent.add(start);
+        successes.push(...bcc);
+      } catch (sendError) {
+        for (const { id, email } of recipientsToSend.slice(start, start + BCC_BATCH_SIZE)) {
+          failureRecords.push({ profileId: id, profileEmail: email, step: 'send_email', detail: sendError.message });
+        }
+      }
+      if (start + BCC_BATCH_SIZE < addresses.length) await sleep(SEND_DELAY_MS);
+    }
+
+    return { successes, failureRecords };
+  }
+
+  async function sendIndividualMessages(recipientsToSend) {
+    const successes = [];
+    const failureRecords = [];
+    const needsMagicLink = body.includes('{magic_link}') || body.includes('{magic_link_word}');
+
+    for (let i = 0; i < recipientsToSend.length; i++) {
+      const volunteer = recipientsToSend[i];
+      const name = [volunteer.first_name, volunteer.last_name].filter(Boolean).join(' ').trim() || 'there';
+      let textBody = body.replace(/\{volunteer_name\}/g, name);
+      let actionLinkForAnchor = null;
+
+      if (needsMagicLink) {
+        try {
+          const actionLink = await resolveMagicLinkForEmail(volunteer.email);
+          actionLinkForAnchor = actionLink;
+          textBody = textBody.replace(/\{magic_link\}/g, actionLink);
+          textBody = textBody.replace(/\{magic_link_word\}/g, MAGIC_LINK_ANCHOR_TOKEN);
+        } catch (mlErr) {
+          const row = {
+            profileId: volunteer.id,
+            profileEmail: volunteer.email,
+            step: 'generate_magic_link',
+            detail: mlErr?.message || String(mlErr)
+          };
+          failureRecords.push(row);
+          console.error('[Communications] magic link generation failed', row);
+          if (i < recipientsToSend.length - 1) await sleep(SEND_DELAY_MS);
+          continue;
+        }
+      }
+
+      try {
+        let bodyHtml = formatEmailBodyHtml(textBody);
+        if (actionLinkForAnchor && bodyHtml.includes(MAGIC_LINK_ANCHOR_TOKEN)) {
+          const href = escapeHtml(actionLinkForAnchor);
+          bodyHtml = bodyHtml.split(MAGIC_LINK_ANCHOR_TOKEN).join(
+            `<a href="${href}" target="_blank" rel="noopener noreferrer">link</a>`
+          );
+        }
+        await sendEmailWithRetry({ to: volunteer.email, subject, html: renderEmail(subject, bodyHtml) }, volunteer.email);
+        successes.push(volunteer.email);
+      } catch (sendError) {
+        const row = {
+          profileId: volunteer.id,
+          profileEmail: volunteer.email,
+          step: 'send_email',
+          detail: sendError?.message || String(sendError)
+        };
+        failureRecords.push(row);
+        console.error('[Communications] send-email failed', row);
+      }
+
+      if (i < recipientsToSend.length - 1) {
+        await sleep(SEND_DELAY_MS);
+      }
+    }
+
+    return { successes, failureRecords };
+  }
+
   async function handleSend() {
     if (sending) return;
     error = '';
@@ -311,7 +417,8 @@ Berkeley Omnium Volunteer Team`;
       return;
     }
 
-    const recipientsToSend = recipients;
+    const recipientsToSend = deliveryRecipients;
+    const sendAsGroup = useBcc;
     const recipientRosterYear = $activeRosterYear;
     if (recipientsToSend.length === 0) {
       error = 'No recipients selected.';
@@ -335,71 +442,9 @@ Berkeley Omnium Volunteer Team`;
         throw new Error(sessionErr?.message || 'Your session expired. Sign in again, then retry.');
       }
 
-      const SEND_DELAY_MS = 300;
-      const successes = [];
-      const failureRecords = [];
-
-      const needsMagicLink = body.includes('{magic_link}') || body.includes('{magic_link_word}');
-
-      for (let i = 0; i < recipientsToSend.length; i++) {
-        const volunteer = recipientsToSend[i];
-        const name = [volunteer.first_name, volunteer.last_name].filter(Boolean).join(' ').trim() || 'there';
-        let textBody = body.replace(/\{volunteer_name\}/g, name);
-        let actionLinkForAnchor = null;
-
-        if (needsMagicLink) {
-          try {
-            const actionLink = await resolveMagicLinkForEmail(volunteer.email);
-            actionLinkForAnchor = actionLink;
-            textBody = textBody.replace(/\{magic_link\}/g, actionLink);
-            textBody = textBody.replace(/\{magic_link_word\}/g, MAGIC_LINK_ANCHOR_TOKEN);
-          } catch (mlErr) {
-            const row = {
-              profileId: volunteer.id,
-              profileEmail: volunteer.email,
-              step: 'generate_magic_link',
-              detail: mlErr?.message || String(mlErr)
-            };
-            failureRecords.push(row);
-            console.error('[Communications] magic link generation failed', row);
-            if (i < recipientsToSend.length - 1) await sleep(SEND_DELAY_MS);
-            continue;
-          }
-        }
-
-        try {
-          let bodyHtml = formatEmailBodyHtml(textBody);
-          if (actionLinkForAnchor && bodyHtml.includes(MAGIC_LINK_ANCHOR_TOKEN)) {
-            const href = escapeHtml(actionLinkForAnchor);
-            bodyHtml = bodyHtml.split(MAGIC_LINK_ANCHOR_TOKEN).join(
-              `<a href="${href}" target="_blank" rel="noopener noreferrer">link</a>`
-            );
-          }
-          const html = `
-          <h2>${subject}</h2>
-          ${bodyHtml}
-          <hr style="margin: 2rem 0; border: none; border-top: 1px solid #dee2e6;">
-          <p style="color: #6c757d; font-size: 0.9rem;">
-            Sent via Berkeley Omnium Volunteer Hub
-          </p>
-        `;
-          await sendEmailWithRetry({ to: volunteer.email, subject, html }, volunteer.email);
-          successes.push(volunteer.email);
-        } catch (sendError) {
-          const row = {
-            profileId: volunteer.id,
-            profileEmail: volunteer.email,
-            step: 'send_email',
-            detail: sendError?.message || String(sendError)
-          };
-          failureRecords.push(row);
-          console.error('[Communications] send-email failed', row);
-        }
-
-        if (i < recipientsToSend.length - 1) {
-          await sleep(SEND_DELAY_MS);
-        }
-      }
+      const { successes, failureRecords } = sendAsGroup
+        ? await sendBccMessages(recipientsToSend)
+        : await sendIndividualMessages(recipientsToSend);
 
       const total = recipientsToSend.length;
       const failCount = failureRecords.length;
@@ -409,7 +454,9 @@ Berkeley Omnium Volunteer Team`;
         if (successes.length > 0) {
           success = `Sent ${successes.length} of ${total}. ${failCount} failed — see diagnostics below.`;
         }
-        error = `Failed for ${failCount} of ${total} recipient${total === 1 ? '' : 's'}. Details below (profile email vs Auth).`;
+        error = sendAsGroup
+          ? `Couldn’t send to ${failCount} of ${total} recipients. You can retry this draft.`
+          : `Failed for ${failCount} of ${total} recipient${total === 1 ? '' : 's'}. Details below (profile email vs Auth).`;
         console.error('[Communications] batch summary', {
           failed: failCount,
           succeeded: successes.length,
@@ -420,6 +467,7 @@ Berkeley Omnium Volunteer Team`;
 
       success = `Email sent to ${successes.length} recipient${successes.length === 1 ? '' : 's'}.`;
       sendFailureRows = [];
+      bccAttempt = undefined;
 
       subject = '';
       body = '';
@@ -460,7 +508,11 @@ Berkeley Omnium Volunteer Team`;
     }
     return [];
   })();
-  $: recipientCount = recipients.length;
+  $: useBcc = recipients.length > 1 && !/\{\w+\}/.test(`${body}\n${subject}`);
+  $: deliveryRecipients = useBcc
+    ? [...new Map(recipients.map((recipient) => [recipient.email.trim().toLowerCase(), recipient])).values()]
+    : recipients;
+  $: recipientCount = deliveryRecipients.length;
   $: scheduleKeys = [...new Set($roles.map(getRoleScheduleGroupKey))].sort((a, b) => {
     if (a === 'flexible') return 1;
     if (b === 'flexible') return -1;
@@ -702,6 +754,12 @@ Berkeley Omnium Volunteer Team`;
             disabled={sending}
           ></textarea>
         </div>
+
+        {#if recipientCount > 1}
+          <p class="delivery-note">
+            {useBcc ? 'Recipients are blind-copied.' : 'Messages with merge fields are sent individually.'}
+          </p>
+        {/if}
 
         <div class="form-actions">
           <button
@@ -1009,6 +1067,12 @@ Berkeley Omnium Volunteer Team`;
     outline: none;
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+  }
+
+  .delivery-note {
+    margin: 0.75rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
   }
 
   .form-actions {
