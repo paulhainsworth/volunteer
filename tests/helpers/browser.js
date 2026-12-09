@@ -31,6 +31,62 @@ export const emergencyContacts = '/rest/v1/rpc/get_volunteer_emergency_contacts'
 
 export const waiver = { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' };
 
+function bartFixture(url) {
+  const cmd = url.searchParams.get('cmd');
+  if (cmd === 'stninfo') {
+    return {
+      root: {
+        stations: {
+          station: {
+            name: 'Orinda', abbr: 'ORIN', address: '11 Camino Pablo', city: 'Orinda', state: 'CA', zipcode: '94563',
+          },
+        },
+      },
+    };
+  }
+  if (cmd === 'stns') {
+    return {
+      root: {
+        stations: {
+          station: [
+            { abbr: 'DBRK', name: 'Downtown Berkeley' },
+            { abbr: 'MCAR', name: 'MacArthur' },
+            { abbr: 'ORIN', name: 'Orinda' },
+          ],
+        },
+      },
+    };
+  }
+  return {
+    root: {
+      schedule: {
+        request: {
+          trip: [
+            {
+              '@origTimeMin': '6:18 AM',
+              '@destTimeMin': '6:26 AM',
+              '@tripTime': '8',
+              leg: {
+                '@origin': 'MCAR', '@destination': 'ORIN', '@origTimeMin': '6:18 AM', '@destTimeMin': '6:26 AM',
+                '@trainHeadStation': 'Antioch', '@bikeflag': '1',
+              },
+            },
+            {
+              '@origTimeMin': '6:38 AM',
+              '@destTimeMin': '6:46 AM',
+              '@tripTime': '8',
+              leg: {
+                '@origin': 'MCAR', '@destination': 'ORIN', '@origTimeMin': '6:38 AM', '@destTimeMin': '6:46 AM',
+                '@trainHeadStation': 'Antioch', '@bikeflag': '1',
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
 export const test = base.extend({
   backend: async ({ context, baseURL }, use) => {
     const handlers = new Map([
@@ -51,6 +107,7 @@ export const test = base.extend({
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === browserOrigin) return route.continue();
+      if (url.hostname === 'api.bart.gov') return route.fulfill({ json: bartFixture(url) });
       const key = `${request.method()} ${url.pathname}`;
       if (url.hostname === 'volunteer-test.invalid' && handlers.has(key)) {
         requests.push(key);

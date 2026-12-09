@@ -9,6 +9,7 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import { roleGroups, rolePages } from '../../lib/rolePages';
   import { vehicleGasNote } from '../../lib/vehicleGas';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { PHASES, phasesOf, raceOf, raceLabels, experienceLevel, welcomesFirstTimers } from '../../lib/roleTimeline';
   import { formatRoleScheduleDate, formatTimeRange, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
 
@@ -357,6 +358,12 @@
       {#if pageId === 'course-marshal'}
         <div class="marshal-place">
           <CourseMarshalPlace job />
+        </div>
+      {/if}
+
+      {#if pageId === 'registration'}
+        <div class="registration-place">
+          <BhrrRegistrationPlace saturday />
         </div>
       {/if}
 
@@ -842,13 +849,14 @@
     overflow-y: auto;
   }
 
-  .duties,
   .check-list a {
     color: var(--primary-color);
     text-decoration: underline;
   }
 
-  .checks {
+  .duties,
+  .checks,
+  .registration-place {
     grid-column: 1;
   }
 
@@ -1127,6 +1135,7 @@
     .job-aside { display: contents; }
     .time { order: 1; }
     .marshal-place { order: 2; grid-column: 1; }
+    .registration-place { order: 2; grid-column: 1; }
     .duties { order: 3; grid-column: 1; }
     .checks { order: 4; grid-column: 1; margin-top: 0; }
     .shifts { order: 5; scroll-margin-top: 1rem; }

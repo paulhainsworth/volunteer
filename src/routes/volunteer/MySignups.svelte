@@ -14,6 +14,7 @@
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import ContactLeader from '../../lib/components/ContactLeader.svelte';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { confirmAction, notify } from '../../lib/stores/notifications';
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
@@ -403,6 +404,7 @@
                     {/if}
 
                     <CourseMarshalPlace {role} />
+                    <BhrrRegistrationPlace {role} />
 
                     {#if signup.phone}
                       <p>{signup.phone}</p>

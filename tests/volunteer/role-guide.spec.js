@@ -356,3 +356,12 @@ test('the course marshal photo loads on the job page and on road race marshal te
   await expect(rowPhoto('BHRR Course Marshals')).toHaveAttribute('src', imagePath);
   await expect(rowPhoto('BSC Course Marshals')).toHaveAttribute('src', '/images/teams/criterium-corner.jpg');
 });
+
+test('a job page shows its duties as plain text, not as a link', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/roles/registration');
+  const duties = page.getByRole('region', { name: 'Duties' });
+  await expect(duties).toBeVisible();
+  expect(await duties.evaluate((el) => getComputedStyle(el).textDecorationLine)).not.toContain('underline');
+});

@@ -68,6 +68,10 @@ Run `npx --no-install playwright test tests/volunteer/course-marshal-place.spec.
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'reimburses gas'`. The SAG vehicle and the full-race follow car say the club reimburses gas on the shift card, shift details, signup page, upcoming signup, and the full-race follow car job page. A leadout follow car, signage for follow cars, and the other follow-car job page do not.
 
+## Berkeley Hills Road Race registration place
+
+Run `npx --no-install playwright test tests/volunteer/bhrr-registration-place.spec.js`. A road-race registration shift shows the Orinda BART East Lot and the station address. Choosing a station shows a trip, including when the race date is outside the published window. A failed trip leaves the address in place. Criterium registration and other shifts do not show the East Lot. The registration job page labels the place as Saturday.
+
 ## Berkeley Hills Road Race photos
 
 Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js --grep 'registration photo|follow car photo'`. The supplied photo loads on the Registration job page at phone and desktop widths and in a BHRR registration shift’s details. The follow car photo loads on both driving job pages and on follow car shift details. Criterium registration and sag use their existing photos.

@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import MeetingPointText from './MeetingPointText.svelte';
   import CourseMarshalPlace from './CourseMarshalPlace.svelte';
+  import BhrrRegistrationPlace from './BhrrRegistrationPlace.svelte';
   import ShiftVolunteerNames from './ShiftVolunteerNames.svelte';
   import { meetingPointText } from '../meetingPoints';
   import { reimbursesVehicleGas, vehicleGasNote } from '../vehicleGas';
@@ -67,6 +68,7 @@
     {/if}
 
     <CourseMarshalPlace {role} compact />
+    <BhrrRegistrationPlace {role} compact />
 
     <div class="detail-inline"><Icon name="people" /><span>{remainingSpots} of {role.positions_total} spots open</span></div>
     {#if criticalOpenSpots > 0}
