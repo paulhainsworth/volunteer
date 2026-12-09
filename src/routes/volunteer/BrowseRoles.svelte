@@ -1,4 +1,5 @@
 <script>
+  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
   import { confirmDiscard } from '../../lib/stores/notifications';
   import VolunteerStories from '../../lib/components/VolunteerStories.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
@@ -1335,6 +1336,7 @@
       {#if awaitingVerification}
         <div class="modal-body" role="status">
           <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
+          <OpenMailButton email={piiForm.email} />
         </div>
       {:else}
       <div class="modal-body">
