@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Skip to content
+
+Run `npx --no-install playwright test tests/volunteer/skip-link.spec.js`. From the shift list, Enter on Skip to main content focuses the main region and leaves the address on `#/volunteer`.
+
 ## Shift leader and roster
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js --grep "leader and roster"` to check that a shift card and its details name the leader, and that an admin sees who has a confirmed seat. Run `npx --no-install playwright test tests/database/migrations.spec.js --grep "canonical bootstrap|shift leader"` so the fresh database exists before the leader check. The database check verifies the public leader name, that anonymous visitors cannot read the roster, and that only an admin or that shift's leader sees a confirmed name.
