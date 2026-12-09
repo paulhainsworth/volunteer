@@ -11,6 +11,7 @@ const routes = [
   { path: '/volunteer/friends', ready: 'Search by volunteer name' },
   { path: '/signup/:id', ready: role.name },
   { path: '/roles/course-marshal', ready: 'Duties' },
+  { path: '/roles/follow-car', ready: 'Duties' },
   { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
   { path: '/privacy', ready: 'Only the people running the event see your details' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },

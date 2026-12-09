@@ -19,8 +19,8 @@ export const teamPhotos = {
     alt: 'A race official with a megaphone briefing riders beside a truck' },
   juniors: { src: '/images/teams/juniors', focus: '55% 30%',
     alt: 'High school riders racing together on a hillside road' },
-  roadMarshal: { src: '/images/volunteers/road-race-01', focus: '0% 50%',
-    alt: 'A group of riders approaching the finish line on a hillside road, with a race motorcycle and an official at the roadside' },
+  roadMarshal: { src: '/images/teams/bhrr-course-marshal', focus: '60% 60%', avif: false,
+    alt: 'A course marshal in a yellow vest guides riders through a turn past orange cones, with a Highway Patrol car alongside' },
   criterium: { src: '/images/teams/criterium-corner', focus: '50% 50%',
     alt: 'A rider in white and another in pink riding a corner past spectators behind orange fencing' },
   roadRace: { src: '/images/teams/road-race-pack', focus: '50% 50%',
@@ -34,7 +34,7 @@ const rules = [
   [/result/i, 'results'],
   [/prize|podium/i, 'podium'],
   [/sag/i, 'sag'],
-  [/promoter/i, 'promoter'],
+  [/promoter|committee/i, 'promoter'],
   [/beneficiar/i, 'juniors'],
 ];
 
