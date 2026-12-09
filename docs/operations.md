@@ -83,7 +83,7 @@ Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shi
 
 ## Volunteer analytics rollout
 
-GA4 stream `G-ZYDWGPB1SB` stays off until a production build sets `VITE_VOLUNTEER_ANALYTICS=true`. When enabled, the site can load the Google tag after opt-in for anonymous visits to the home and shift-browse pages on `https://volunteer.berkeleyomnium.com`. The app sends fixed page URLs and titles without visitor URLs, referrers, or signup details. It stores the visitor’s choice in this browser. Analytics settings lets visitors withdraw consent and deletes the two host-only GA cookies. [Google consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode) · [Google policy on personally identifiable information](https://support.google.com/analytics/answer/6366371)
+GA4 stream `G-ZYDWGPB1SB` is on in production: the Vercel production environment sets `VITE_VOLUNTEER_ANALYTICS=true` (enabled 2026-12-09). To turn it off, remove that variable and redeploy. With it on, the site can load the Google tag after opt-in for anonymous visits to the home and shift-browse pages on `https://volunteer.berkeleyomnium.com`. The app sends fixed page URLs and titles without visitor URLs, referrers, or signup details. It stores the visitor’s choice in this browser. Analytics settings lets visitors withdraw consent and deletes the two host-only GA cookies. [Google consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode) · [Google policy on personally identifiable information](https://support.google.com/analytics/answer/6366371)
 
 Before enabling the production build:
 
