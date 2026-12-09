@@ -390,7 +390,7 @@ onMount(() => {
     const { data } = await supabase
       .from('profiles')
       .select('id, first_name, last_name, email')
-      .eq('role', 'volunteer_leader')
+      .in('role', ['volunteer_leader', 'admin'])
       .order('last_name', { ascending: true });
     
     if (data) {
