@@ -282,11 +282,11 @@ test('cards name their race, and a season with no published dates uses its shift
   await page.goto('/#/volunteer');
 
   const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
-  // Named only by its date: Saturday of race weekend is the road race.
-  await expect(card('Registration Table').locator('.race-line')).toContainText('Berkeley Hills Road Race');
-  await expect(card('Course setup').locator('.race-line')).toContainText('Berkeley Streets Criterium');
+  // Named only by its date: Saturday of race weekend is the road race. The race section's heading
+  // names the race, so its cards skip the race line; "Other days" cards still need it.
+  await expect(page.getByRole('region', { name: 'BSC · Streets Criterium' }).getByRole('heading', { name: 'Course setup' })).toBeVisible();
+  await expect(card('Registration Table').locator('.race-line')).toHaveCount(0);
   await expect(card('Hay bales').locator('.race-line')).toContainText('Before race weekend');
-  // The date line is a plain date now that the race has its own line.
   await expect(card('Registration Table').getByText('BHRR · ', { exact: false })).toHaveCount(0);
 
   await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).getByRole('heading', { name: 'Registration Table' })).toBeVisible();
@@ -399,7 +399,7 @@ test('each shift links to its job page, falling back to the job list', async ({ 
     await expect(link).toHaveAttribute('rel', 'noopener');
   }
 
-  await page.getByRole('button', { name: 'Info', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
   await expect(details.getByRole('link', { name: 'What this job involves: Course marshal', exact: true }))
     .toHaveAttribute('href', '#/roles/course-marshal');
@@ -721,14 +721,14 @@ test('a shift card shows one length', async ({ page, backend }) => {
   await expect(card('Course setup')).toContainText('(~2h)');
   await expect(card('Course setup')).not.toContainText('Est.');
 
-  await card('Course marshal - early morning').getByRole('button', { name: 'Info' }).click();
+  await card('Course marshal - early morning').getByRole('button', { name: 'Details' }).click();
   const details = page.getByRole('dialog', { name: 'Course marshal - early morning' });
   await expect(details.getByText('Est. duration')).toBeVisible();
   await expect(details.getByText('3.5h')).toBeVisible();
   await expect(details.getByText('(3.75h)')).toHaveCount(0);
   await details.getByRole('button', { name: 'Close' }).click();
 
-  await card('Course setup').getByRole('button', { name: 'Info' }).click();
+  await card('Course setup').getByRole('button', { name: 'Details' }).click();
   const setup = page.getByRole('dialog', { name: 'Course setup' });
   await expect(setup.getByText('(2h)')).toBeVisible();
   await expect(setup.getByText('—')).toBeVisible();
@@ -759,7 +759,7 @@ test('each team shows a photo of its job, and shift info describes it', async ({
   }
 
   await page.getByRole('button', { name: /BHRR Feed Zone/ }).click();
-  await page.getByRole('button', { name: 'Info', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
   const infoPhoto = details.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' });
   await expect(infoPhoto).toBeVisible();
@@ -775,7 +775,7 @@ test.describe('phone dialog dismissal', () => {
     backend.reply('GET', '/rest/v1/team_club_affiliations', []);
     await page.goto('/#/');
     await page.getByRole('button', { name: /General Opportunities/ }).click();
-    await page.getByRole('button', { name: 'Info', exact: true }).click();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
     const details = page.getByRole('dialog', { name: role.name, exact: true });
     await expect(details).toBeVisible();
     await page.touchscreen.tap(1, 1);
@@ -857,7 +857,7 @@ test('the shift leader and roster stay on the card for a visitor', async ({ page
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
   await expect(page.getByText('Signed up:')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
   await expect(details.getByText('Leader: Robin Cho')).toBeVisible();
   await expect(details.getByText('Signed up:')).toHaveCount(0);
@@ -873,4 +873,38 @@ test('the shift leader and roster include confirmed names for an admin', async (
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
   await expect(page.getByText('Signed up: Ada Lovelace').first()).toBeVisible();
+});
+
+test('shift cards show only what tells shifts apart and line up their buttons', async ({ page, backend }) => {
+  const shift = (id, extra) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000006${id}`, event_date: '2027-04-17',
+    critical_positions_required: 1, ...extra,
+  });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    // The meeting point already names this place, so the card shows it once.
+    shift('01', { name: 'Registration Table', location: 'Orinda BART parking lot' }),
+    shift('02', { name: 'Course marshal at the far corner of the descent', location: 'Corner 3',
+      positions_total: 4, critical_positions_required: 3, description: 'A longer card.' }),
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: '00000000-0000-4000-8000-000000000602', cnt: 2 }]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/volunteer');
+
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+  const registration = card('Registration Table');
+  const marshal = card('Course marshal at the far corner of the descent');
+  await expect(registration).toContainText('Meet at: Registration, Orinda BART parking lot');
+  await expect(registration.getByText('Orinda BART parking lot', { exact: true })).toHaveCount(0);
+  await expect(marshal.getByText('Corner 3', { exact: true })).toBeVisible();
+
+  // An open shift needs no badge; one filling up keeps it. No leader means no leader line.
+  await expect(registration.locator('.status-badge')).toHaveCount(0);
+  await expect(marshal.locator('.status-badge')).toHaveText('Filling Up');
+  await expect(registration).not.toContainText('Leader:');
+  await expect(registration.locator('svg.icon').first()).toBeVisible();
+  await expect(registration).not.toContainText(/[📅🕐📍🚩👥⏱🏁]/u);
+
+  const buttonTop = async (c) => (await c.getByRole('button', { name: 'Details' }).boundingBox()).y;
+  expect(Math.abs(await buttonTop(registration) - await buttonTop(marshal))).toBeLessThan(2);
 });

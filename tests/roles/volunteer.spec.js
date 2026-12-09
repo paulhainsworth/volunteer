@@ -19,7 +19,7 @@ test('dark mode is the default and the header logo adapts to both themes', async
 
   await page.goto('/#/volunteer');
   await page.getByRole('button', { name: /General Opportunities/ }).click();
-  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.locator('.modal-content')).toHaveCSS('background-color', 'rgb(27, 30, 36)');
   await page.getByRole('button', { name: 'Close' }).click();
 

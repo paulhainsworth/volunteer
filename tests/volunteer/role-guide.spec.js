@@ -224,7 +224,7 @@ test('the BHRR registration photo loads on the job page and the correct shift', 
   await page.getByRole('button', { name: /BSC Registration/ }).click();
   for (const [shift, path] of [[bhrr, imagePath], [bsc, '/images/volunteers/volunteers-03.jpg']]) {
     const card = page.locator('.role-card.compact').filter({ hasText: shift.name });
-    await card.getByRole('button', { name: 'Info', exact: true }).click();
+    await card.getByRole('button', { name: 'Details', exact: true }).click();
     const details = page.getByRole('dialog', { name: shift.name, exact: true });
     const photo = details.getByRole('img');
     await expect(photo).toHaveAttribute('src', path);
@@ -260,7 +260,7 @@ test('the club reimburses gas for the sag and the full-race follow car', async (
     await expect(page.locator('.role-card.compact').filter({ hasText: name }).getByText(sentence)).toHaveCount(0);
   }
 
-  await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Info', exact: true }).click();
+  await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByText(sentence)).toBeVisible();
 
   await page.goto(`/#/signup/${sag.id}`);
@@ -305,14 +305,14 @@ test('the follow car photo loads on both driving job pages and its shift details
   await page.goto('/#/volunteer');
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   const card = page.locator('.role-card.compact').filter({ hasText: follow.name });
-  await card.getByRole('button', { name: 'Info', exact: true }).click();
+  await card.getByRole('button', { name: 'Details', exact: true }).click();
   const details = page.getByRole('dialog', { name: follow.name, exact: true });
   await expect(details.getByRole('img', { name: alt })).toHaveAttribute('src', imagePath);
   await page.keyboard.press('Escape');
   await expect(details).toBeHidden();
 
   await page.getByRole('button', { name: /BHRR Sag/ }).click();
-  await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Info', exact: true }).click();
+  await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByRole('img'))
     .toHaveAttribute('src', '/images/teams/follow-car.jpg');
 });
