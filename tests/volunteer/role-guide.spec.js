@@ -236,3 +236,28 @@ test('the follow car photo loads on both driving job pages and its shift details
   await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByRole('img'))
     .toHaveAttribute('src', '/images/teams/follow-car.jpg');
 });
+
+test('the course marshal photo loads on the job page and on road race marshal teams only', async ({ page, backend }) => {
+  const roadMarshal = {
+    ...role, id: '00000000-0000-4000-8000-000000000061', name: 'Course marshal - early morning',
+    domain: { id: '00000000-0000-4000-8000-000000000062', name: 'BHRR Course Marshals' },
+  };
+  const critMarshal = {
+    ...role, id: '00000000-0000-4000-8000-000000000063', name: 'Corner marshal',
+    domain: { id: '00000000-0000-4000-8000-000000000064', name: 'BSC Course Marshals' },
+  };
+  backend.handle('GET', '/rest/v1/volunteer_roles', listRoles([roadMarshal, critMarshal]));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+
+  const imagePath = '/images/teams/bhrr-course-marshal.jpg';
+  await page.goto('/#/roles/course-marshal');
+  const photo = page.getByRole('img', { name: 'A course marshal in a yellow vest guides riders through a turn past orange cones, with a Highway Patrol car alongside' });
+  await expect(photo).toHaveAttribute('src', imagePath);
+  await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBe(907);
+
+  await page.goto('/#/volunteer');
+  const rowPhoto = (team) => page.locator('.domain-section', { hasText: team }).locator('.team-photo img');
+  await expect(rowPhoto('BHRR Course Marshals')).toHaveAttribute('src', imagePath);
+  await expect(rowPhoto('BSC Course Marshals')).toHaveAttribute('src', '/images/teams/criterium-corner.jpg');
+});
