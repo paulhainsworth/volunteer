@@ -1254,7 +1254,7 @@ onMount(() => {
     font-weight: 600;
     cursor: pointer;
     font-size: 0.85rem;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
     white-space: nowrap;
   }
 

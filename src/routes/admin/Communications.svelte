@@ -1043,7 +1043,7 @@ Berkeley Omnium Volunteer Team`;
     border-radius: 4px;
     font-size: 0.875rem;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
   @media (hover: hover) and (pointer: fine) {

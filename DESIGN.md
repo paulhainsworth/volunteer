@@ -229,6 +229,10 @@ Surfaces are flat at rest. Depth is a background step plus a 1px hairline. A sha
 
 **The Flat Until You Point Rule.** A card at rest has no shadow. If a shadow is doing the job of a border, use the border.
 
+## Motion & Interaction
+
+Motion confirms what the visitor did; it never decorates. A button gives a little when pressed: `scale(0.97)` from the shared rule in `src/app.css`. Color changes take 150ms. Presses and small movements use the shared `--ease-out` curve. Hover effects sit inside `@media (hover: hover) and (pointer: fine)` so a tap on a phone does not leave a button stuck in its hover color, and focus styles stay outside that query. Transitions name their properties instead of `all`. With reduced motion, presses do not scale and animations finish at once; color changes stay.
+
 ## Shapes
 
 Corners are small and consistent. Fields, nav items, and form buttons use the medium radius. Shift cards use the large radius. The small radius is for minor chrome. The homepage call-to-action uses 8px, which is not on this scale. Do not spread that exception.

@@ -282,7 +282,7 @@
     color: var(--primary-color);
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
   @media (hover: hover) and (pointer: fine) {

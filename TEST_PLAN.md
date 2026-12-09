@@ -46,6 +46,10 @@ The app has no identified checkout or payment flow. Live projects, real email de
 
 Run `npx --no-install playwright test tests/accessibility tests/organizer`. The [admin dialog spec](tests/organizer/admin-dialogs.spec.js) verifies user saves, domain email drafts, leader selection, and focus return. The existing organizer specs cover assignment, failure, notifications, and PDF export. Keyboard and screen-reader review of additional states remains separate from the route scans.
 
+## Press, hover, and reduced motion
+
+Run `npx --no-install playwright test tests/accessibility/motion.spec.js`. A pressed button scales to 0.97, stays still with reduced motion, and on a touch screen keeps its resting color after a tap.
+
 ## Skip to content
 
 Run `npx --no-install playwright test tests/volunteer/skip-link.spec.js`. From the shift list, Enter on Skip to main content focuses the main region and leaves the address on `#/volunteer`.

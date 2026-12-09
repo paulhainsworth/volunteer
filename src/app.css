@@ -7,6 +7,8 @@
 }
 
 :root {
+  /* Strong ease-out for presses and small UI changes: fast start, soft landing. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   line-height: 1.6;
   font-weight: 400;
@@ -153,9 +155,9 @@ a {
   }
 }
 
-/* Smooth transitions for theme changes */
+/* Smooth transitions for theme changes, quick enough that hover colors still feel immediate. */
 * {
-  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 /* Prevent transitions on initial load */
@@ -166,6 +168,26 @@ a {
 button {
   font-family: inherit;
   cursor: pointer;
+}
+
+/* Press feedback: a pressed button gives a little, so the tap feels heard. */
+:where(button, .btn):not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Reduced motion keeps color changes and drops movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  :where(button, .btn):not(:disabled):active {
+    transform: none;
+  }
 }
 
 input, select, textarea {
