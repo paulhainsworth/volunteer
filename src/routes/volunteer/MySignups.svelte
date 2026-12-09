@@ -18,6 +18,7 @@
   import { cancelHandoff, createHandoff, fetchPendingHandoffs } from '../../lib/handoffs';
   import { downloadRoleCalendar } from '../../lib/utils/downloadRoleCalendar';
   import { meetingPoint } from '../../lib/raceDays';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import {
     formatTimeRange,
     calculateDuration,
@@ -356,6 +357,11 @@
                   <div class="detail">
                     <span class="icon" aria-hidden="true">🚩</span>
                     <span>Meet at: {meetingPoint(role)}</span>
+                  </div>
+                {/if}
+                {#if reimbursesVehicleGas(role)}
+                  <div class="detail">
+                    <span>{vehicleGasNote}</span>
                   </div>
                 {/if}
 
