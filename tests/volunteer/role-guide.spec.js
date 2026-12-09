@@ -102,6 +102,39 @@ test('an admin sees confirmed names on a job page', async ({ page, backend }) =>
   await expect(shifts.getByRole('link', { name: /^Setup Mapper/ })).toContainText('Signed up: Jamie Rivera');
 });
 
+for (const failure of ['once', 'twice']) {
+  test(`Marketing job link recovers when its page file fails ${failure}`, async ({ page, backend }) => {
+    const marketing = { ...role, name: 'Marketing' };
+    backend.reply('GET', '/rest/v1/volunteer_roles', [marketing]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    let requests = 0;
+    await page.route(/\/(?:RoleGuide\.svelte|RoleGuide-[\w-]+\.js)(?:\?|$)/, async (route) => {
+      requests += 1;
+      if (requests <= (failure === 'once' ? 1 : 2)) {
+        await route.fulfill({ status: 404, body: 'Not found' });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto('/#/volunteer');
+    await page.getByRole('button', { name: /General Opportunities/ }).click();
+    await page.getByRole('link', { name: /What this job involves: Marketing and club outreach/i }).click();
+
+    if (failure === 'twice') {
+      await expect(page.getByRole('heading', { name: 'Marketing and club outreach is unavailable' })).toBeVisible();
+      expect(requests).toBe(2);
+      await expect(page.getByRole('link', { name: 'Browse open shifts' }).last()).toHaveAttribute('href', '#/volunteer');
+      await page.getByRole('button', { name: 'Reload page' }).click();
+    }
+
+    await expect(page).toHaveURL('/#/roles/marketing');
+    await expect(page.getByRole('heading', { name: 'Marketing and club outreach' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Duties' })).toBeVisible();
+    expect(requests).toBe(failure === 'once' ? 2 : 3);
+  });
+}
+
 test('an unknown role says it is not listed', async ({ page }) => {
   await page.goto('/#/roles/not-a-job');
   await expect(page.getByText("This job isn't listed.")).toBeVisible();
