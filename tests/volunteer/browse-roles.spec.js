@@ -112,6 +112,39 @@ for (const { width, height, theme, motion } of [
   });
 }
 
+test('the homepage previews a few shifts per race and links to every shift', async ({ page, backend }) => {
+  const shift = (n) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000008${String(n).padStart(2, '0')}`, name: `Road race job ${n}`,
+    event_date: '2027-04-17', critical_positions_required: 1,
+  });
+  const quiet = { ...role, id: '00000000-0000-4000-8000-000000000899', name: 'Quiet team job', event_date: '2027-04-17' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [1, 2, 3, 4, 5, 6].map(shift).concat(quiet));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/');
+
+  const roadRace = page.getByRole('region', { name: 'BHRR · Hills Road Race' });
+  await expect(roadRace.locator('.role-card')).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'Browse every shift by team' })).toHaveAttribute('href', '#/volunteer');
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
+
+  // A search shows everything it matches, including shifts outside the preview.
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('Quiet');
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
+  await page.getByRole('button', { name: /General Opportunities/ }).click();
+  await expect(page.getByRole('heading', { name: 'Quiet team job' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('');
+
+  await roadRace.getByRole('button', { name: 'Show all 6 BHRR · Hills Road Race shifts' }).click();
+  await expect(roadRace.locator('.role-card')).toHaveCount(6);
+  await expect(roadRace.getByRole('button', { name: /Show all/ })).toHaveCount(0);
+
+  // The shift list itself is never previewed.
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).locator('.role-card')).toHaveCount(6);
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toBeVisible();
+});
+
 test('phone filters keep search and the availability picks visible and retain selections', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Finish line' }]);
@@ -883,37 +916,4 @@ test('the shift leader and roster include confirmed names for an admin', async (
   await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
   await expect(page.getByText('Signed up: Ada Lovelace').first()).toBeVisible();
-});
-
-test('the homepage previews a few shifts per race and links to every shift', async ({ page, backend }) => {
-  const shift = (n) => ({
-    ...role, id: `00000000-0000-4000-8000-0000000008${String(n).padStart(2, '0')}`, name: `Road race job ${n}`,
-    event_date: '2027-04-17', critical_positions_required: 1,
-  });
-  const quiet = { ...role, id: '00000000-0000-4000-8000-000000000899', name: 'Quiet team job', event_date: '2027-04-17' };
-  backend.reply('GET', '/rest/v1/volunteer_roles', [1, 2, 3, 4, 5, 6].map(shift).concat(quiet));
-  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
-  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
-  await page.goto('/#/');
-
-  const roadRace = page.getByRole('region', { name: 'BHRR · Hills Road Race' });
-  await expect(roadRace.locator('.role-card')).toHaveCount(4);
-  await expect(page.getByRole('link', { name: 'Browse every shift by team' })).toHaveAttribute('href', '#/volunteer');
-  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
-
-  // A search shows everything it matches, including shifts outside the preview.
-  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('Quiet');
-  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
-  await expect(page.getByRole('heading', { name: 'Quiet team job' })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('');
-
-  await roadRace.getByRole('button', { name: 'Show all 6 BHRR · Hills Road Race shifts' }).click();
-  await expect(roadRace.locator('.role-card')).toHaveCount(6);
-  await expect(roadRace.getByRole('button', { name: /Show all/ })).toHaveCount(0);
-
-  // The shift list itself is never previewed.
-  await page.goto('/#/volunteer');
-  await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).locator('.role-card')).toHaveCount(6);
-  await expect(page.getByRole('heading', { name: 'Browse by team' })).toBeVisible();
 });
