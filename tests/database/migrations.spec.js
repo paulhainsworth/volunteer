@@ -1072,6 +1072,35 @@ test('delivery alerts report missed mail once a day and stay closed to app roles
   ].filter(Boolean));
 });
 
+test('shift admin notes are readable and writable by administrators only', () => {
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000191', 'note-admin@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000192', 'note-leader@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000193', 'note-volunteer@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE email = 'note-admin@example.invalid';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE email = 'note-leader@example.invalid';
+    INSERT INTO public.volunteer_roles (id, name, positions_total) VALUES ('00000000-0000-4000-8000-000000000194', 'Note fixture', 1);
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000191', true);
+    INSERT INTO public.volunteer_role_admin_notes (role_id, note) VALUES ('00000000-0000-4000-8000-000000000194', 'Worked with the fixture engineer');
+    SELECT 'admin|' || count(*) FROM public.volunteer_role_admin_notes;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000192', true);
+    SELECT 'leader|' || count(*) FROM public.volunteer_role_admin_notes;
+    WITH changed AS (UPDATE public.volunteer_role_admin_notes SET note = 'changed' RETURNING 1) SELECT 'leader-update|' || count(*) FROM changed;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000193', true);
+    SELECT 'volunteer|' || count(*) FROM public.volunteer_role_admin_notes;
+    RESET ROLE;
+    SELECT 'anon|' || has_table_privilege('anon', 'public.volunteer_role_admin_notes', 'SELECT');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'admin|1', 'leader|0', 'leader-update|0', 'volunteer|0', 'anon|false',
+  ]);
+});
+
 test('teammate shifts show only the signed-in volunteer’s team and opted-in adult names', () => {
   const fixture = (n) => `00000000-0000-4000-8000-000000000${n}`;
   const [viewer, teammate, privateMate, outsider, minor, shift, signup, otherTeam] =
