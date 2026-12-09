@@ -849,7 +849,6 @@
     overflow-y: auto;
   }
 
-  .duties,
   .check-list a {
     color: var(--primary-color);
     text-decoration: underline;

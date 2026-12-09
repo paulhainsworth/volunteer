@@ -59,7 +59,8 @@ test('signup and the shift list show the meetup and the course map', async ({ pa
 
   await page.goto(`/#/signup/${registration.id}`);
   await expect(page.locator('.role-summary')).not.toContainText('Where to meet');
-  await expect(page.locator('.role-summary')).not.toContainText(eastLot);
+  // Registration shows its own East Lot block (bhrr-registration-place.spec.js), not the marshal course map.
+  await expect(page.locator('.role-summary')).not.toContainText('Map of the road race course');
 
   await page.goto('/#/volunteer');
   await page.getByRole('button', { name: /General Opportunities/ }).click();
