@@ -119,3 +119,15 @@ test('My Signups explains each shift: what you will do, when, and where to meet'
   await expect(flexible.locator('.fact', { hasText: 'Where' })).toContainText('Your leader will tell you where to go.');
   await expect(flexible).not.toContainText('Meet at');
 });
+
+test('past shifts on My Signups also say what the volunteer did, when and where', async ({ page, backend }) => {
+  const past = { ...roadRace, id: '00000000-0000-4000-8000-000000000405', event_date: '2020-04-18', start_time: '08:00:00', end_time: '10:00:00' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'past-signup', role_id: past.id, status: 'confirmed', role: past }],
+  });
+  const card = page.locator('.signup-card', { has: page.getByText('Past', { exact: true }) });
+  await expect(card.getByText('What you did')).toBeVisible();
+  await expect(card.getByRole('link', { name: /What this job involves/ })).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(card.locator('.fact', { hasText: 'When' })).toContainText('April 18, 2020 · 8:00 AM – 10:00 AM');
+  await expect(card.locator('.fact', { hasText: 'Where' })).toContainText('Corner 3');
+});

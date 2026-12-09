@@ -303,7 +303,10 @@
     if (role.event_date) {
       return `${formatRoleScheduleDate(role, 'long')}${timed ? ` · ${time}${duration != null ? ` (${duration}h)` : ''}` : ', time to be set with your leader'}`;
     }
-    if (role.completion_month) return `Any time in ${formatRoleScheduleDate(role, 'long')}. Your leader will help you pick a time.`;
+    if (role.completion_month) {
+      const month = formatRoleScheduleDate(role, 'long');
+      return isRoleScheduleInPast(role) ? month : `Any time in ${month}. Your leader will help you pick a time.`;
+    }
     return 'Flexible. Your leader will set a time with you.';
   }
 
@@ -457,29 +460,26 @@
           {#each pastSignups as signup (signup.id)}
             {@const role = signup.role}
             {@const duration = calculateDuration(role.start_time, role.end_time)}
-            
+            {@const about = shiftAbout(role)}
+
             <div class="signup-card">
               <div class="signup-header">
                 <h3>{role.name}</h3>
                 <span class="past-badge">Past</span>
               </div>
 
-              <div class="signup-details">
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">📅</span>
-                  <span>{formatRoleScheduleDate(role, 'long')}</span>
-                </div>
-                
-                <div class="detail">
-                  <span class="icon" aria-hidden="true">🕐</span>
-                  <div class="shift-time">
-                    <span>{formatTimeRange(role)}</span>
-                    {#if duration != null}
-                      <span class="shift-duration">({duration}h)</span>
-                    {/if}
-                  </div>
-                </div>
+              <div class="shift-about">
+                <h4>What you did</h4>
+                {#if about.summary}<p>{about.summary}</p>{/if}
+                <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
               </div>
+
+              <dl class="shift-facts">
+                <div class="fact"><dt>When</dt><dd>{whenText(role, duration)}</dd></div>
+                {#if role.location}
+                  <div class="fact"><dt>Where</dt><dd>{role.location}</dd></div>
+                {/if}
+              </dl>
             </div>
           {/each}
         </div>

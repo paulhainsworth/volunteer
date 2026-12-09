@@ -69,19 +69,14 @@ test('completed signups remain readable in both themes at phone width', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('heading', { name: 'Past (1)' })).toBeVisible();
   const card = page.locator('.signup-card').filter({ has: page.getByRole('heading', { name: pastRole.name }) });
-  const time = card.getByText('8:00 AM – 11:00 AM', { exact: true });
-  const duration = card.getByText('(3h)', { exact: true });
+  const when = card.locator('.fact', { hasText: 'When' });
 
   for (const mode of ['dark', 'light']) {
     await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
     await expect(card).toHaveCSS('opacity', '1');
     await expect(card.getByText('Past', { exact: true })).toBeVisible();
-    await expect(card.getByText('Sunday, April 19, 2026', { exact: true })).toBeVisible();
-    await expect(time).toBeVisible();
-    await expect(duration).toBeVisible();
-    const timeBox = await time.boundingBox();
-    const durationBox = await duration.boundingBox();
-    expect(durationBox.x - (timeBox.x + timeBox.width)).toBeGreaterThan(4);
+    await expect(when.locator('dd')).toHaveText('Sunday, April 19, 2026 · 8:00 AM – 11:00 AM (3h)');
+    await expect(when.locator('dd')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
     if (mode === 'dark') {
