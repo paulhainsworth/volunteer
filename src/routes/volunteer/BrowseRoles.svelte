@@ -15,6 +15,7 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, meetingPoint, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
   /** On the homepage the intro above already has the page heading and tagline. */
@@ -927,6 +928,11 @@
                       <span>Meet at: {meetingPoint(role, derivedRaceDates)}</span>
                     </div>
                   {/if}
+                  {#if reimbursesVehicleGas(role)}
+                    <div class="detail-inline">
+                      <span>{vehicleGasNote}</span>
+                    </div>
+                  {/if}
 
                   <CourseMarshalPlace {role} compact />
 
@@ -1094,6 +1100,11 @@
                           <span>Meet at: {meetingPoint(role, derivedRaceDates)}</span>
                         </div>
                       {/if}
+                      {#if reimbursesVehicleGas(role)}
+                        <div class="detail-inline">
+                          <span>{vehicleGasNote}</span>
+                        </div>
+                      {/if}
 
                       <CourseMarshalPlace {role} compact />
 
@@ -1223,6 +1234,13 @@
               <div>
                 <strong>Meet at</strong>
                 <p>{meetingPoint(selectedRole, derivedRaceDates)}</p>
+              </div>
+            </div>
+          {/if}
+          {#if reimbursesVehicleGas(selectedRole)}
+            <div class="detail-row">
+              <div>
+                <p>{vehicleGasNote}</p>
               </div>
             </div>
           {/if}

@@ -8,6 +8,7 @@
   import { jobGuide } from '../../lib/jobGuides';
   import { teamPhoto } from '../../lib/teamPhotos';
   import { roleGroups, rolePages } from '../../lib/rolePages';
+  import { vehicleGasNote } from '../../lib/vehicleGas';
   import { PHASES, phasesOf, raceOf, raceLabels, experienceLevel, welcomesFirstTimers } from '../../lib/roleTimeline';
   import { formatRoleScheduleDate, formatTimeRange, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
 
@@ -286,6 +287,9 @@
         <p class="eyebrow">{raceLabels[raceOf(page)]}</p>
         <h1>{page.name}</h1>
         <p class="summary">{page.summary}</p>
+        {#if pageId === 'full-race-follow-car'}
+          <p class="summary">{vehicleGasNote}</p>
+        {/if}
         <button type="button" class="primary-action" on:click={scrollToShifts}>
           {shiftsLoaded && openShifts.length ? `See ${plural(openShifts.length, 'open shift')}` : 'See open shifts'}
         </button>

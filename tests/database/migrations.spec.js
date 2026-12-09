@@ -1100,3 +1100,72 @@ test('shift admin notes are readable and writable by administrators only', () =>
     'admin|1', 'leader|0', 'leader-update|0', 'volunteer|0', 'anon|false',
   ]);
 });
+
+test('teammate shifts show only the signed-in volunteer’s team and opted-in adult names', () => {
+  const fixture = (n) => `00000000-0000-4000-8000-000000000${n}`;
+  const [viewer, teammate, privateMate, outsider, minor, shift, signup, otherTeam] =
+    Array.from({ length: 8 }, (_, i) => fixture(601 + i));
+  const result = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO public.team_club_affiliations (id, name) VALUES ('${otherTeam}', 'Fixture Other Team');
+    INSERT INTO auth.users (id, email) VALUES
+      ('${viewer}', 'team-viewer@example.invalid'),
+      ('${teammate}', 'team-shared@example.invalid'),
+      ('${privateMate}', 'team-private@example.invalid'),
+      ('${outsider}', 'team-outside@example.invalid'),
+      ('${minor}', 'team-minor@example.invalid');
+    UPDATE public.profiles SET
+      team_club_affiliation_id = (SELECT id FROM public.team_club_affiliations WHERE name = 'Berkeley Bicycle Club'),
+      first_name = 'Fixture', last_name = 'Volunteer'
+    WHERE id IN ('${viewer}', '${teammate}', '${privateMate}', '${outsider}', '${minor}');
+    UPDATE public.profiles SET team_club_affiliation_id = '${otherTeam}' WHERE id = '${outsider}';
+    INSERT INTO public.volunteer_roles (id, name, event_date, start_time, end_time, positions_total)
+      VALUES ('${shift}', 'Finish line fixture', '2098-04-18', '08:00', '10:00', 6);
+    INSERT INTO public.waivers (volunteer_id, signature_name, waiver_text, declared_minor, age_assessment_date)
+      SELECT id, 'Fixture waiver', 'Fixture', id = '${minor}', CURRENT_DATE
+      FROM public.profiles WHERE id IN ('${viewer}', '${teammate}', '${privateMate}', '${outsider}', '${minor}');
+    INSERT INTO public.signups (id, volunteer_id, role_id)
+      VALUES ('${signup}', '${teammate}', '${shift}');
+    INSERT INTO public.signups (volunteer_id, role_id)
+      SELECT id, '${shift}' FROM public.profiles WHERE id IN ('${viewer}', '${privateMate}', '${outsider}', '${minor}');
+    INSERT INTO public.shift_name_shares (signup_id, waiver_id, display_name)
+      SELECT s.id, w.id, CASE s.volunteer_id
+        WHEN '${teammate}' THEN 'Jamie R.'
+        WHEN '${outsider}' THEN 'Outside T.'
+        WHEN '${minor}' THEN 'Minor T.'
+        ELSE 'Viewer T.' END
+      FROM public.signups s JOIN public.waivers w ON w.volunteer_id = s.volunteer_id
+      WHERE s.role_id = '${shift}' AND s.volunteer_id <> '${privateMate}';
+
+    SELECT 'anonymous|' || has_function_privilege('anon', 'public.get_my_teammate_shifts()', 'EXECUTE');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${viewer}', true);
+    SELECT 'visible|' || team_name || '|' || (shifts->0->>'name') || '|' || (shifts->0->>'start_time')
+      || '|' || (shifts->0->'names')::text FROM public.get_my_teammate_shifts();
+
+    SELECT set_config('request.jwt.claim.sub', '${teammate}', true);
+    SELECT public.set_my_shift_name_sharing('${signup}', false);
+    SELECT set_config('request.jwt.claim.sub', '${viewer}', true);
+    SELECT 'withdrawn|' || jsonb_array_length(shifts) FROM public.get_my_teammate_shifts();
+    RESET ROLE;
+
+    UPDATE public.profiles SET team_club_affiliation_id = NULL WHERE id = '${viewer}';
+    SET LOCAL ROLE authenticated;
+    SELECT 'no-team|' || count(*) FROM public.get_my_teammate_shifts();
+    RESET ROLE;
+
+    UPDATE public.profiles SET team_club_affiliation_id =
+      (SELECT id FROM public.team_club_affiliations WHERE name = 'N/A') WHERE id = '${viewer}';
+    SET LOCAL ROLE authenticated;
+    SELECT 'not-applicable|' || count(*) FROM public.get_my_teammate_shifts();
+    ROLLBACK;
+  `]);
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim().split('\n')).toEqual(expect.arrayContaining([
+    'anonymous|false',
+    'visible|Berkeley Bicycle Club|Finish line fixture|08:00:00|["Jamie R."]',
+    'withdrawn|0',
+    'no-team|0',
+    'not-applicable|0',
+  ]));
+});

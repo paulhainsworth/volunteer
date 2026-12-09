@@ -6,6 +6,7 @@
   // Layout
   import Layout from './lib/components/Layout.svelte';
   import AppDialogs from './lib/components/AppDialogs.svelte';
+  import JobGuideUnavailable from './lib/components/JobGuideUnavailable.svelte';
   
   // Routes
   import Home from './routes/Home.svelte';
@@ -16,13 +17,46 @@
 
   const load = (loader) => wrap({ asyncComponent: loader });
 
+  const jobGuideReloadKey = 'job-guide-reload';
+
+  const jobGuideRoute = load(async () => {
+    const requestedUrl = window.location.href;
+    let guide;
+    try {
+      guide = await import('./routes/volunteer/RoleGuide.svelte');
+    } catch (error) {
+      console.error('Could not load the volunteer job guide:', error);
+      if (window.location.href === requestedUrl) {
+        // Reload the current document once so an older tab can pick up new assets.
+        try {
+          if (sessionStorage.getItem(jobGuideReloadKey) !== requestedUrl) {
+            sessionStorage.setItem(jobGuideReloadKey, requestedUrl);
+            window.location.reload();
+          }
+        } catch {
+          // The manual retry is still available when session storage is blocked.
+        }
+      }
+      return JobGuideUnavailable;
+    }
+
+    try {
+      if (sessionStorage.getItem(jobGuideReloadKey) === requestedUrl) {
+        sessionStorage.removeItem(jobGuideReloadKey);
+      }
+    } catch {
+      // Storage access is optional.
+    }
+    return guide;
+  });
+
   const routes = {
     '/': Home,
     '/auth/login': Login,
     '/volunteer': load(() => import('./routes/volunteer/BrowseRoles.svelte')),
     '/volunteer/friends': load(() => import('./routes/volunteer/FriendShifts.svelte')),
-    '/roles': load(() => import('./routes/volunteer/RoleGuide.svelte')),
-    '/roles/:id': load(() => import('./routes/volunteer/RoleGuide.svelte')),
+    '/roles': jobGuideRoute,
+    '/roles/:id': jobGuideRoute,
     '/volunteer/waiver': load(() => import('./routes/volunteer/SignWaiver.svelte')),
     '/signup/:id': load(() => import('./routes/volunteer/Signup.svelte')),
     '/signup/:id/*': load(() => import('./routes/volunteer/Signup.svelte')),

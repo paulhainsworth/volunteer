@@ -556,6 +556,44 @@ test('admin creates, edits, and deletes a domain', async ({ page, backend }) => 
   await expect(page.getByRole('heading', { name: 'No domains yet' })).toBeVisible();
 });
 
+test('an admin can lead a team and still use the admin dashboard', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/admin$/);
+  mockAdminReads(backend);
+  const admin = { ...profile, role: 'admin' };
+  const domainId = '00000000-0000-4000-8000-000000000015';
+  let domain;
+  backend.handle('GET', '/rest/v1/profiles', (_request, url) => ({
+    body: ['eq.' + admin.id, null].includes(url.searchParams.get('id')) &&
+      (!url.searchParams.has('role') || url.searchParams.get('role').includes('admin')) ? [admin] : [],
+  }));
+  backend.handle('GET', domains, (_request, url) => ({
+    body: domain && (!url.searchParams.has('leader_id') || url.searchParams.get('leader_id') === `eq.${admin.id}`) ? [domain] : [],
+  }));
+  backend.handle('POST', domains, (request) => {
+    domain = { ...request.postDataJSON(), id: domainId };
+    return { body: domain };
+  });
+  backend.handle('GET', roles, (_request, url) => ({
+    body: url.searchParams.get('domain_id') === `in.(${domainId})` ? [{ ...role, domain_id: domainId }] : [],
+  }));
+
+  await page.getByRole('link', { name: 'Domains', exact: true }).click();
+  await page.getByRole('button', { name: /create domain/i }).click();
+  await page.getByLabel(/Domain Name/).fill('Fixture Course Operations');
+  await page.getByLabel('Assign Volunteer Leader').selectOption(admin.id);
+  await page.getByRole('button', { name: 'Create Domain', exact: true }).click();
+  await expect(page.getByText('Fixture Course Operations', { exact: true })).toBeVisible();
+  expect(domain.leader_id).toBe(admin.id);
+
+  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Volunteer Leader Dashboard' })).toBeVisible();
+  await expect(page.getByText(role.name, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Admin Dashboard' })).toBeVisible();
+  expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(0);
+});
+
 test('admin can disable daily summaries', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/admin$/);
@@ -623,10 +661,15 @@ test('admin previews a CSV before importing a role and can export the roster', a
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
+  backend.handle('GET', '/rest/v1/profiles', (_, url) => {
+    if (url.searchParams.get('email') !== `eq.${profile.email}`) return { body: [] };
+    expect(url.searchParams.get('role')).toBe('in.(volunteer_leader,admin)');
+    return { body: { id: profile.id } };
+  });
   backend.handle('GET', roles, () => ({ body: imported ? [imported] : [] }));
   backend.handle('POST', roles, (request) => {
     const fields = request.postDataJSON();
-    expect(fields).toMatchObject({ name: 'Fixture CSV Shift', event_date: '2099-04-18', positions_total: 3 });
+    expect(fields).toMatchObject({ name: 'Fixture CSV Shift', event_date: '2099-04-18', positions_total: 3, leader_id: profile.id });
     imported = { ...role, ...fields };
     return { body: imported };
   });
@@ -640,7 +683,7 @@ test('admin previews a CSV before importing a role and can export the roster', a
   const template = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download CSV Template' }).click();
   expect((await template).suggestedFilename()).toMatch(/\.csv$/i);
-  const csv = 'name,event_date,positions_total,start_time,end_time\nFixture CSV Shift,2099-04-18,3,08:00,10:00\n';
+  const csv = 'name,event_date,positions_total,start_time,end_time,leader_email\nFixture CSV Shift,2099-04-18,3,08:00,10:00,' + profile.email + '\n';
   await page.locator('input[type=file]').setInputFiles({
     name: 'fixture.csv', mimeType: 'text/csv', buffer: Buffer.from(csv),
   });

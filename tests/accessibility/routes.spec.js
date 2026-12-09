@@ -38,6 +38,11 @@ for (const theme of ['light', 'dark']) {
         backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
         backend.reply('POST', '/rest/v1/rpc/get_public_shift_names', [{ role_id: role.id, display_name: 'Jamie R.' }]);
       }
+      if (path === '/my-signups') {
+        backend.reply('POST', '/rest/v1/rpc/get_my_teammate_shifts', [{
+          team_name: 'Fixture Cycling', shifts: [{ ...role, names: ['Jamie R.'] }],
+        }]);
+      }
       backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
       backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
       backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: false });
@@ -65,6 +70,10 @@ for (const theme of ['light', 'dark']) {
       const main = page.getByRole('main');
       await expect(main.getByText(ready, { exact: true }).first()).toBeVisible();
       await expect(main.locator('.loading')).toHaveCount(0);
+      if (path === '/my-signups') {
+        await expect(main.getByRole('region', { name: 'Teammate shifts' }).getByText('Jamie R.')).toBeVisible();
+      }
+
       // Hover and theme transitions change colors briefly. Without this, contrast checks
       // sometimes read a header mid-transition and miss a known finding.
       await page.evaluate(() => Promise.all(document.getAnimations()
