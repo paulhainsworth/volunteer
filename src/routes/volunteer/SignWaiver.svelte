@@ -403,9 +403,11 @@
     border-color: #007bff;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
-    border-color: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+      border-color: #0056b3;
+    }
   }
 
   .btn-primary:active:not(:disabled) {
@@ -427,8 +429,10 @@
     border: 1px solid #5a6268;
   }
 
-  .btn-secondary:hover {
-    background: #5a6268;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: #5a6268;
+    }
   }
 
   .btn-secondary.disabled {

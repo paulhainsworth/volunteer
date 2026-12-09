@@ -1207,8 +1207,10 @@
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:active:not(:disabled) {
@@ -1231,8 +1233,10 @@
     border: 1px solid #6c757d;
   }
 
-  .btn-secondary:hover:not(:disabled) {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-secondary);
+    }
   }
 
   .guest-signup {

@@ -169,8 +169,10 @@
     text-align: left;
   }
 
-  .actions button:hover {
-    background: var(--primary-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .actions button:hover {
+      background: var(--primary-hover);
+    }
   }
 
   .actions :focus-visible {

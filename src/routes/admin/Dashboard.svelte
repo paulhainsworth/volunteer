@@ -667,13 +667,15 @@
     border-radius: 12px;
     text-decoration: none;
     color: inherit;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
-  .action-card:hover {
-    border-color: var(--primary-color);
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+  @media (hover: hover) and (pointer: fine) {
+    .action-card:hover {
+      border-color: var(--primary-color);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+    }
   }
 
   .action-icon {
@@ -709,8 +711,10 @@
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-secondary {
@@ -719,8 +723,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-sm {

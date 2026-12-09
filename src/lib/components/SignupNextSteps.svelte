@@ -75,8 +75,10 @@
     cursor: pointer;
   }
 
-  .action:hover {
-    border-color: var(--primary-color);
+  @media (hover: hover) and (pointer: fine) {
+    .action:hover {
+      border-color: var(--primary-color);
+    }
   }
 
   .action.primary {
@@ -85,8 +87,10 @@
     color: white;
   }
 
-  .action.primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .action.primary:hover {
+      background: #0056b3;
+    }
   }
 
   .action:focus-visible {
@@ -109,8 +113,10 @@
     color: var(--text-secondary);
   }
 
-  .other-race:hover strong {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .other-race:hover strong {
+      text-decoration: underline;
+    }
   }
 
   .other-race:focus-visible {

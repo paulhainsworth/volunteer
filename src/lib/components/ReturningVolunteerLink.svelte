@@ -22,7 +22,9 @@
     text-decoration: underline;
   }
 
-  a:hover {
-    color: var(--link-hover);
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      color: var(--link-hover);
+    }
   }
 </style>

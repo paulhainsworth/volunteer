@@ -332,8 +332,10 @@
     text-decoration: underline;
   }
 
-  .member-bio a:hover {
-    color: var(--link-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .member-bio a:hover {
+      color: var(--link-hover);
+    }
   }
 
   .expand-btn {
@@ -357,9 +359,11 @@
     flex-shrink: 0;
   }
 
-  .expand-btn:hover {
-    background: #0056b3;
-    transform: scale(1.1);
+  @media (hover: hover) and (pointer: fine) {
+    .expand-btn:hover {
+      background: #0056b3;
+      transform: scale(1.1);
+    }
   }
 
   .expand-btn:active {
@@ -378,8 +382,10 @@
     text-decoration: underline;
   }
 
-  .member-links a:hover {
-    color: var(--link-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .member-links a:hover {
+      color: var(--link-hover);
+    }
   }
 
   @media (max-width: 768px) {

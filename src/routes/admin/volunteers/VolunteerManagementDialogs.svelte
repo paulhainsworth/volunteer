@@ -872,8 +872,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   /* Modal Styles */
@@ -906,9 +908,11 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .modal-header {
@@ -1022,9 +1026,11 @@
     font-size: 0.9rem;
     text-align: left;
   }
-  .add-volunteer-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .add-volunteer-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
   .add-volunteer-suggestion-chip .name {
     font-weight: 600;
@@ -1057,8 +1063,10 @@
     cursor: pointer;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {

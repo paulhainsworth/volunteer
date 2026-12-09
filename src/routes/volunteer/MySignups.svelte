@@ -925,9 +925,11 @@
     color: var(--danger-text);
   }
 
-  .signup-actions .btn-danger:hover:not(:disabled) {
-    background: var(--danger-surface);
-    color: var(--danger-text);
+  @media (hover: hover) and (pointer: fine) {
+    .signup-actions .btn-danger:hover:not(:disabled) {
+      background: var(--danger-surface);
+      color: var(--danger-text);
+    }
   }
 
   .handoff-pending {
@@ -1001,8 +1003,10 @@
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:active {
@@ -1015,8 +1019,10 @@
     border: 1px solid #6c757d;
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-secondary:active {
@@ -1029,9 +1035,11 @@
     border: 1px solid #dc3545;
   }
 
-  .btn-danger:hover:not(:disabled) {
-    background: #dc3545;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover:not(:disabled) {
+      background: #dc3545;
+      color: white;
+    }
   }
 
   .btn-danger:disabled {
@@ -1069,9 +1077,11 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .modal-close:focus-visible {
@@ -1152,8 +1162,10 @@
     font-weight: 600;
   }
 
-  .btn-contact:hover {
-    background: #138496;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-contact:hover {
+      background: #138496;
+    }
   }
 
   .btn-contact:active {
@@ -1168,8 +1180,10 @@
     font-weight: 600;
   }
 
-  .btn-danger:hover:not(:disabled) {
-    background: #c82333;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover:not(:disabled) {
+      background: #c82333;
+    }
   }
 
   .btn-danger:active:not(:disabled) {
@@ -1190,16 +1204,25 @@
     font-weight: 600;
   }
 
-  .btn-danger-outline:hover {
-    background: #dc3545;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger-outline:hover {
+      background: #dc3545;
+      color: white;
+    }
   }
 
-  .btn-danger-outline:hover:active,
   .btn-danger-outline:active {
     background: #a71d2a;
     border-color: #a71d2a;
     color: white;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger-outline:hover:active {
+      background: #a71d2a;
+      border-color: #a71d2a;
+      color: white;
+    }
   }
 
   /* Contact Leader Modal Specific Styles */
@@ -1285,8 +1308,10 @@
     font-weight: 600;
   }
 
-  .no-leader-notice a:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .no-leader-notice a:hover {
+      text-decoration: underline;
+    }
   }
 
   @media (max-width: 768px) {

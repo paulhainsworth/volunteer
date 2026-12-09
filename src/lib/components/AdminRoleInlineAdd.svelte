@@ -470,8 +470,10 @@
     white-space: nowrap;
   }
 
-  .admin-role-inline-add__button:hover:enabled {
-    background: #00458e;
+  @media (hover: hover) and (pointer: fine) {
+    .admin-role-inline-add__button:hover:enabled {
+      background: #00458e;
+    }
   }
 
   .field input:focus-visible,
@@ -525,10 +527,12 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
   }
 
-  .admin-role-inline-add__suggestion-chip:hover:enabled {
-    border-color: var(--primary-color);
-    box-shadow: 0 4px 12px rgba(13, 110, 253, 0.12);
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .admin-role-inline-add__suggestion-chip:hover:enabled {
+      border-color: var(--primary-color);
+      box-shadow: 0 4px 12px rgba(13, 110, 253, 0.12);
+      transform: translateY(-1px);
+    }
   }
 
   .admin-role-inline-add__suggestion-chip .name {

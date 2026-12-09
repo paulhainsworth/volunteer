@@ -104,8 +104,10 @@
     text-decoration: none;
   }
 
-  .other-shift-list a:hover {
-    border-color: var(--primary-color);
+  @media (hover: hover) and (pointer: fine) {
+    .other-shift-list a:hover {
+      border-color: var(--primary-color);
+    }
   }
 
   .other-shift-name {

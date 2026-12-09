@@ -396,8 +396,10 @@
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-secondary {
@@ -406,8 +408,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .modal-content {
@@ -453,8 +457,10 @@
     padding: 0;
   }
 
-  .modal-close:hover {
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      color: var(--text-primary);
+    }
   }
 
   .email-domain-info {
@@ -555,9 +561,11 @@
     font-size: 0.9rem;
     text-align: left;
   }
-  .add-volunteer-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .add-volunteer-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
   .add-volunteer-suggestion-chip .name {
     font-weight: 600;

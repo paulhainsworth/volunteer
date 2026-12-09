@@ -1005,12 +1005,14 @@
     cursor: pointer;
     font-weight: 500;
     color: var(--text-secondary);
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
-  .view-btn:hover {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .view-btn:hover {
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+    }
   }
 
   .view-btn.active {
@@ -1064,8 +1066,10 @@
     transition: background 0.2s;
   }
 
-  .sort-button:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .sort-button:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .sort-button:focus-visible {
@@ -1088,8 +1092,10 @@
     transition: background 0.2s;
   }
 
-  .table-view tr.clickable-row:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .table-view tr.clickable-row:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .text-center {
@@ -1163,8 +1169,10 @@
     transition: box-shadow 0.2s;
   }
 
-  .volunteer-card:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  @media (hover: hover) and (pointer: fine) {
+    .volunteer-card:hover {
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
   }
 
   .volunteer-header {
@@ -1189,9 +1197,11 @@
     margin-top: 0.25rem;
   }
 
-  .email-link:hover,
-  .phone-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .email-link:hover,
+    .phone-link:hover {
+      text-decoration: underline;
+    }
   }
 
   .emergency-indicator {
@@ -1215,8 +1225,10 @@
     text-decoration: none;
   }
 
-  .emergency-contact a:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .emergency-contact a:hover {
+      text-decoration: underline;
+    }
   }
 
   .phone-display {
@@ -1366,8 +1378,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-warning {
@@ -1376,9 +1390,11 @@
     border: 1px solid #ffc107;
   }
 
-  .btn-warning:hover {
-    background: #ffc107;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-warning:hover {
+      background: #ffc107;
+      color: white;
+    }
   }
 
   .btn-info {
@@ -1387,8 +1403,10 @@
     border: 1px solid var(--info-text);
   }
 
-  .btn-info:hover {
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-info:hover {
+      background: var(--info-surface);
+    }
   }
 
   /* Modal Styles */
@@ -1421,9 +1439,11 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .modal-header {
@@ -1488,9 +1508,11 @@
     font-size: 0.9rem;
     text-align: left;
   }
-  .add-volunteer-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .add-volunteer-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
 
   .modal-actions {
@@ -1511,8 +1533,10 @@
     cursor: pointer;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
