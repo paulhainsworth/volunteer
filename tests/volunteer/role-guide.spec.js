@@ -86,7 +86,7 @@ test('Course Setup shows the leader and public signup information beside each sh
 
   await mapperLink.click();
   const summary = page.locator('.role-summary');
-  await expect(summary).toContainText('Leader: Robin Cho');
+  await expect(summary.locator('.detail', { hasText: 'Leader' })).toContainText('Robin Cho');
   await expect(summary).toContainText('Signed up: No volunteers yet');
 });
 
