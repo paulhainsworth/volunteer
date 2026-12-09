@@ -88,9 +88,15 @@ analyticsTest('sends only allowlisted page views and stops on withdrawal', async
   await page.context().addCookies([
     { name: '_ga', value: 'synthetic', url: origin },
     { name: '_ga_ZYDWGPB1SB', value: 'synthetic', url: origin },
+    // The real Google tag can set its cookies on the parent domain.
+    { name: '_ga', value: 'synthetic', domain: '.berkeleyomnium.com', path: '/' },
+    { name: '_ga_ZYDWGPB1SB', value: 'synthetic', domain: '.berkeleyomnium.com', path: '/' },
   ]);
   await page.getByRole('button', { name: 'Analytics settings' }).click();
+  const reloaded = page.waitForEvent('load');
   await page.getByRole('button', { name: 'Keep analytics off' }).click();
+  // Withdrawing reloads the page so the loaded Google tag stops running.
+  await reloaded;
   expect((await page.context().cookies()).filter(({ name }) => name.startsWith('_ga'))).toEqual([]);
   await page.goto(origin);
   await expect(page.getByRole('button', { name: 'Analytics settings' })).toHaveAttribute('aria-expanded', 'false');

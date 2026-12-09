@@ -39,10 +39,19 @@ export function saveAnalyticsPreference(value) {
   }
 }
 
+// The Google tag can write its cookies on a parent domain, so expire them on
+// this host and on every parent domain up to the registrable one.
+function cookieDomains() {
+  const parts = window.location.hostname.split('.');
+  const domains = [];
+  for (let i = 0; i < parts.length - 1; i += 1) domains.push(parts.slice(i).join('.'));
+  return domains;
+}
+
 export function clearAnalyticsCookies() {
   for (const name of ['_ga', `_ga_${measurementId.slice(2)}`]) {
-    const expired = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Lax`;
-    document.cookie = expired;
+    document.cookie = `${name}=; Max-Age=0; Path=/`;
+    for (const domain of cookieDomains()) document.cookie = `${name}=; Max-Age=0; Path=/; Domain=${domain}`;
   }
 }
 

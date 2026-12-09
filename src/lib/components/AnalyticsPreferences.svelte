@@ -32,8 +32,14 @@
 
     function syncPreference(event) {
       if (event.key !== preferenceKey && event.key !== null) return;
+      const wasGranted = preference === 'granted';
       preference = readAnalyticsPreference();
       if (preference !== 'granted') clearAnalyticsCookies();
+      // Withdrawn in another tab: reload so this tab's Google tag stops too.
+      if (wasGranted && preference !== 'granted') {
+        window.location.reload();
+        return;
+      }
       update();
     }
 
@@ -63,9 +69,15 @@
   }
 
   async function choose(value) {
+    const withdrawing = preference === 'granted' && value !== 'granted';
     preference = saveAnalyticsPreference(value);
     updateAnalytics(eligible && !browserOptOut && preference === 'granted' ? publicAnalyticsPage() : null);
     if (preference !== 'granted') clearAnalyticsCookies();
+    // A loaded Google tag can keep sending its own events, so reload to unload it.
+    if (withdrawing) {
+      window.location.reload();
+      return;
+    }
     const returnFocus = settingsOpen ? settingsButton : document.getElementById('main-content');
     settingsOpen = false;
     await tick();
