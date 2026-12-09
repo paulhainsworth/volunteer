@@ -147,8 +147,10 @@ a {
   transition: color 0.2s;
 }
 
-a:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration: underline;
+  }
 }
 
 /* Smooth transitions for theme changes */

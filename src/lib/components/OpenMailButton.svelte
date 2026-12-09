@@ -27,8 +27,10 @@
     text-decoration: none;
   }
 
-  .open-mail:hover {
-    filter: brightness(1.1);
+  @media (hover: hover) and (pointer: fine) {
+    .open-mail:hover {
+      filter: brightness(1.1);
+    }
   }
 
   .open-mail:focus-visible {

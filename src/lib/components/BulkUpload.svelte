@@ -347,9 +347,11 @@
     color: var(--text-muted);
   }
 
-  .file-label:hover {
-    border-color: var(--primary-color);
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .file-label:hover {
+      border-color: var(--primary-color);
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-clear {
@@ -362,8 +364,10 @@
     font-weight: 600;
   }
 
-  .btn-clear:hover {
-    background: #c82333;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-clear:hover {
+      background: #c82333;
+    }
   }
 
   .parsing {
@@ -494,8 +498,10 @@
     border-bottom: 1px solid var(--border-color);
   }
 
-  tr:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    tr:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .preview-desc {
@@ -533,8 +539,10 @@
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
@@ -548,8 +556,10 @@
     border: 1px solid #6c757d;
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 </style>
 

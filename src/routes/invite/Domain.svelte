@@ -285,8 +285,10 @@
     transition: all 0.2s ease;
   }
 
-  .share-btn:hover {
-    background: rgba(0, 123, 255, 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    .share-btn:hover {
+      background: rgba(0, 123, 255, 0.08);
+    }
   }
 
   .view-all {
@@ -430,8 +432,10 @@
     color: white;
   }
 
-  .btn-primary:hover {
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      transform: translateY(-1px);
+    }
   }
 
   .btn-secondary {

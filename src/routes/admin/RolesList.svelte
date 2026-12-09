@@ -1676,8 +1676,10 @@ import {
     text-align: left;
   }
 
-  .leaders-table tbody tr:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .leaders-table tbody tr:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .leader-contact {
@@ -1714,9 +1716,11 @@ import {
     font-size: 0.85rem;
     text-align: left;
   }
-  .leader-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .leader-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
   .leader-suggestion-chip .name {
     font-weight: 600;
@@ -1765,8 +1769,10 @@ import {
     text-decoration: none;
   }
 
-  .leader-contact a:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .leader-contact a:hover {
+      text-decoration: underline;
+    }
   }
 
   .leader-phone {
@@ -1801,8 +1807,10 @@ import {
     padding: 0 0.25rem;
     opacity: 0.8;
   }
-  .leader-add-success-dismiss:hover {
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .leader-add-success-dismiss:hover {
+      opacity: 1;
+    }
   }
   .leader-add-success-banner--warn {
     background: var(--warning-surface);
@@ -1888,8 +1896,10 @@ import {
     border-bottom: 1px solid var(--border-color);
   }
 
-  tr:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    tr:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .role-desc {
@@ -1914,8 +1924,10 @@ import {
     user-select: none;
   }
 
-  .role-name-cell:hover {
-    opacity: 0.8;
+  @media (hover: hover) and (pointer: fine) {
+    .role-name-cell:hover {
+      opacity: 0.8;
+    }
   }
 
   .expand-arrow {
@@ -1993,8 +2005,10 @@ import {
     font-size: 0.85rem;
   }
 
-  .volunteer-email:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .volunteer-email:hover {
+      text-decoration: underline;
+    }
   }
 
   .volunteer-phone {
@@ -2066,8 +2080,10 @@ import {
     transition: color 0.15s;
   }
 
-  .featured-toggle:hover {
-    color: #ffc107;
+  @media (hover: hover) and (pointer: fine) {
+    .featured-toggle:hover {
+      color: #ffc107;
+    }
   }
 
   .featured-toggle.featured {
@@ -2150,8 +2166,10 @@ import {
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-secondary {
@@ -2160,8 +2178,10 @@ import {
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-info {
@@ -2169,8 +2189,10 @@ import {
     color: white;
   }
 
-  .btn-info:hover {
-    background: #065d6b;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-info:hover {
+      background: #065d6b;
+    }
   }
 
   .btn-danger {
@@ -2179,9 +2201,11 @@ import {
     border: 1px solid #dc3545;
   }
 
-  .btn-danger:hover {
-    background: #dc3545;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover {
+      background: #dc3545;
+      color: white;
+    }
   }
 
   .form-actions--edit-footer {

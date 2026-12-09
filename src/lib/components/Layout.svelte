@@ -294,9 +294,14 @@
     height: 44px;
   }
 
-  .mobile-menu-btn:hover,
   .mobile-menu-btn[aria-expanded="true"] {
     background: var(--bg-tertiary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .mobile-menu-btn:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .nav-brand-link:focus-visible,
@@ -332,9 +337,14 @@
     transition: background 0.2s;
   }
 
-  .nav-link:hover,
   .nav-link[aria-current="page"] {
     background: var(--bg-tertiary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .nav-link:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .nav-user {
@@ -358,9 +368,11 @@
     transition: opacity 0.2s;
   }
 
-  .user-email:hover {
-    opacity: 1;
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .user-email:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
   }
 
   .btn-link {
@@ -397,9 +409,11 @@
     height: 44px;
   }
 
-  .theme-toggle:hover {
-    background: var(--bg-primary);
-    transform: scale(1.05);
+  @media (hover: hover) and (pointer: fine) {
+    .theme-toggle:hover {
+      background: var(--bg-primary);
+      transform: scale(1.05);
+    }
   }
 
   .theme-toggle:active {

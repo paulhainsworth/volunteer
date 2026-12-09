@@ -342,8 +342,10 @@
     word-break: break-all;
   }
 
-  .contact-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .contact-link:hover {
+      text-decoration: underline;
+    }
   }
 
   :global([data-theme='dark']) .contact-link {

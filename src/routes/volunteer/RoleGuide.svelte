@@ -612,8 +612,10 @@
     font-weight: 600;
   }
 
-  .job:hover .job-name {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .job:hover .job-name {
+      text-decoration: underline;
+    }
   }
 
   .job-meta {
@@ -744,8 +746,10 @@
     cursor: pointer;
   }
 
-  .primary-action:hover {
-    background: var(--primary-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .primary-action:hover {
+      background: var(--primary-hover);
+    }
   }
 
   .external {
@@ -1018,8 +1022,10 @@
     text-decoration: none;
   }
 
-  .shift-list a:hover {
-    border-color: var(--primary-color);
+  @media (hover: hover) and (pointer: fine) {
+    .shift-list a:hover {
+      border-color: var(--primary-color);
+    }
   }
 
   .shift-name {

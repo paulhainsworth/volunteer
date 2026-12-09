@@ -1046,10 +1046,12 @@ Berkeley Omnium Volunteer Team`;
     transition: all 0.2s;
   }
 
-  .btn-merge:hover {
-    background: var(--primary-button-bg);
-    color: white;
-    border-color: var(--primary-color);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-merge:hover {
+      background: var(--primary-button-bg);
+      color: white;
+      border-color: var(--primary-color);
+    }
   }
 
   input[type="text"],
@@ -1093,8 +1095,10 @@ Berkeley Omnium Volunteer Team`;
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
@@ -1108,8 +1112,10 @@ Berkeley Omnium Volunteer Team`;
     margin-top: 0.5rem;
   }
 
-  .btn-secondary:hover {
-    background: #5a6268;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: #5a6268;
+    }
   }
 
   .btn-template {

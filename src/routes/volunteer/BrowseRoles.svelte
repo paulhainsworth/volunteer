@@ -1748,9 +1748,14 @@
     transition: background-color 0.2s;
   }
 
-  .domain-header.clickable:hover,
   .domain-header.clickable:active {
     background: var(--bg-secondary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .domain-header.clickable:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .domain-header.clickable:focus-visible {
@@ -1849,10 +1854,12 @@
     gap: 1rem;
   }
 
-  .role-card.compact:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    border-color: var(--primary-color);
+  @media (hover: hover) and (pointer: fine) {
+    .role-card.compact:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      border-color: var(--primary-color);
+    }
   }
 
   .role-main {
@@ -2054,8 +2061,10 @@
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
@@ -2069,8 +2078,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-outline {
@@ -2084,9 +2095,11 @@
     transition: background 0.2s, border-color 0.2s;
   }
 
-  .btn-outline:hover {
-    background: var(--bg-secondary);
-    border-color: var(--input-border);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-outline:hover {
+      background: var(--bg-secondary);
+      border-color: var(--input-border);
+    }
   }
 
   .copy-message {
@@ -2129,8 +2142,10 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .modal-close:focus-visible {

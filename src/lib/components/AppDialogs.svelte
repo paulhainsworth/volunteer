@@ -183,8 +183,10 @@
     line-height: 1;
   }
 
-  .toast-close:hover {
-    background: rgb(0 0 0 / 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    .toast-close:hover {
+      background: rgb(0 0 0 / 0.08);
+    }
   }
 
   .toast-close:focus-visible,

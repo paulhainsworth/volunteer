@@ -418,8 +418,10 @@
     box-shadow: 0 4px 14px rgba(26, 86, 176, 0.35);
   }
 
-  .btn-signup:hover {
-    filter: brightness(1.06);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-signup:hover {
+      filter: brightness(1.06);
+    }
   }
 
   .btn-signup:focus-visible {
@@ -607,8 +609,10 @@
     cursor: pointer;
   }
 
-  .btn-submit:hover:not(:disabled) {
-    filter: brightness(1.05);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-submit:hover:not(:disabled) {
+      filter: brightness(1.05);
+    }
   }
 
   .btn-submit:disabled {

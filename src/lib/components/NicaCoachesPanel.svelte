@@ -751,8 +751,10 @@
     font-size: 0.9rem;
   }
 
-  .btn-danger-outline:hover:not(:disabled) {
-    background: var(--danger-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger-outline:hover:not(:disabled) {
+      background: var(--danger-surface);
+    }
   }
 
   .btn-danger-outline:disabled {
