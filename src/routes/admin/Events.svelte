@@ -34,7 +34,7 @@
     loadError = '';
     const { data, error } = await supabase
       .from('events')
-      .select('id, slug, name, status, event_owners(profile_id, profiles(first_name, last_name, email)), volunteer_roles(count), volunteer_leader_domains(count)')
+      .select('id, slug, name, status, domain, domain_status, event_owners(profile_id, profiles(first_name, last_name, email)), volunteer_roles(count), volunteer_leader_domains(count)')
       .order('created_at', { ascending: true });
     if (error) {
       loadError = 'Could not load events. Try again.';
@@ -162,7 +162,7 @@
             <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
           </div>
           <p class="slug">Short name: <code>{event.slug}</code> · <a href={`#/events/${event.id}`}>Manage<span class="visually-hidden"> {event.name}</span></a></p>
-          <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
+          <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams{#if event.domain}{' · '}{event.domain} ({event.domain_status === 'connected' ? 'connected' : 'waiting for DNS'}){/if}</p>
           {#if canCopyInto(event)}
             <button type="button" class="btn" disabled={copyingEventId === event.id} on:click={() => copyIntoEvent(event)}>
               {copyingEventId === event.id ? 'Copying…' : 'Copy Berkeley Omnium’s shifts and teams'}
