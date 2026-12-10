@@ -7,6 +7,7 @@
   import EventTeams from './EventTeams.svelte';
   import EventShifts from './EventShifts.svelte';
   import EventRoster from './EventRoster.svelte';
+  import EventDomain from './EventDomain.svelte';
 
   export let params = {};
 
@@ -56,7 +57,7 @@
     const [eventResult, waiverResult] = await Promise.all([
       supabase
         .from('events')
-        .select('id, name, status, volunteer_roles(count), volunteer_leader_domains(count)')
+        .select('id, name, status, domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
         .eq('id', params.id)
         .maybeSingle(),
       supabase.from('waiver_settings').select('waiver_text, version, updated_at').eq('event_id', params.id).maybeSingle(),
@@ -137,6 +138,10 @@
     <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
     {#if event.status !== 'live'}
       <p class="muted">Draft events are not shown to volunteers yet.</p>
+    {/if}
+
+    {#if !isOmnium}
+      <EventDomain {event} on:change={(change) => (event = { ...event, ...change.detail })} />
     {/if}
 
     <section aria-labelledby="waiver-heading">

@@ -82,6 +82,7 @@ test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page,
   await expect(page.getByLabel('Waiver text')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Roles' }).last()).toHaveAttribute('href', '#/admin/roles');
   await expect(page.getByLabel('Shift name')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Domain' })).toHaveCount(0);
 });
 
 test('an owner adds, edits and deletes their event’s teams and shifts, and a shift with signups stays', async ({ page, backend }) => {
@@ -260,5 +261,64 @@ test('an owner sees who is confirmed for each shift and downloads the list safel
     '"Shift","Date","Time","First name","Last name","Email","Phone"',
     expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","Riley","Rider","riley@example.invalid","510-555-0100"$/),
     expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","'=HYPERLINK\(""x""\)","Quote""d","q@example.invalid",""$/),
+  ]);
+});
+
+test('an owner connects a domain, sees the DNS records to set, checks it and disconnects it', async ({ page, backend }) => {
+  const records = [
+    { type: 'CNAME', name: 'volunteer', value: 'abc.vercel-dns-017.com' },
+    { type: 'TXT', name: '_vercel', value: 'vc-domain-verify=abc' },
+  ];
+  const requests = [];
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [{ ...club, domain: null, domain_status: 'none', domain_dns: [] }]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.handle('POST', '/functions/v1/manage-event-domain', (request) => {
+    const body = request.postDataJSON();
+    requests.push(body);
+    if (body.domain === 'volunteer.berkeleyomnium.com') {
+      return { status: 400, body: { error: 'That domain belongs to Berkeley Omnium or our hosting. Use your club’s own domain.' } };
+    }
+    if (body.action === 'connect') return { body: { domain: 'volunteer.club.example', status: 'pending', records } };
+    if (body.action === 'check') return { body: { domain: 'volunteer.club.example', status: 'connected', records: records.slice(0, 1) } };
+    return { body: { domain: null, status: 'none', records: [] } };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const section = page.getByRole('region', { name: 'Domain' });
+  await section.getByLabel('Your domain').fill('volunteer.berkeleyomnium.com');
+  await section.getByRole('button', { name: 'Connect domain' }).click();
+  await expect(section.getByRole('alert')).toHaveText('That domain belongs to Berkeley Omnium or our hosting. Use your club’s own domain.');
+
+  await section.getByLabel('Your domain').fill('https://Volunteer.Club.Example/');
+  await section.getByRole('button', { name: 'Connect domain' }).click();
+  await expect(section.getByRole('status')).toHaveText('volunteer.club.example isn’t pointing at the site yet. Set the records below, then check again.');
+  await expect(section.getByText('Waiting for DNS')).toBeVisible();
+  const rows = section.getByRole('row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toHaveText(/CNAME\s*volunteer\s*abc\.vercel-dns-017\.com/);
+  await expect(rows.nth(2)).toHaveText(/TXT\s*_vercel\s*vc-domain-verify=abc/);
+
+  await section.getByRole('button', { name: 'Check again' }).click();
+  await expect(section.getByRole('status')).toHaveText('volunteer.club.example is connected.');
+  await expect(section.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(section.getByRole('table')).toHaveCount(0);
+
+  await section.getByRole('button', { name: 'Disconnect' }).click();
+  await section.getByRole('button', { name: 'Keep domain' }).click();
+  await section.getByRole('button', { name: 'Disconnect' }).click();
+  await section.getByRole('button', { name: 'Confirm disconnect volunteer.club.example' }).click();
+  await expect(section.getByRole('status')).toHaveText('The domain was disconnected.');
+  await expect(section.getByLabel('Your domain')).toHaveValue('');
+
+  expect(requests).toEqual([
+    { eventId: club.id, action: 'connect', domain: 'volunteer.berkeleyomnium.com' },
+    { eventId: club.id, action: 'connect', domain: 'https://Volunteer.Club.Example/' },
+    { eventId: club.id, action: 'check' },
+    { eventId: club.id, action: 'disconnect' },
   ]);
 });
