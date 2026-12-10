@@ -74,3 +74,9 @@ Gives `waiver_settings` and `volunteer_season` one row per event (Berkeley Omniu
 **File:** `20261211100000_add_event_template_copy.sql`
 
 Adds `copy_event_template(uuid)`, which an administrator or the event's owner calls to give an empty draft event a copy of Berkeley Omnium's teams and current-season shifts. Copies get new ids, no leaders, and shifts point at the copied teams; Berkeley Omnium rows are only read. It refuses Berkeley Omnium itself, live events and events that already have shifts or teams. Team names become unique per event instead of across all events. Visitors who are not signed in see shifts and teams of live events only, so a draft stays private. Apply it before deploying the frontend that calls it.
+
+## Event waiver editor
+
+**File:** `20261211110000_add_save_event_waiver.sql`
+
+Adds `save_event_waiver(uuid, text)`, which an administrator or the event's owner calls from the event page to set the event's own waiver text. The first save creates the event's `waiver_settings` row at version 1; each changed text raises the version, and saving the same text keeps it. It refuses Berkeley Omnium's waiver, blank text and text over 50,000 characters. Apply it before deploying the frontend that calls it.

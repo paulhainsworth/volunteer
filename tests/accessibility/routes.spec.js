@@ -23,6 +23,8 @@ const routes = [
   { path: '/admin/volunteers', account: 'admin', ready: profile.email },
   { path: '/admin/domains', account: 'admin', ready: 'No domains yet' },
   { path: '/admin/events', account: 'admin', ready: 'Create an event' },
+  { path: '/events', account: 'admin', ready: 'Berkeley Omnium' },
+  { path: '/events/:id', account: 'admin', ready: 'Waiver text' },
   { path: '/admin/communications', account: 'admin', ready: 'Communications' },
 ];
 
@@ -52,6 +54,12 @@ for (const theme of ['light', 'dark']) {
         id: 'b0000000-0000-4000-8000-000000000001', slug: 'berkeley-omnium', name: 'Berkeley Omnium', status: 'live',
         event_owners: [{ profile_id: 'fixture-owner', profiles: { first_name: 'Olive', last_name: 'Owner', email: 'olive@example.invalid' } }],
       }]);
+
+      if (path === '/events/:id') {
+        backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+        backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'draft', volunteer_roles: [{ count: 2 }], volunteer_leader_domains: [{ count: 1 }] }]);
+        backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1 }]);
+      }
 
       if (account) {
         await signInFixture(page, backend, account);

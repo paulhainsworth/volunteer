@@ -1,0 +1,223 @@
+<script>
+  import { onMount } from 'svelte';
+  import { replace } from 'svelte-spa-router';
+  import { auth } from '../../lib/stores/auth';
+  import { supabase } from '../../lib/supabaseClient';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
+
+  export let params = {};
+
+  let event = null;
+  let loading = true;
+  let loadError = '';
+  let unavailable = false;
+
+  let waiver = null;
+  let waiverDraft = '';
+  let saving = false;
+  let saveMessage = '';
+  let saveError = '';
+
+  $: isOmnium = event?.id === BERKELEY_OMNIUM_EVENT_ID;
+  $: waiverChanged = waiverDraft.trim() !== (waiver?.waiver_text ?? '');
+
+  onMount(async () => {
+    const session = await auth.ensureAdminRouteReady();
+    if (!session.user) {
+      replace('/auth/login');
+      return;
+    }
+    await loadEvent();
+  });
+
+  async function loadEvent() {
+    loading = true;
+    loadError = '';
+    unavailable = false;
+    // The database decides who manages an event: administrators and that event's owners.
+    const allowed = await supabase.rpc('can_manage_event', { p_event: params.id });
+    if (allowed.error) {
+      loadError = 'Could not load this event. Try again.';
+      loading = false;
+      return;
+    }
+    if (allowed.data !== true) {
+      unavailable = true;
+      loading = false;
+      return;
+    }
+    const [eventResult, waiverResult] = await Promise.all([
+      supabase
+        .from('events')
+        .select('id, name, status, volunteer_roles(count), volunteer_leader_domains(count)')
+        .eq('id', params.id)
+        .maybeSingle(),
+      supabase.from('waiver_settings').select('waiver_text, version, updated_at').eq('event_id', params.id).maybeSingle(),
+    ]);
+    if (eventResult.error || waiverResult.error) {
+      loadError = 'Could not load this event. Try again.';
+    } else if (!eventResult.data) {
+      unavailable = true;
+    } else {
+      event = eventResult.data;
+      waiver = waiverResult.data;
+      waiverDraft = waiver?.waiver_text ?? '';
+    }
+    loading = false;
+  }
+
+  async function saveWaiver() {
+    if (saving) return;
+    saveMessage = '';
+    saveError = '';
+    if (!waiverDraft.trim()) {
+      saveError = 'Enter the waiver text volunteers will sign.';
+      return;
+    }
+    saving = true;
+    const { data: version, error } = await supabase.rpc('save_event_waiver', { p_event_id: event.id, p_waiver_text: waiverDraft });
+    saving = false;
+    if (error) {
+      saveError = 'Could not save the waiver. Try again.';
+      return;
+    }
+    waiver = { ...waiver, waiver_text: waiverDraft.trim(), version };
+    waiverDraft = waiver.waiver_text;
+    saveMessage = `Waiver saved as version ${version}.`;
+  }
+
+  const countOf = (rows) => rows?.[0]?.count ?? 0;
+</script>
+
+<div class="manage-event">
+  {#if loading}
+    <p role="status">Loading the event…</p>
+  {:else if loadError}
+    <p class="error" role="alert">{loadError}</p>
+    <button type="button" class="btn" on:click={loadEvent}>Retry</button>
+  {:else if unavailable}
+    <h1>Event not available</h1>
+    <p>This event doesn’t exist or you don’t manage it. <a href="#/events">See your events</a>.</p>
+  {:else}
+    <p class="back"><a href="#/events">My events</a></p>
+    <div class="event-heading">
+      <h1>{event.name}</h1>
+      <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
+    </div>
+    <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
+    {#if event.status !== 'live'}
+      <p class="muted">Draft events are not shown to volunteers yet.</p>
+    {/if}
+
+    <section aria-labelledby="waiver-heading">
+      <h2 id="waiver-heading">Volunteer waiver</h2>
+      {#if isOmnium}
+        <p>Berkeley Omnium’s waiver is managed separately and isn’t changed here.</p>
+      {:else}
+        <p class="muted" id="waiver-hint">
+          Volunteers sign this text before their shift. Saving a change creates a new version, and volunteers who signed an earlier version sign again.
+        </p>
+        <p class="muted">{waiver ? `Current version: ${waiver.version}` : 'No waiver saved yet.'}</p>
+        <form on:submit|preventDefault={saveWaiver}>
+          <label for="waiver-text">Waiver text</label>
+          <textarea id="waiver-text" rows="14" maxlength="50000" aria-describedby="waiver-hint" bind:value={waiverDraft} disabled={saving}></textarea>
+          <button class="btn" type="submit" disabled={saving || !waiverChanged}>{saving ? 'Saving…' : 'Save waiver'}</button>
+        </form>
+        {#if saveMessage}<p class="success" role="status">{saveMessage}</p>{/if}
+        {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+      {/if}
+    </section>
+  {/if}
+</div>
+
+<style>
+  .manage-event {
+    max-width: 52rem;
+    margin: 0 auto;
+  }
+
+  .back {
+    margin: 0 0 0.5rem;
+  }
+
+  .event-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+
+  .muted {
+    color: var(--text-muted);
+  }
+
+  .status {
+    flex-shrink: 0;
+    padding: 0.125rem 0.625rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+  }
+
+  .status.live {
+    color: var(--success-text);
+  }
+
+  section {
+    margin-top: 1.5rem;
+    padding: clamp(1rem, 4vw, 1.5rem);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+  }
+
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.25rem;
+  }
+
+  label {
+    display: block;
+    font-weight: 600;
+  }
+
+  textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0.375rem 0 1rem;
+    padding: 0.65rem;
+    border: 1px solid var(--input-border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    line-height: 1.5;
+  }
+
+  .btn {
+    background: #0056b3;
+    color: #fff;
+    border: 0;
+    border-radius: 6px;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .btn:disabled {
+    opacity: 0.65;
+  }
+
+  .error {
+    color: var(--danger-text);
+  }
+
+  .success {
+    color: var(--success-text);
+  }
+</style>

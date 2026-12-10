@@ -161,7 +161,7 @@
             <h2>{event.name}</h2>
             <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
           </div>
-          <p class="slug">Short name: <code>{event.slug}</code></p>
+          <p class="slug">Short name: <code>{event.slug}</code> · <a href={`#/events/${event.id}`}>Manage<span class="visually-hidden"> {event.name}</span></a></p>
           <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
           {#if canCopyInto(event)}
             <button type="button" class="btn" disabled={copyingEventId === event.id} on:click={() => copyIntoEvent(event)}>
@@ -229,6 +229,10 @@
   .hint,
   .slug {
     color: var(--text-muted);
+  }
+
+  .slug a {
+    text-decoration: underline;
   }
 
   .slug,
