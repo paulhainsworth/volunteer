@@ -18,6 +18,8 @@ const titles = {
   '/invite/:domainId': 'Join a volunteer team',
   '/leader': 'My roles',
   '/admin': 'Dashboard',
+  '/events': 'My events',
+  '/events/:id': 'Manage event',
   '/contacts': 'Event directory',
   '/privacy': 'Privacy notice',
 };

@@ -97,6 +97,8 @@ export const test = base.extend({
       ['POST /rest/v1/rpc/get_my_shift_name_sharing', () => ({ body: [] })],
       ['POST /rest/v1/rpc/get_my_teammate_shifts', () => ({ body: [] })],
       ['GET /rest/v1/volunteer_season', () => ({ body: [{ active_year: null }] })],
+      // The navigation shows My Events to people who own an event.
+      ['GET /rest/v1/event_owners', () => ({ body: [] })],
       // An empty table means the site shows its default race-day meeting points.
       ['GET /rest/v1/race_meeting_points', () => ({ body: [] })],
     ]);

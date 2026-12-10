@@ -1603,3 +1603,57 @@ test('a new event starts from a copy of Berkeley Omnium without changing it, and
     'anon-teams|0',
   ]);
 });
+
+test('an event owner writes their own event’s waiver, and Berkeley Omnium’s waiver is never changed', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, otherOwner, clubEvent, otherEvent] = ['d01', 'd02', 'd03', 'd11', 'd12'].map(id);
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'ew-admin@example.invalid', '{}'),
+      ('${owner}', 'ew-owner@example.invalid', '{}'),
+      ('${otherOwner}', 'ew-other@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name) VALUES ('${clubEvent}', 'waiver-club', 'Waiver Club'), ('${otherEvent}', 'other-club', 'Other Club');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}'), ('${otherEvent}', '${otherOwner}');
+    CREATE TEMP TABLE omnium_before AS SELECT waiver_text, version FROM public.waiver_settings WHERE event_id = '${omnium}';
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'first|' || public.save_event_waiver('${clubEvent}', '  Club waiver v1  ');
+    SELECT 'same-text|' || public.save_event_waiver('${clubEvent}', 'Club waiver v1');
+    SELECT 'changed|' || public.save_event_waiver('${clubEvent}', 'Club waiver v2');
+    ${refused('other-event', `public.save_event_waiver('${otherEvent}', 'Not mine')`)}
+    ${refused('omnium-by-owner', `public.save_event_waiver('${omnium}', 'Hijack')`)}
+    ${refused('blank', `public.save_event_waiver('${clubEvent}', '   ')`)}
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium-by-admin', `public.save_event_waiver('${omnium}', 'Replace')`)}
+    SELECT 'admin|' || public.save_event_waiver('${otherEvent}', 'Other waiver');
+    RESET ROLE;
+
+    SELECT 'club-row|' || waiver_text || '|' || version || '|' || (id > 1) FROM public.waiver_settings WHERE event_id = '${clubEvent}';
+    SELECT 'omnium-unchanged|' || (SELECT (o.waiver_text, o.version) = (w.waiver_text, w.version)
+      FROM omnium_before o, public.waiver_settings w WHERE w.event_id = '${omnium}');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'first|1',
+    'same-text|1',
+    'changed|2',
+    'other-event|refused',
+    'omnium-by-owner|refused',
+    'blank|refused',
+    'omnium-by-admin|refused',
+    'admin|1',
+    'club-row|Club waiver v2|2|true',
+    'omnium-unchanged|true',
+  ]);
+});

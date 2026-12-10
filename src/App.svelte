@@ -73,6 +73,8 @@
     '/admin/volunteers/season': load(() => import('./routes/admin/SeasonRollover.svelte')),
     '/admin/domains': load(() => import('./routes/admin/Domains.svelte')),
     '/admin/events': load(() => import('./routes/admin/Events.svelte')),
+    '/events': load(() => import('./routes/events/MyEvents.svelte')),
+    '/events/:id': load(() => import('./routes/events/ManageEvent.svelte')),
     '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
     '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
     '/board': load(() => import('./routes/Board.svelte')),

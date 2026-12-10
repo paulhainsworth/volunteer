@@ -1,11 +1,29 @@
 <script>
   import AnalyticsPreferences from './AnalyticsPreferences.svelte';
   import { auth } from '../stores/auth';
+  import { supabase } from '../supabaseClient';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
   import { onMount, tick } from 'svelte';
 
   const currentYear = new Date().getFullYear();
+
+  // Event owners get a My Events link. Administrators reach every event from Events instead.
+  let ownsEvents = false;
+  let ownershipCheckedFor = null;
+  $: checkOwnership($auth.user && !$auth.isAdmin ? $auth.user.id : null);
+
+  async function checkOwnership(userId) {
+    if (userId === ownershipCheckedFor) return;
+    ownershipCheckedFor = userId;
+    ownsEvents = false;
+    if (!userId) return;
+    const { data } = await supabase.from('event_owners').select('event_id').eq('profile_id', userId).limit(1);
+    if (ownershipCheckedFor !== userId) return;
+    ownsEvents = (data?.length ?? 0) > 0;
+    await tick();
+    fitNav();
+  }
 
   $: isKidsLanding = $location === '/kids';
   $: themeLabel = $theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
@@ -136,10 +154,16 @@
             <a href={navHref('/admin/communications')} class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
             <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
           {:else if $auth.profile?.role === 'volunteer_leader'}
+            {#if ownsEvents}
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
             <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
             <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
             <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {:else}
+            {#if ownsEvents}
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
             <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
             <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {/if}
