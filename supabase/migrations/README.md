@@ -50,3 +50,9 @@ Adds `shift_handoffs` with `create_shift_handoff`, `cancel_shift_handoff`, `get_
 **File:** `20261207000000_add_copy_volunteer_shifts.sql`
 
 Adds `copy_volunteer_shifts(jsonb)`, which administrators call from **Users → Season rollover** to copy a past season's shifts. It inserts all rows in one transaction under an advisory lock, skips shifts that already exist with the same name, date or month, and start time, and sets `id`, `created_by`, and timestamps on the server. Apply it before deploying the frontend that calls it. See [season rollover](../../docs/operations.md#start-a-new-volunteer-roster-year).
+
+## Events
+
+**File:** `20261210120000_add_events.sql`
+
+Adds `events` (with Berkeley Omnium as the first, live event) and `event_owners`, and an `event_id` on `volunteer_roles`, `volunteer_leader_domains` and `race_meeting_points`. Existing rows and any insert without an event go to Berkeley Omnium, so current screens and functions are unchanged. Owners get new permissive policies limited to their own events; no existing policy changes. Only administrators can create events or add owners. It needs no function redeploy or frontend change.
