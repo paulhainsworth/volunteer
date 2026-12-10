@@ -48,6 +48,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
   for (const path of ['/#/roles', '/#/admin', '/#/kids']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
   }
 });
 

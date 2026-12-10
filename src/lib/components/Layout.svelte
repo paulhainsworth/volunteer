@@ -26,7 +26,8 @@
     fitNav();
   }
 
-  $: isKidsLanding = $location === '/kids';
+  // The kids page is Berkeley Omnium's; on an event's site /kids is just its shift list.
+  $: isKidsLanding = $siteEvent.isOmnium && $location === '/kids';
   $: themeLabel = $theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
   let showMobileMenu = false;
