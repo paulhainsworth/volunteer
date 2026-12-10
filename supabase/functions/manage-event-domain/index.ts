@@ -30,8 +30,9 @@ serve(async (req) => {
     const vercelToken = Deno.env.get('VERCEL_TOKEN')
     const vercelProject = Deno.env.get('VERCEL_PROJECT_ID')
     const vercelTeam = Deno.env.get('VERCEL_TEAM_ID')
-    const managementToken = Deno.env.get('SUPABASE_MANAGEMENT_TOKEN')
-    const projectRef = Deno.env.get('SUPABASE_PROJECT_REF') || new URL(supabaseUrl).hostname.split('.')[0]
+    // Supabase reserves the SUPABASE_ prefix for its own secrets, so the account token has another name.
+    const managementToken = Deno.env.get('AUTH_MANAGEMENT_TOKEN')
+    const projectRef = new URL(supabaseUrl).hostname.split('.')[0]
     const admin = createClient(supabaseUrl, serviceKey)
 
     const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { Authorization: authHeader, apikey: serviceKey } })
