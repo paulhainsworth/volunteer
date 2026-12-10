@@ -4,6 +4,7 @@ import { fetchEmergencyContacts } from '../profileAccess';
 import { withSupabaseReadTimeout } from '../utils/withTimeout';
 import { isArchivedShift, readVolunteerSeason } from '../volunteerSeason';
 import { calculateDuration } from '../utils/timeDisplay';
+import { BERKELEY_OMNIUM_EVENT_ID } from '../events';
 
 const roster = writable({ activeYear: null, active: [], archived: [] });
 export const archivedVolunteers = derived(roster, ($roster) => $roster.archived);
@@ -43,6 +44,8 @@ function createVolunteersStore() {
               parent_signed_at
             )
           `)
+          // Only waivers signed for Berkeley Omnium count on its roster and reminders.
+          .eq('waivers.event_id', BERKELEY_OMNIUM_EVENT_ID)
           .order('last_name', { ascending: true }),
         'volunteers.fetchVolunteers'
       )]);

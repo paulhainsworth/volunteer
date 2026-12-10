@@ -17,6 +17,7 @@ function createWaiverStore() {
         () => supabase
           .from('waiver_settings')
           .select('*')
+          .eq('id', 1)
           .single(),
         'waiver.fetchCurrentWaiver'
       );

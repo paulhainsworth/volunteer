@@ -1365,3 +1365,124 @@ test('an event owner manages only their own event, and everyone else keeps today
     'grants|false|false|false|false',
   ]);
 });
+
+test('a second event gets its own waiver and season without changing Berkeley Omnium', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [owner, volunteer, clubEvent, clubShift, oldClubShift, omniumShift] =
+    ['c01', 'c02', 'c11', 'c21', 'c22', 'c23'].map(id);
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.volunteer_roles, public.signups, public.waiver_settings, public.waivers TO authenticated;
+    GRANT SELECT ON public.volunteer_roles TO anon;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${owner}', 'ws-owner@example.invalid', '{}'),
+      ('${volunteer}', 'ws-volunteer@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000c03', 'ws-admin@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE email = 'ws-admin@example.invalid';
+    UPDATE public.volunteer_season SET active_year = 2099 WHERE id = 1;
+    SELECT 'omnium-rows|' || (SELECT string_agg(id || '/' || (event_id = 'b0000000-0000-4000-8000-000000000001'), ',') FROM public.waiver_settings)
+      || '|' || (SELECT string_agg(id || '/' || (event_id = 'b0000000-0000-4000-8000-000000000001'), ',') FROM public.volunteer_season);
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${clubEvent}', 'club-crit-ws', 'Club Crit', 'live');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}');
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version)
+      SELECT '${clubEvent}', 'Club waiver', version FROM public.waiver_settings WHERE id = 1;
+    INSERT INTO public.volunteer_season (event_id, active_year) VALUES ('${clubEvent}', 2098);
+    SELECT 'new-ids|' || (SELECT id FROM public.waiver_settings WHERE event_id = '${clubEvent}')
+      || '|' || (SELECT id FROM public.volunteer_season WHERE event_id = '${clubEvent}');
+    SELECT 'app-waiver-read|' || count(*) || '|' || bool_and(event_id = 'b0000000-0000-4000-8000-000000000001')
+      FROM public.waiver_settings WHERE id = 1;
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id) VALUES
+      ('${clubShift}', 'Club 2098 shift', '2098-06-01', 2, '${clubEvent}'),
+      ('${oldClubShift}', 'Club 2097 shift', '2097-06-01', 2, '${clubEvent}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total) VALUES
+      ('${omniumShift}', 'Omnium 2098 shift', '2098-06-01', 2);
+
+    SET LOCAL ROLE anon;
+    SELECT 'anon-shifts|' || string_agg(name, ',' ORDER BY name) FROM public.volunteer_roles
+      WHERE id IN ('${clubShift}', '${oldClubShift}', '${omniumShift}');
+    RESET ROLE;
+
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${volunteer}', '${clubShift}', 'confirmed');
+    SELECT 'club-current-signup|ok';
+    DO $$ BEGIN
+      BEGIN
+        INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${volunteer}', '${omniumShift}', 'confirmed');
+      EXCEPTION WHEN raise_exception THEN RETURN; END;
+      RAISE EXCEPTION 'Omnium archived signup was allowed';
+    END $$;
+    SELECT 'omnium-archived-signup|refused';
+
+    INSERT INTO public.waivers (volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date, event_id)
+      SELECT '${volunteer}', 'Wes Volunteer', version, 'Club waiver', false, '2000-01-01', '${clubEvent}'
+      FROM public.waiver_settings WHERE id = 1;
+    SELECT 'club-waiver-counts-for-omnium|' || public.has_applicable_waiver('${volunteer}', '2098-06-01');
+    INSERT INTO public.waivers (volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date)
+      SELECT '${volunteer}', 'Wes Volunteer', version, waiver_text, false, '2000-01-01'
+      FROM public.waiver_settings WHERE id = 1;
+    SELECT 'omnium-waiver-counts|' || public.has_applicable_waiver('${volunteer}', '2098-06-01');
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    WITH changed AS (UPDATE public.waiver_settings SET waiver_text = 'Club waiver v2' RETURNING event_id)
+      SELECT 'owner-waiver-edit|' || count(*) || '|' || bool_and(event_id = '${clubEvent}') FROM changed;
+    WITH changed AS (UPDATE public.volunteer_season SET active_year = 2097 RETURNING event_id)
+      SELECT 'owner-season-edit|' || count(*) || '|' || bool_and(event_id = '${clubEvent}') FROM changed;
+    SELECT 'owner-waivers|' || count(*) || '|' || bool_and(event_id = '${clubEvent}') FROM public.waivers;
+    RESET ROLE;
+    SELECT 'omnium-unchanged|' || (SELECT active_year FROM public.volunteer_season WHERE id = 1)
+      || '|' || (SELECT waiver_text <> 'Club waiver v2' FROM public.waiver_settings WHERE id = 1);
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000c03', true);
+    SELECT 'preview-counts-omnium-only|' || archived_shifts FROM public.preview_volunteer_season(2099);
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  const lines = results.stdout.trim().split('\n').filter((line) => line.includes('|'));
+  expect(lines[0]).toBe('omnium-rows|1/true|1/true');
+  expect(lines[1]).toBe('new-ids|2|2');
+  expect(lines.slice(2)).toEqual([
+    'app-waiver-read|1|true',
+    'anon-shifts|Club 2098 shift',
+    'club-current-signup|ok',
+    'omnium-archived-signup|refused',
+    'club-waiver-counts-for-omnium|false',
+    'omnium-waiver-counts|true',
+    'owner-waiver-edit|1|true',
+    'owner-season-edit|1|true',
+    'owner-waivers|1|true',
+    'omnium-unchanged|2099|true',
+    'preview-counts-omnium-only|1',
+  ]);
+});
+
+test('per-event waiver and season settings keep existing waivers and settings in Berkeley Omnium', () => {
+  const migration = '20261210130000_add_event_waiver_and_season.sql';
+  bootstrap('upgrade_waivers');
+  for (const patch of baselinePatches) apply('upgrade_waivers', patch);
+  for (const file of migrations.filter((file) => file < migration)) apply('upgrade_waivers', `${migrationDirectory}/${file}`);
+  const seed = sql('upgrade_waivers', ['-c', `
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000d01', 'upgrade-waiver@example.invalid', '{}');
+    UPDATE public.volunteer_season SET active_year = 2027 WHERE id = 1;
+    INSERT INTO public.waivers (volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date)
+      SELECT '00000000-0000-4000-8000-000000000d01', 'Uma Upgrade', version, waiver_text, false, '2026-01-01'
+      FROM public.waiver_settings WHERE id = 1;
+  `]);
+  expect(seed.status, seed.stderr).toBe(0);
+  const snapshot = `SELECT
+    (SELECT md5(string_agg(concat_ws('/', id, waiver_text, version), ',' ORDER BY id)) FROM public.waiver_settings),
+    (SELECT md5(string_agg(concat_ws('/', id, active_year), ',' ORDER BY id)) FROM public.volunteer_season),
+    (SELECT md5(string_agg(concat_ws('/', id, volunteer_id, waiver_version, agreed_at), ',' ORDER BY id)) FROM public.waivers),
+    public.has_applicable_waiver('00000000-0000-4000-8000-000000000d01', '2027-05-01')`;
+  const before = sql('upgrade_waivers', ['-Atc', snapshot]);
+  expect(before.status, before.stderr).toBe(0);
+  apply('upgrade_waivers', `${migrationDirectory}/${migration}`);
+  const after = sql('upgrade_waivers', ['-Atc', snapshot]);
+  expect(after.stdout).toBe(before.stdout);
+  expect(before.stdout.trim().endsWith('|t')).toBe(true);
+  const placed = sql('upgrade_waivers', ['-Atc', `SELECT
+    (SELECT count(*) FROM public.waivers WHERE event_id <> 'b0000000-0000-4000-8000-000000000001'),
+    (SELECT string_agg(id || '/' || (event_id = 'b0000000-0000-4000-8000-000000000001'), ',') FROM public.waiver_settings),
+    (SELECT string_agg(id || '/' || (event_id = 'b0000000-0000-4000-8000-000000000001'), ',') FROM public.volunteer_season)`]);
+  expect(placed.stdout.trim()).toBe('0|1/true|1/true');
+});
