@@ -1530,3 +1530,76 @@ test('another eventâ€™s shifts never block, receive or inflate Berkeley Omniumâ€
     'team-count-after-omnium-signup|1',
   ]);
 });
+
+test('a new event starts from a copy of Berkeley Omnium without changing it, and stays private as a draft', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, stranger, leader, clubEvent, liveEvent, team, oldShift, newShift] =
+    ['e01', 'e02', 'e03', 'e04', 'e11', 'e12', 'e21', 'e31', 'e32'].map(id);
+  const omniumRows = `(SELECT md5(string_agg(t::text, ',' ORDER BY t.id)) FROM public.volunteer_roles t WHERE t.event_id = '${omnium}')
+    || (SELECT md5(string_agg(t::text, ',' ORDER BY t.id)) FROM public.volunteer_leader_domains t WHERE t.event_id = '${omnium}')`;
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT ON public.events, public.volunteer_roles, public.volunteer_leader_domains TO anon, authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'tc-admin@example.invalid', '{}'),
+      ('${owner}', 'tc-owner@example.invalid', '{}'),
+      ('${stranger}', 'tc-stranger@example.invalid', '{}'),
+      ('${leader}', 'tc-leader@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    UPDATE public.volunteer_season SET active_year = 2097 WHERE id = 1;
+    INSERT INTO public.volunteer_leader_domains (id, name, description, leader_id) VALUES
+      ('${team}', 'Template course team', 'Course marshals', '${leader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, start_time, positions_total, domain_id, leader_id, location) VALUES
+      ('${oldShift}', 'Last season marshal', '2096-06-01', '08:00', 2, '${team}', '${leader}', 'Old line'),
+      ('${newShift}', 'This season marshal', '2097-06-01', '08:00', 3, '${team}', '${leader}', 'Start line');
+    INSERT INTO public.events (id, slug, name) VALUES ('${clubEvent}', 'template-club', 'Template Club');
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${liveEvent}', 'live-club', 'Live Club', 'live');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}');
+    CREATE TEMP TABLE before_copy AS SELECT ${omniumRows} AS fingerprint;
+    GRANT SELECT ON before_copy TO authenticated;
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${stranger}', true);
+    ${refused('stranger', `public.copy_event_template('${clubEvent}')`)}
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium-target', `public.copy_event_template('${omnium}')`)}
+    ${refused('live-target', `public.copy_event_template('${liveEvent}')`)}
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'copied|' || (copy->>'shifts') || '|'
+      || ((copy->>'teams')::int = (SELECT count(*) FROM public.volunteer_leader_domains WHERE event_id = '${omnium}'))
+      FROM (SELECT public.copy_event_template('${clubEvent}') AS copy) copied;
+    ${refused('second-copy', `public.copy_event_template('${clubEvent}')`)}
+    RESET ROLE;
+
+    SELECT 'shift|' || r.name || '|' || r.positions_total || '|' || r.location || '|' || coalesce(r.leader_id::text, 'no leader')
+      || '|' || (d.event_id = '${clubEvent}' AND d.id <> '${team}') || '|' || coalesce(d.leader_id::text, 'no leader')
+      || '|' || (r.created_by = '${owner}')
+      FROM public.volunteer_roles r JOIN public.volunteer_leader_domains d ON d.id = r.domain_id
+      WHERE r.event_id = '${clubEvent}';
+    SELECT 'omnium-unchanged|' || ((SELECT fingerprint FROM before_copy) = ${omniumRows});
+
+    SET LOCAL ROLE anon;
+    SELECT 'anon-shifts|' || string_agg(name, ',' ORDER BY name) FROM public.volunteer_roles WHERE name LIKE '%season marshal';
+    SELECT 'anon-teams|' || count(*) FROM public.volunteer_leader_domains WHERE event_id = '${clubEvent}';
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'stranger|refused',
+    'omnium-target|refused',
+    'live-target|refused',
+    'copied|1|true',
+    'second-copy|refused',
+    'shift|This season marshal|3|Start line|no leader|true|no leader|true',
+    'omnium-unchanged|true',
+    'anon-shifts|This season marshal',
+    'anon-teams|0',
+  ]);
+});

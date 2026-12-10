@@ -2,7 +2,7 @@ import { test, expect, signInFixture } from '../helpers/browser.js';
 
 const omnium = { id: 'b0000000-0000-4000-8000-000000000001', slug: 'berkeley-omnium', name: 'Berkeley Omnium', status: 'live', event_owners: [] };
 
-test('an administrator creates a draft event, adds an owner with an invitation, and removes them', async ({ page, backend }) => {
+test('an administrator creates a draft event from the template, adds an owner with an invitation, and removes them', async ({ page, backend }) => {
   const club = { id: '00000000-0000-4000-8000-0000000000e1', slug: 'club-crit-2027', name: 'Club Crit 2027', status: 'draft', event_owners: [] };
   let events = [omnium];
   await signInFixture(page, backend, 'admin');
@@ -10,7 +10,12 @@ test('an administrator creates a draft event, adds an owner with an invitation, 
   backend.handle('POST', '/rest/v1/events', (request) => {
     expect(request.postDataJSON()).toEqual({ name: 'Club Crit 2027', slug: 'club-crit-2027' });
     events = [omnium, club];
-    return { body: null, status: 201 };
+    return { body: { id: club.id }, status: 201 };
+  });
+  backend.handle('POST', '/rest/v1/rpc/copy_event_template', (request) => {
+    expect(request.postDataJSON()).toEqual({ p_event_id: club.id });
+    Object.assign(club, { volunteer_roles: [{ count: 89 }], volunteer_leader_domains: [{ count: 24 }] });
+    return { body: { teams: 24, shifts: 89 } };
   });
   backend.handle('POST', '/functions/v1/add-event-owner', (request) => {
     expect(request.postDataJSON()).toEqual({ eventId: club.id, first_name: 'Olive', last_name: 'Owner', email: 'olive@example.invalid' });
@@ -37,10 +42,13 @@ test('an administrator creates a draft event, adds an owner with an invitation, 
   await page.getByLabel('Event name').fill('Club Crit 2027');
   await expect(page.getByLabel('Short name')).toHaveValue('club-crit-2027');
   await page.getByRole('button', { name: 'Create draft event' }).click();
-  await expect(page.getByRole('status')).toHaveText('Club Crit 2027 was created as a draft.');
+  await expect(page.getByRole('status')).toHaveText(
+    'Club Crit 2027 was created as a draft. Berkeley Omnium’s 89 shifts and 24 teams were copied into it, with no leaders yet.');
 
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Club Crit 2027' }) });
   await expect(card.getByText('Draft', { exact: true })).toBeVisible();
+  await expect(card.getByText('89 shifts · 24 teams')).toBeVisible();
+  await expect(card.getByRole('button', { name: /Copy Berkeley Omnium/ })).toHaveCount(0);
   await card.getByLabel('First name').fill('Olive');
   await card.getByLabel('Last name').fill('Owner');
   await card.getByLabel('Email', { exact: true }).fill('olive@example.invalid');
@@ -75,6 +83,38 @@ test('adding an owner without the invitation sends no email, and a taken short n
   await page.getByLabel('Event name').fill('Berkeley Omnium');
   await page.getByRole('button', { name: 'Create draft event' }).click();
   await expect(page.getByRole('alert')).toHaveText('That short name is already used by another event.');
+});
+
+test('an empty draft can be copied from the template later, and a failed copy says how to retry', async ({ page, backend }) => {
+  const blank = { id: '00000000-0000-4000-8000-0000000000e3', slug: 'blank-race', name: 'Blank Race', status: 'draft', event_owners: [] };
+  const events = [{ ...omnium, volunteer_roles: [{ count: 167 }], volunteer_leader_domains: [{ count: 24 }] }, blank];
+  let attempts = 0;
+  await signInFixture(page, backend, 'admin');
+  backend.handle('GET', '/rest/v1/events', () => ({ body: events }));
+  backend.handle('POST', '/rest/v1/rpc/copy_event_template', (request) => {
+    expect(request.postDataJSON()).toEqual({ p_event_id: blank.id });
+    attempts += 1;
+    if (attempts === 1) return { body: { code: '22023', message: 'This event already has shifts or teams' }, status: 400 };
+    Object.assign(blank, { volunteer_roles: [{ count: 89 }], volunteer_leader_domains: [{ count: 24 }] });
+    return { body: { teams: 24, shifts: 89 } };
+  });
+
+  await page.goto('/#/admin/events');
+  const omniumCard = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Berkeley Omnium' }) });
+  await expect(omniumCard.getByText('167 shifts · 24 teams')).toBeVisible();
+  await expect(omniumCard.getByRole('button', { name: /Copy Berkeley Omnium/ })).toHaveCount(0);
+
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Blank Race' }) });
+  await expect(card.getByText('0 shifts · 0 teams')).toBeVisible();
+  await card.getByRole('button', { name: 'Copy Berkeley Omnium’s shifts and teams' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Berkeley Omnium’s shifts and teams could not be copied into Blank Race; use the copy button on the event to try again.');
+  await card.getByRole('button', { name: 'Copy Berkeley Omnium’s shifts and teams' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Berkeley Omnium’s 89 shifts and 24 teams were copied into Blank Race, with no leaders yet.');
+  await expect(card.getByText('89 shifts · 24 teams')).toBeVisible();
+  await expect(card.getByRole('button', { name: /Copy Berkeley Omnium/ })).toHaveCount(0);
+  expect(attempts).toBe(2);
 });
 
 test('the events page is for administrators only', async ({ page, backend }) => {

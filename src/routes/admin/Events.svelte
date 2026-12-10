@@ -4,13 +4,13 @@
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
   import { getEdgeInvokeErrorMessage } from '../../lib/edgeFunctionError';
-  import { eventSlug, ownerInviteEmail } from '../../lib/events';
+  import { BERKELEY_OMNIUM_EVENT_ID, eventSlug, ownerInviteEmail } from '../../lib/events';
 
   let events = [];
   let loading = true;
   let loadError = '';
 
-  let newEvent = { name: '', slug: '' };
+  let newEvent = { name: '', slug: '', copyTemplate: true };
   let slugEdited = false;
   let creating = false;
   let createError = '';
@@ -18,6 +18,7 @@
   // One add-owner form per event, keyed by event id.
   let ownerForms = {};
   let notice = '';
+  let copyingEventId = null;
 
   onMount(async () => {
     const session = await auth.ensureAdminRouteReady();
@@ -33,7 +34,7 @@
     loadError = '';
     const { data, error } = await supabase
       .from('events')
-      .select('id, slug, name, status, event_owners(profile_id, profiles(first_name, last_name, email))')
+      .select('id, slug, name, status, event_owners(profile_id, profiles(first_name, last_name, email)), volunteer_roles(count), volunteer_leader_domains(count)')
       .order('created_at', { ascending: true });
     if (error) {
       loadError = 'Could not load events. Try again.';
@@ -60,17 +61,39 @@
       return;
     }
     creating = true;
-    const { error } = await supabase.from('events').insert({ name, slug });
-    creating = false;
+    const { data: created, error } = await supabase.from('events').insert({ name, slug }).select('id').single();
     if (error) {
+      creating = false;
       createError = error.code === '23505' ? 'That short name is already used by another event.' : 'Could not create the event. Try again.';
       return;
     }
     notice = `${name} was created as a draft.`;
-    newEvent = { name: '', slug: '' };
+    if (newEvent.copyTemplate) notice += ' ' + (await copyTemplate(created.id, 'it'));
+    creating = false;
+    newEvent = { name: '', slug: '', copyTemplate: true };
     slugEdited = false;
     await loadEvents();
   }
+
+  // Copies Berkeley Omnium's teams and current-season shifts into an empty draft event.
+  async function copyTemplate(eventId, target) {
+    const { data, error } = await supabase.rpc('copy_event_template', { p_event_id: eventId });
+    if (error) return `Berkeley Omnium’s shifts and teams could not be copied into ${target}; use the copy button on the event to try again.`;
+    return `Berkeley Omnium’s ${data.shifts} shifts and ${data.teams} teams were copied into ${target}, with no leaders yet.`;
+  }
+
+  async function copyIntoEvent(event) {
+    if (copyingEventId) return;
+    copyingEventId = event.id;
+    notice = await copyTemplate(event.id, event.name);
+    copyingEventId = null;
+    await loadEvents();
+  }
+
+  const countOf = (rows) => rows?.[0]?.count ?? 0;
+  const canCopyInto = (event) =>
+    event.id !== BERKELEY_OMNIUM_EVENT_ID && event.status === 'draft'
+    && countOf(event.volunteer_roles) === 0 && countOf(event.volunteer_leader_domains) === 0;
 
   async function addOwner(event) {
     const form = ownerForms[event.id];
@@ -139,6 +162,12 @@
             <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
           </div>
           <p class="slug">Short name: <code>{event.slug}</code></p>
+          <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
+          {#if canCopyInto(event)}
+            <button type="button" class="btn" disabled={copyingEventId === event.id} on:click={() => copyIntoEvent(event)}>
+              {copyingEventId === event.id ? 'Copying…' : 'Copy Berkeley Omnium’s shifts and teams'}
+            </button>
+          {/if}
 
           <h3>Owners</h3>
           {#if event.event_owners.length === 0}
@@ -181,6 +210,7 @@
         <label for="event-slug">Short name</label>
         <p class="hint" id="event-slug-hint">Lowercase letters, numbers and dashes. Used in links.</p>
         <input id="event-slug" type="text" maxlength="63" aria-describedby="event-slug-hint" bind:value={newEvent.slug} on:input={() => (slugEdited = true)} />
+        <label class="check"><input type="checkbox" bind:checked={newEvent.copyTemplate} /> Start with a copy of Berkeley Omnium’s shifts and teams</label>
         <button class="btn" type="submit">{creating ? 'Creating…' : 'Create draft event'}</button>
       </fieldset>
       {#if createError}<p class="error" role="alert">{createError}</p>{/if}
@@ -199,6 +229,11 @@
   .hint,
   .slug {
     color: var(--text-muted);
+  }
+
+  .slug,
+  .event-card > .muted {
+    margin: 0.25rem 0;
   }
 
   .intro {
