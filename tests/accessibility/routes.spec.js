@@ -22,6 +22,7 @@ const routes = [
   { path: '/admin/roles', account: 'admin', ready: role.name },
   { path: '/admin/volunteers', account: 'admin', ready: profile.email },
   { path: '/admin/domains', account: 'admin', ready: 'No domains yet' },
+  { path: '/admin/events', account: 'admin', ready: 'Create an event' },
   { path: '/admin/communications', account: 'admin', ready: 'Communications' },
 ];
 
@@ -47,6 +48,10 @@ for (const theme of ['light', 'dark']) {
       backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
       backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: false });
       backend.reply('GET', '/rest/v1/waiver_settings', waiver);
+      backend.reply('GET', '/rest/v1/events', [{
+        id: 'b0000000-0000-4000-8000-000000000001', slug: 'berkeley-omnium', name: 'Berkeley Omnium', status: 'live',
+        event_owners: [{ profile_id: 'fixture-owner', profiles: { first_name: 'Olive', last_name: 'Owner', email: 'olive@example.invalid' } }],
+      }]);
 
       if (account) {
         await signInFixture(page, backend, account);

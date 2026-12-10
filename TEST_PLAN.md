@@ -97,6 +97,10 @@ Run `npx --no-install playwright test tests/roles/admin.spec.js tests/organizer/
 
 Run `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY tests/edge/create-leader.test.ts`. The server assigns an existing admin without changing their profile and still promotes an ordinary volunteer when assigning them as a leader.
 
+## Event owners
+
+Run `npx --no-install playwright test tests/organizer/events.spec.js` and `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY tests/edge/add-event-owner.test.ts`. An administrator creates a draft event, adds an owner with and without the invitation email, sees a taken short name explained, and removes the owner; other accounts are sent away from the page. The function refuses non-admins and bad input, returns 404 for an unknown event, reuses an existing account, creates a confirmed account for a new email, and reports a repeat owner instead of failing.
+
 ## Volunteer appreciation links
 
 Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/accessibility/routes.spec.js`. The homepage and standalone shift list each show one thank-you section below the shift controls with five distinct direct article links. On a phone, the list fits the viewport and its links are reachable by keyboard. The route scans check both themes. Verify the published article URLs against the Berkeley Bicycle Club site when editing the links.
