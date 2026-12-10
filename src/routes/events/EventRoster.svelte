@@ -1,0 +1,78 @@
+<script>
+  import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
+
+  /** The event's name and its shifts, each with its signups and volunteers, as loaded by the event page. */
+  export let eventName;
+  export let shifts = [];
+
+  $: rosters = shifts.map((shift) => ({
+    shift,
+    volunteers: (shift.signups ?? []).filter((signup) => signup.status === 'confirmed').map((signup) => signup.volunteer ?? {}),
+  }));
+  $: confirmedTotal = rosters.reduce((sum, roster) => sum + roster.volunteers.length, 0);
+  $: spotsTotal = shifts.reduce((sum, shift) => sum + (shift.positions_total ?? 0), 0);
+
+  const fullName = (person) => [person.first_name, person.last_name].filter(Boolean).join(' ') || 'Name not available';
+
+  // Quotes are doubled, and a cell a spreadsheet would run as a formula starts with an apostrophe.
+  function csvCell(value) {
+    const text = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replaceAll('"', '""')}"`;
+  }
+
+  function downloadRoster() {
+    const header = ['Shift', 'Date', 'Time', 'First name', 'Last name', 'Email', 'Phone'];
+    const rows = rosters.flatMap(({ shift, volunteers }) => volunteers.map((person) => [
+      shift.name, formatRoleScheduleDate(shift), formatTimeRange(shift),
+      person.first_name, person.last_name, person.email, person.phone,
+    ]));
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    link.download = `${eventName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event'}-volunteers.csv`;
+    link.click();
+    // Revoking on the next tick lets every browser start the download first.
+    setTimeout(() => URL.revokeObjectURL(link.href), 0);
+  }
+</script>
+
+<section aria-labelledby="roster-heading">
+  <h2 id="roster-heading">Volunteers</h2>
+  <p class="muted">{confirmedTotal} of {spotsTotal} spots filled.</p>
+  {#if confirmedTotal > 0}
+    <button type="button" class="btn" on:click={downloadRoster}>Download volunteer list (CSV)</button>
+  {/if}
+
+  {#each rosters as { shift, volunteers } (shift.id)}
+    <h3>{shift.name} <span class="muted">· {formatRoleScheduleDate(shift)} · {volunteers.length} of {shift.positions_total}</span></h3>
+    {#if volunteers.length === 0}
+      <p class="muted">No one yet.</p>
+    {:else}
+      <ul class="rows">
+        {#each volunteers as person, index (person.id ?? index)}
+          <li>
+            <div>
+              <strong>{fullName(person)}</strong>
+              <span class="muted">
+                {#if person.email}<a href={`mailto:${person.email}`}>{person.email}</a>{/if}{#if person.email && person.phone}{' · '}{/if}{#if person.phone}<a href={`tel:${person.phone}`}>{person.phone}</a>{/if}
+              </span>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/each}
+</section>
+
+<style>
+  h3 {
+    margin: 1.25rem 0 0.25rem;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .rows a {
+    text-decoration: underline;
+  }
+</style>

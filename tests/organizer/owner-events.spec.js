@@ -88,7 +88,7 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   let teams = [{ id: 'team-course', name: 'Course', description: 'Marshals' }];
   let shifts = [{
     id: 'shift-booked', name: 'Booked marshal', description: null, event_date: '2027-06-05', completion_month: null,
-    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: 'team-course', signups: [{ count: 1 }],
+    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: 'team-course', signups: [{ id: 'signup-1', status: 'confirmed', volunteer: { id: 'vol-1', first_name: 'Riley', last_name: 'Rider', email: 'riley@example.invalid', phone: '510-555-0100' } }],
   }];
   const writes = [];
   const forEvent = (url) => expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
@@ -117,7 +117,7 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   backend.handle('POST', '/rest/v1/volunteer_roles', (request) => {
     const shift = request.postDataJSON();
     writes.push(['add shift', shift]);
-    shifts = [...shifts, { id: 'shift-new', completion_month: null, signups: [{ count: 0 }], ...shift }];
+    shifts = [...shifts, { id: 'shift-new', completion_month: null, signups: [], ...shift }];
     return { body: null, status: 201 };
   });
   backend.handle('PATCH', '/rest/v1/volunteer_roles', (request, url) => {
@@ -204,5 +204,61 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
       positions_total: 4, domain_id: null, description: null,
     }],
     ['delete shift', 'eq.shift-new'],
+  ]);
+});
+
+test('an owner sees who is confirmed for each shift and downloads the list safely', async ({ page, backend }) => {
+  const person = (id, first_name, last_name, email, phone) => ({ id, first_name, last_name, email, phone });
+  const shifts = [
+    {
+      id: 'shift-a', name: 'Start marshal', description: null, event_date: '2027-06-05', completion_month: null,
+      start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 3, domain_id: null,
+      signups: [
+        { id: 's1', status: 'confirmed', volunteer: person('v1', 'Riley', 'Rider', 'riley@example.invalid', '510-555-0100') },
+        { id: 's2', status: 'cancelled', volunteer: person('v2', 'Casey', 'Cancelled', 'casey@example.invalid', null) },
+        { id: 's3', status: 'confirmed', volunteer: person('v3', '=HYPERLINK("x")', 'Quote"d', 'q@example.invalid', null) },
+      ],
+    },
+    {
+      id: 'shift-b', name: 'Finish marshal', description: null, event_date: '2027-06-05', completion_month: null,
+      start_time: '10:00:00', end_time: '12:00:00', location: null, positions_total: 2, domain_id: null, signups: [],
+    },
+  ];
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+
+  await page.goto(`/#/events/${club.id}`);
+  const roster = page.getByRole('region', { name: 'Volunteers' });
+  await expect(roster.getByText('2 of 5 spots filled.')).toBeVisible();
+  await expect(roster.getByRole('heading', { name: /Start marshal · .* · 2 of 3/ })).toBeVisible();
+  await expect(roster.getByText('Riley Rider')).toBeVisible();
+  await expect(roster.getByRole('link', { name: 'riley@example.invalid' })).toHaveAttribute('href', 'mailto:riley@example.invalid');
+  await expect(roster.getByRole('link', { name: '510-555-0100' })).toHaveAttribute('href', 'tel:510-555-0100');
+  await expect(roster.getByText('Casey Cancelled')).toHaveCount(0);
+  await expect(roster.getByRole('heading', { name: /Finish marshal · .* · 0 of 2/ })).toBeVisible();
+  await expect(roster.getByText('No one yet.')).toBeVisible();
+  // The cancelled signup still blocks deleting its shift.
+  await expect(page.getByRole('region', { name: 'Shifts' }).getByRole('button', { name: 'Delete Start marshal' })).toHaveCount(0);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    roster.getByRole('button', { name: 'Download volunteer list (CSV)' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('club-crit-2027-volunteers.csv');
+  const csv = await download.createReadStream().then(async (stream) => {
+    let text = '';
+    for await (const chunk of stream) text += chunk;
+    return text;
+  });
+  expect(csv.split('\r\n')).toEqual([
+    '"Shift","Date","Time","First name","Last name","Email","Phone"',
+    expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","Riley","Rider","riley@example.invalid","510-555-0100"$/),
+    expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","'=HYPERLINK\(""x""\)","Quote""d","q@example.invalid",""$/),
   ]);
 });

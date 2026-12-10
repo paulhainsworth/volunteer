@@ -6,6 +6,7 @@
   import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
   import EventTeams from './EventTeams.svelte';
   import EventShifts from './EventShifts.svelte';
+  import EventRoster from './EventRoster.svelte';
 
   export let params = {};
 
@@ -80,7 +81,7 @@
       supabase.from('volunteer_leader_domains').select('id, name, description').eq('event_id', params.id).order('name'),
       supabase
         .from('volunteer_roles')
-        .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total, domain_id, signups(count)')
+        .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total, domain_id, signups(id, status, volunteer:profiles!volunteer_id(id, first_name, last_name, email, phone))')
         .eq('event_id', params.id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false })
@@ -168,6 +169,7 @@
     {:else}
       <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} />
       <EventTeams eventId={event.id} {teams} on:change={loadSetup} />
+      <EventRoster eventName={event.name} {shifts} />
     {/if}
   {/if}
 </div>

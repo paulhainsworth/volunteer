@@ -59,6 +59,8 @@ for (const theme of ['light', 'dark']) {
         backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
         backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'draft', volunteer_roles: [{ count: 2 }], volunteer_leader_domains: [{ count: 1 }] }]);
         backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1 }]);
+        backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, signups: [{ id: 'fixture-signup', status: 'confirmed',
+          volunteer: { id: 'fixture-volunteer', first_name: 'Jamie', last_name: 'Rider', email: 'jamie@example.invalid', phone: '510-555-0100' } }] }]);
       }
 
       if (account) {

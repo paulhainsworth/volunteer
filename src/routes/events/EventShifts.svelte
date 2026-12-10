@@ -24,7 +24,8 @@
     return { id: null, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
   }
 
-  const signupCount = (shift) => shift.signups?.[0]?.count ?? 0;
+  // Every signup counts, cancelled ones too, because deleting a shift deletes them all.
+  const signupCount = (shift) => shift.signups?.length ?? 0;
 
   function edit(shift) {
     form = {
