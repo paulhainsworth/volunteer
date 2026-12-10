@@ -32,7 +32,8 @@
     link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     link.download = `${eventName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event'}-volunteers.csv`;
     link.click();
-    URL.revokeObjectURL(link.href);
+    // Revoking on the next tick lets every browser start the download first.
+    setTimeout(() => URL.revokeObjectURL(link.href), 0);
   }
 </script>
 
