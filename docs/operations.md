@@ -36,6 +36,7 @@ Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600
 | Volunteer | Open the volunteer list, request a magic link, and sign up with an emergency contact and the waiver on the signup form. Check that the confirmation offers a calendar file for a dated shift. Open My Signups, reload, and cancel a test assignment. Check both roster and capacity after cancellation. |
 | Returning volunteer | Open a shift while signed out and request a sign-in link using a test account with a saved profile. Follow the email link, check that the same shift opens with the saved phone number, and confirm the signup. |
 | Administrator who leads a team | Publish the updated `create-leader` function and frontend together. On staging, assign a test administrator to a team, verify its shifts under My Roles, and reopen the admin dashboard. |
+| Event owner invites | Deploy `add-event-owner` with the frontend. On staging, create a draft test event under **Events**, add a test account as its owner without the invitation, check the owner appears, then remove it. |
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |
 
