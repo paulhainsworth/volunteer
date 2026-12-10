@@ -193,3 +193,14 @@ Deno.test('disconnecting removes only this domain from sign-in links and Vercel,
   ]);
   deepEqual(saves, [{ domain: null, domain_status: 'none', domain_dns: [], domain_checked_at: null }]);
 });
+
+Deno.test('checking a connected domain restores its sign-in entry if it went missing, and adds nothing twice', async () => {
+  setSecrets(true);
+  stubDatabase({ event: { id: eventId, domain: 'volunteer.club.example', domain_status: 'connected' } });
+  const restored = await call({ eventId, action: 'check' }, { allowList: 'https://volunteer.berkeleyomnium.com/**' });
+  equal(restored.json.status, 'connected');
+  equal(restored.allowList, 'https://volunteer.berkeleyomnium.com/**,https://volunteer.club.example/**');
+  const unchanged = await call({ eventId, action: 'check' }, { allowList: restored.allowList });
+  equal(unchanged.allowList, restored.allowList);
+  equal(unchanged.calls.includes('PATCH api.supabase.com/v1/projects/fixtureref/config/auth'), false);
+});

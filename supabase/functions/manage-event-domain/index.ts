@@ -87,7 +87,7 @@ serve(async (req) => {
       if (error) throw new Error('Failed to save the event domain')
     }
 
-    async function check(current: EventRow) {
+    async function check(current: Pick<EventRow, 'domain'>) {
       const domain = current.domain!
       const found = await vercel(projectDomain(domain))
       if (!found.ok) {
@@ -104,7 +104,8 @@ serve(async (req) => {
       const records = dnsRecordsFor(domain, project.apexName || domain, config, project.verified ? [] : project.verification ?? [])
       let status = project.verified && config.misconfigured === false ? 'connected' : 'pending'
       let error: string | undefined
-      if (status === 'connected' && current.domain_status !== 'connected' && !(await setRedirectAllowed(domain, true))) {
+      // Confirmed on every check, so an entry lost in a half-finished disconnect comes back.
+      if (status === 'connected' && !(await setRedirectAllowed(domain, true))) {
         status = 'pending'
         error = 'The domain points at the site, but sign-in links could not be enabled for it yet. Check again shortly.'
       }
@@ -153,7 +154,7 @@ serve(async (req) => {
       }
       await save({ domain, domain_status: 'pending', domain_dns: [], domain_checked_at: null })
     }
-    return await check({ id: eventId, domain, domain_status: event.domain ? event.domain_status : 'pending' })
+    return await check({ domain })
   } catch (error) {
     console.error('manage-event-domain failed', error instanceof Error ? error.message : error)
     return reply(500, { error: 'Something went wrong. Try again.' })
