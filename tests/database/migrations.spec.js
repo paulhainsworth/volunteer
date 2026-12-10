@@ -1205,3 +1205,163 @@ test('race meeting points are public to read and editable by leaders and adminis
     'after|bhrr=Registration tent/,bsc=Registration, Ohlone Park at McGee/1 Hearst Ave',
   ]);
 });
+
+test('adding events moves every existing shift, team and meeting point into Berkeley Omnium unchanged', () => {
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const eventsMigration = '20261210120000_add_events.sql';
+  bootstrap('upgrade_events');
+  for (const patch of baselinePatches) apply('upgrade_events', patch);
+  for (const file of migrations.filter((file) => file < eventsMigration)) {
+    apply('upgrade_events', `${migrationDirectory}/${file}`);
+  }
+  const seed = sql('upgrade_events', ['-c', `
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('00000000-0000-4000-8000-000000000a01', 'upgrade-leader@example.invalid', '{}'),
+      ('00000000-0000-4000-8000-000000000a02', 'upgrade-volunteer@example.invalid', '{}');
+    INSERT INTO public.volunteer_leader_domains (id, name, leader_id) VALUES
+      ('00000000-0000-4000-8000-000000000a11', 'Upgrade team', '00000000-0000-4000-8000-000000000a01');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, domain_id) VALUES
+      ('00000000-0000-4000-8000-000000000a21', 'Upgrade shift', '2099-04-18', 2, '00000000-0000-4000-8000-000000000a11'),
+      ('00000000-0000-4000-8000-000000000a22', 'Upgrade flexible shift', NULL, 1, NULL);
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES
+      ('00000000-0000-4000-8000-000000000a02', '00000000-0000-4000-8000-000000000a21', 'confirmed');
+  `]);
+  expect(seed.status, seed.stderr).toBe(0);
+  const snapshot = `SELECT
+    (SELECT md5(string_agg(concat_ws('/', id, name, event_date, positions_total, domain_id, leader_id), ',' ORDER BY id)) FROM public.volunteer_roles),
+    (SELECT md5(string_agg(concat_ws('/', id, name, leader_id), ',' ORDER BY id)) FROM public.volunteer_leader_domains),
+    (SELECT md5(string_agg(concat_ws('/', id, volunteer_id, role_id, status), ',' ORDER BY id)) FROM public.signups),
+    (SELECT md5(string_agg(concat_ws('/', race, place, address), ',' ORDER BY race)) FROM public.race_meeting_points)`;
+  const before = sql('upgrade_events', ['-Atc', snapshot]);
+  expect(before.status, before.stderr).toBe(0);
+
+  apply('upgrade_events', `${migrationDirectory}/${eventsMigration}`);
+
+  const after = sql('upgrade_events', ['-Atc', snapshot]);
+  expect(after.stdout).toBe(before.stdout);
+  const placed = sql('upgrade_events', ['-Atc', `SELECT
+    (SELECT count(*) FROM public.volunteer_roles WHERE event_id <> '${omnium}'),
+    (SELECT count(*) FROM public.volunteer_leader_domains WHERE event_id <> '${omnium}'),
+    (SELECT count(*) FROM public.race_meeting_points WHERE event_id <> '${omnium}'),
+    (SELECT count(*) FROM public.volunteer_roles),
+    (SELECT string_agg(slug || '/' || status, ',') FROM public.events)`]);
+  expect(placed.status, placed.stderr).toBe(0);
+  expect(placed.stdout.trim()).toBe('0|0|0|2|berkeley-omnium/live');
+});
+
+test('an event owner manages only their own event, and everyone else keeps today’s access', () => {
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [admin, owner, leader, volunteer, outsider, clubEvent, otherEvent, clubShift, omniumShift, clubTeam,
+    clubSignup, omniumSignup] = ['b01', 'b02', 'b03', 'b04', 'b05', 'b11', 'b12', 'b21', 'b22', 'b31', 'b41', 'b42'].map(id);
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'ev-admin@example.invalid', '{}'),
+      ('${owner}', 'ev-owner@example.invalid', '{}'),
+      ('${leader}', 'ev-leader@example.invalid', '{}'),
+      ('${volunteer}', 'ev-volunteer@example.invalid', '{}'),
+      ('${outsider}', 'ev-outsider@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE id = '${leader}';
+    -- Hosted Supabase grants these table privileges to authenticated; policies do the limiting.
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.volunteer_roles, public.volunteer_leader_domains, public.signups TO authenticated;
+    INSERT INTO public.events (id, slug, name, status) VALUES
+      ('${clubEvent}', 'club-crit', 'Club Crit', 'draft'),
+      ('${otherEvent}', 'other-race', 'Other Race', 'draft');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}');
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id) VALUES ('${clubTeam}', 'Club team', '${clubEvent}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id, leader_id) VALUES
+      ('${clubShift}', 'Club shift', '2099-05-01', 2, '${clubEvent}', '${leader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total) VALUES
+      ('${omniumShift}', 'Omnium shift', '2099-04-18', 2);
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('${clubSignup}', '${volunteer}', '${clubShift}', 'confirmed'),
+      ('${omniumSignup}', '${outsider}', '${omniumShift}', 'confirmed');
+
+    SELECT 'default-event|' || (event_id = '${omnium}') FROM public.volunteer_roles WHERE id = '${omniumShift}';
+
+    SET LOCAL ROLE anon;
+    SELECT 'anon-events|' || string_agg(slug, ',' ORDER BY slug) FROM public.events;
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'owner-events|' || string_agg(slug, ',' ORDER BY slug) FROM public.events;
+    SELECT 'owner-ownerships|' || count(*) FROM public.event_owners;
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = 3 WHERE id = '${clubShift}' RETURNING 1)
+      SELECT 'owner-edit-own-shift|' || count(*) FROM changed;
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = 9 WHERE id = '${omniumShift}' RETURNING 1)
+      SELECT 'owner-edit-omnium-shift|' || count(*) FROM changed;
+    WITH changed AS (UPDATE public.volunteer_leader_domains SET name = 'Club team renamed' WHERE id = '${clubTeam}' RETURNING 1)
+      SELECT 'owner-edit-own-team|' || count(*) FROM changed;
+    WITH changed AS (UPDATE public.race_meeting_points SET address = 'owner edit' RETURNING 1)
+      SELECT 'owner-edit-omnium-meeting-points|' || count(*) FROM changed;
+    WITH added AS (INSERT INTO public.volunteer_roles (name, positions_total, event_id)
+      VALUES ('Owner shift', 1, '${clubEvent}') RETURNING 1) SELECT 'owner-add-own-shift|' || count(*) FROM added;
+    SELECT 'owner-signups|' || string_agg(id::text, ',' ORDER BY id) FROM public.signups;
+    SELECT 'owner-profiles|' || string_agg(email, ',' ORDER BY email) FROM public.profiles;
+    DO $$ BEGIN
+      BEGIN INSERT INTO public.volunteer_roles (name, positions_total) VALUES ('Sneaky Omnium shift', 1); EXCEPTION WHEN insufficient_privilege THEN RETURN; END;
+      RAISE EXCEPTION 'owner-add-omnium-shift was allowed';
+    END $$;
+    SELECT 'owner-add-omnium-shift|refused';
+    DO $$ BEGIN
+      BEGIN UPDATE public.volunteer_roles SET event_id = '${otherEvent}' WHERE id = '${clubShift}'; EXCEPTION WHEN insufficient_privilege THEN RETURN; END;
+      RAISE EXCEPTION 'owner-move-shift was allowed';
+    END $$;
+    SELECT 'owner-move-shift|refused';
+    DO $$ BEGIN
+      BEGIN INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${otherEvent}', '${owner}'); EXCEPTION WHEN insufficient_privilege THEN RETURN; END;
+      RAISE EXCEPTION 'owner-self-add was allowed';
+    END $$;
+    SELECT 'owner-self-add|refused';
+    WITH changed AS (UPDATE public.events SET name = 'Renamed' RETURNING 1) SELECT 'owner-rename-event|' || count(*) FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${outsider}', true);
+    SELECT 'volunteer-events|' || string_agg(slug, ',' ORDER BY slug) FROM public.events;
+    SELECT 'volunteer-signups|' || string_agg(id::text, ',' ORDER BY id) FROM public.signups;
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = 5 RETURNING 1) SELECT 'volunteer-edit|' || count(*) FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${leader}', true);
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = 4 WHERE id = '${clubShift}' RETURNING 1)
+      SELECT 'leader-edit-led-shift|' || count(*) FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    SELECT 'admin-events|' || string_agg(slug, ',' ORDER BY slug) FROM public.events;
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = positions_total WHERE id IN ('${clubShift}', '${omniumShift}') RETURNING 1)
+      SELECT 'admin-edit|' || count(*) FROM changed;
+    SELECT 'admin-signups|' || count(*) FROM public.signups WHERE id IN ('${clubSignup}', '${omniumSignup}');
+    RESET ROLE;
+    SELECT 'grants|' || has_function_privilege('anon', 'public.is_event_owner(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.can_manage_event(uuid)', 'EXECUTE')
+      || '|' || has_table_privilege('anon', 'public.event_owners', 'SELECT')
+      || '|' || has_table_privilege('anon', 'public.events', 'INSERT');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'default-event|true',
+    'anon-events|berkeley-omnium',
+    'owner-events|berkeley-omnium,club-crit',
+    'owner-ownerships|1',
+    'owner-edit-own-shift|1',
+    'owner-edit-omnium-shift|0',
+    'owner-edit-own-team|1',
+    'owner-edit-omnium-meeting-points|0',
+    'owner-add-own-shift|1',
+    `owner-signups|${clubSignup}`,
+    'owner-profiles|ev-leader@example.invalid,ev-owner@example.invalid,ev-volunteer@example.invalid',
+    'owner-add-omnium-shift|refused',
+    'owner-move-shift|refused',
+    'owner-self-add|refused',
+    'owner-rename-event|0',
+    'volunteer-events|berkeley-omnium',
+    `volunteer-signups|${omniumSignup}`,
+    'volunteer-edit|0',
+    'leader-edit-led-shift|1',
+    'admin-events|berkeley-omnium,club-crit,other-race',
+    'admin-edit|2',
+    'admin-signups|2',
+    'grants|false|false|false|false',
+  ]);
+});
