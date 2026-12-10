@@ -1,4 +1,4 @@
-import { test, expect, signInFixture } from '../helpers/browser.js';
+import { test, expect, signInFixture, signInLanding } from '../helpers/browser.js';
 
 const omniumId = 'b0000000-0000-4000-8000-000000000001';
 const club = {
@@ -26,6 +26,7 @@ test('an event owner opens their event from My Events and saves its waiver as a 
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
     return { body: [] };
   });
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.handle('POST', '/rest/v1/rpc/save_event_waiver', (request) => {
     savedVersion += 1;
     if (savedVersion === 1) return { body: { code: 'XX000', message: 'boom' }, status: 500 };
@@ -38,7 +39,7 @@ test('an event owner opens their event from My Events and saves its waiver as a 
   await page.getByRole('link', { name: 'Club Crit 2027' }).click();
 
   await expect(page.getByRole('heading', { name: 'Club Crit 2027', level: 1 })).toBeVisible();
-  await expect(page.getByText('89 shifts · 24 teams')).toBeVisible();
+  await expect(page.getByText('0 shifts · 0 teams')).toBeVisible();
   await expect(page.getByText('Draft events are not shown to volunteers yet.')).toBeVisible();
   await expect(page.getByText('No waiver saved yet.')).toBeVisible();
 
@@ -59,6 +60,7 @@ test('someone who does not manage an event sees no event data and no My Events l
   backend.reply('GET', '/rest/v1/events', [club]);
   backend.reply('GET', '/rest/v1/waiver_settings', []);
 
+  await expect(page).toHaveURL(signInLanding.volunteer);
   await expect(page.getByRole('link', { name: 'My Signups' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'My Events' })).toHaveCount(0);
   await page.goto(`/#/events/${club.id}`);
@@ -69,6 +71,7 @@ test('someone who does not manage an event sees no event data and no My Events l
 
 test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(signInLanding.admin);
   backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
   backend.reply('GET', '/rest/v1/events', [{ ...club, id: omniumId, name: 'Berkeley Omnium', status: 'live' }]);
   backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Omnium waiver', version: 3 }]);
@@ -77,4 +80,129 @@ test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page,
   await expect(page.getByRole('heading', { name: 'Berkeley Omnium', level: 1 })).toBeVisible();
   await expect(page.getByText('Berkeley Omnium’s waiver is managed separately and isn’t changed here.')).toBeVisible();
   await expect(page.getByLabel('Waiver text')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Roles' }).last()).toHaveAttribute('href', '#/admin/roles');
+  await expect(page.getByLabel('Shift name')).toHaveCount(0);
+});
+
+test('an owner adds, edits and deletes their event’s teams and shifts, and a shift with signups stays', async ({ page, backend }) => {
+  let teams = [{ id: 'team-course', name: 'Course', description: 'Marshals' }];
+  let shifts = [{
+    id: 'shift-booked', name: 'Booked marshal', description: null, event_date: '2027-06-05', completion_month: null,
+    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: 'team-course', signups: [{ count: 1 }],
+  }];
+  const writes = [];
+  const forEvent = (url) => expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_request, url) => { forEvent(url); return { body: teams }; });
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => { forEvent(url); return { body: shifts }; });
+  backend.handle('POST', '/rest/v1/volunteer_leader_domains', (request) => {
+    const team = request.postDataJSON();
+    writes.push(['add team', team]);
+    if (team.name === 'Course') return { body: { code: '23505', message: 'duplicate' }, status: 409 };
+    teams = [...teams, { id: 'team-start', ...team }];
+    return { body: null, status: 201 };
+  });
+  backend.handle('DELETE', '/rest/v1/volunteer_leader_domains', (_request, url) => {
+    forEvent(url);
+    writes.push(['delete team', url.searchParams.get('id')]);
+    teams = teams.filter((team) => `eq.${team.id}` !== url.searchParams.get('id'));
+    // Mirrors ON DELETE SET NULL on volunteer_roles.domain_id.
+    shifts = shifts.map((shift) => (`eq.${shift.domain_id}` === url.searchParams.get('id') ? { ...shift, domain_id: null } : shift));
+    return { body: null, status: 204 };
+  });
+  backend.handle('POST', '/rest/v1/volunteer_roles', (request) => {
+    const shift = request.postDataJSON();
+    writes.push(['add shift', shift]);
+    shifts = [...shifts, { id: 'shift-new', completion_month: null, signups: [{ count: 0 }], ...shift }];
+    return { body: null, status: 201 };
+  });
+  backend.handle('PATCH', '/rest/v1/volunteer_roles', (request, url) => {
+    forEvent(url);
+    const changes = request.postDataJSON();
+    writes.push(['edit shift', changes]);
+    shifts = shifts.map((shift) => (`eq.${shift.id}` === url.searchParams.get('id') ? { ...shift, ...changes } : shift));
+    return { body: null, status: 204 };
+  });
+  backend.handle('DELETE', '/rest/v1/volunteer_roles', (_request, url) => {
+    forEvent(url);
+    writes.push(['delete shift', url.searchParams.get('id')]);
+    shifts = shifts.filter((shift) => `eq.${shift.id}` !== url.searchParams.get('id'));
+    return { body: null, status: 204 };
+  });
+
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  await page.goto(`/#/events/${club.id}`);
+  await expect(page.getByText('1 shifts · 1 teams')).toBeVisible();
+  const shiftList = page.getByRole('region', { name: 'Shifts' });
+  const teamList = page.getByRole('region', { name: 'Teams' });
+  await expect(shiftList.locator('strong', { hasText: 'Booked marshal' })).toBeVisible();
+  await expect(shiftList.getByText(/2 spots · Course · 1 signup/)).toBeVisible();
+  await expect(shiftList.getByRole('button', { name: 'Delete Booked marshal' })).toHaveCount(0);
+
+  await teamList.getByLabel('Team name').fill('Course');
+  await teamList.getByRole('button', { name: 'Add team' }).click();
+  await expect(teamList.getByRole('alert')).toHaveText('Another team in this event already has that name.');
+  await teamList.getByLabel('Team name').fill('Start line');
+  await teamList.getByRole('button', { name: 'Add team' }).click();
+  await expect(teamList.getByRole('status')).toHaveText('Start line was added.');
+  await expect(page.getByText('1 shifts · 2 teams')).toBeVisible();
+
+  await shiftList.getByLabel('Shift name').fill('Start marshal');
+  await shiftList.getByLabel('Date (optional)').fill('2027-06-05');
+  await shiftList.getByLabel('Start time').fill('09:00');
+  await shiftList.getByLabel('End time').fill('08:00');
+  await shiftList.getByLabel('Spots').fill('3');
+  await shiftList.getByLabel('Team').selectOption({ label: 'Start line' });
+  await shiftList.getByRole('button', { name: 'Add shift' }).click();
+  await expect(shiftList.getByRole('alert')).toHaveText('The end time must be after the start time.');
+  await shiftList.getByLabel('End time').fill('11:00');
+  await shiftList.getByRole('button', { name: 'Add shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was added.');
+  await expect(shiftList.getByText(/9:00 AM – 11:00 AM · 3 spots · Start line/)).toBeVisible();
+
+  await shiftList.getByRole('button', { name: 'Edit Start marshal' }).click();
+  await expect(shiftList.getByLabel('Start time')).toHaveValue('09:00');
+  await shiftList.getByLabel('Spots').fill('4');
+  await shiftList.getByRole('button', { name: 'Save shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
+  await expect(shiftList.getByText(/4 spots · Start line/)).toBeVisible();
+
+  await teamList.getByRole('button', { name: 'Delete Start line' }).click();
+  await teamList.getByRole('button', { name: 'Keep Start line' }).click();
+  await shiftList.getByRole('button', { name: 'Edit Start marshal' }).click();
+  await expect(shiftList.getByLabel('Team')).toHaveValue('team-start');
+  await teamList.getByRole('button', { name: 'Delete Start line' }).click();
+  await teamList.getByRole('button', { name: 'Confirm delete Start line' }).click();
+  await expect(teamList.getByRole('status')).toHaveText('Start line was deleted. Its shifts no longer have a team.');
+  await expect(shiftList.getByLabel('Team')).toHaveValue('');
+  await shiftList.getByRole('button', { name: 'Save shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
+
+  await shiftList.getByRole('button', { name: 'Delete Start marshal' }).click();
+  await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was deleted.');
+  await expect(page.getByText('1 shifts · 1 teams')).toBeVisible();
+
+  expect(writes).toEqual([
+    ['add team', { name: 'Course', description: null, event_id: club.id }],
+    ['add team', { name: 'Start line', description: null, event_id: club.id }],
+    ['add shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 3, domain_id: 'team-start', description: null, event_id: club.id,
+    }],
+    ['edit shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 4, domain_id: 'team-start', description: null,
+    }],
+    ['delete team', 'eq.team-start'],
+    ['edit shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 4, domain_id: null, description: null,
+    }],
+    ['delete shift', 'eq.shift-new'],
+  ]);
 });
