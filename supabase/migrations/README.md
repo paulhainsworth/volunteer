@@ -80,3 +80,9 @@ Adds `copy_event_template(uuid)`, which an administrator or the event's owner ca
 **File:** `20261211110000_add_save_event_waiver.sql`
 
 Adds `save_event_waiver(uuid, text)`, which an administrator or the event's owner calls from the event page to set the event's own waiver text. The first save creates the event's `waiver_settings` row at version 1; each changed text raises the version, and saving the same text keeps it. It refuses Berkeley Omnium's waiver, blank text and text over 50,000 characters. Apply it before deploying the frontend that calls it.
+
+## Event domains
+
+**File:** `20261211120000_add_event_domains.sql`
+
+Adds `domain`, `domain_status` (`none`, `pending` or `connected`), `domain_dns` (the DNS records the owner must set) and `domain_checked_at` to `events`. Domains are unique, lowercase hostnames, and a domain always has a status. Signed-in users may insert only `id`, `slug`, `name` and `status` and update only `slug`, `name`, `status` and `updated_at`, so only the `manage-event-domain` function (service role) writes the domain columns. Berkeley Omnium gets the defaults. Apply it before deploying `manage-event-domain`.

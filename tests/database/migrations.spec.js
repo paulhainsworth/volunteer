@@ -1657,3 +1657,48 @@ test('an event owner writes their own event’s waiver, and Berkeley Omnium’s 
     'omnium-unchanged|true',
   ]);
 });
+
+test('only the domain function writes an event’s domain, and domains stay unique and well-formed', () => {
+  const admin = '00000000-0000-4000-8000-000000000c01';
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const refused = (label, statement, codes = 'insufficient_privilege') => `
+    DO $$ BEGIN
+      ${statement};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN ${codes} THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT ON public.events TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ('${admin}', 'dm-admin@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    SELECT 'omnium|' || domain_status || '|' || domain_dns::text || '|' || (domain IS NULL) FROM public.events WHERE id = '${omnium}';
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    INSERT INTO public.events (slug, name) VALUES ('domain-club', 'Domain Club');
+    SELECT 'admin-insert|ok';
+    ${refused('admin-insert-domain', `INSERT INTO public.events (slug, name, domain, domain_status) VALUES ('sneaky', 'Sneaky', 'sneaky.example', 'connected')`)}
+    ${refused('admin-update-domain', `UPDATE public.events SET domain = 'sneaky.example', domain_status = 'connected' WHERE slug = 'domain-club'`)}
+    UPDATE public.events SET name = 'Domain Club 2027' WHERE slug = 'domain-club';
+    SELECT 'admin-rename|' || name FROM public.events WHERE slug = 'domain-club';
+    RESET ROLE;
+    UPDATE public.events SET domain = 'volunteer.club.example', domain_status = 'pending' WHERE slug = 'domain-club';
+    SELECT 'service-write|ok';
+    ${refused('duplicate-domain', `UPDATE public.events SET domain = 'volunteer.club.example', domain_status = 'pending' WHERE id = '${omnium}'`, 'unique_violation')}
+    ${refused('uppercase-domain', `UPDATE public.events SET domain = 'Club.Example' WHERE slug = 'domain-club'`, 'check_violation')}
+    ${refused('domain-without-status', `UPDATE public.events SET domain_status = 'none' WHERE slug = 'domain-club'`, 'check_violation')}
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'omnium|none|[]|true',
+    'admin-insert|ok',
+    'admin-insert-domain|refused',
+    'admin-update-domain|refused',
+    'admin-rename|Domain Club 2027',
+    'service-write|ok',
+    'duplicate-domain|refused',
+    'uppercase-domain|refused',
+    'domain-without-status|refused',
+  ]);
+});
