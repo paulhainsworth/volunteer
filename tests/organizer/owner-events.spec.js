@@ -110,6 +110,8 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
     forEvent(url);
     writes.push(['delete team', url.searchParams.get('id')]);
     teams = teams.filter((team) => `eq.${team.id}` !== url.searchParams.get('id'));
+    // Mirrors ON DELETE SET NULL on volunteer_roles.domain_id.
+    shifts = shifts.map((shift) => (`eq.${shift.domain_id}` === url.searchParams.get('id') ? { ...shift, domain_id: null } : shift));
     return { body: null, status: 204 };
   });
   backend.handle('POST', '/rest/v1/volunteer_roles', (request) => {
@@ -169,14 +171,20 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
   await expect(shiftList.getByText(/4 spots · Start line/)).toBeVisible();
 
-  await shiftList.getByRole('button', { name: 'Delete Start marshal' }).click();
-  await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
-  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was deleted.');
   await teamList.getByRole('button', { name: 'Delete Start line' }).click();
   await teamList.getByRole('button', { name: 'Keep Start line' }).click();
+  await shiftList.getByRole('button', { name: 'Edit Start marshal' }).click();
+  await expect(shiftList.getByLabel('Team')).toHaveValue('team-start');
   await teamList.getByRole('button', { name: 'Delete Start line' }).click();
   await teamList.getByRole('button', { name: 'Confirm delete Start line' }).click();
   await expect(teamList.getByRole('status')).toHaveText('Start line was deleted. Its shifts no longer have a team.');
+  await expect(shiftList.getByLabel('Team')).toHaveValue('');
+  await shiftList.getByRole('button', { name: 'Save shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
+
+  await shiftList.getByRole('button', { name: 'Delete Start marshal' }).click();
+  await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was deleted.');
   await expect(page.getByText('1 shifts · 1 teams')).toBeVisible();
 
   expect(writes).toEqual([
@@ -190,7 +198,11 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
       name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
       positions_total: 4, domain_id: 'team-start', description: null,
     }],
-    ['delete shift', 'eq.shift-new'],
     ['delete team', 'eq.team-start'],
+    ['edit shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 4, domain_id: null, description: null,
+    }],
+    ['delete shift', 'eq.shift-new'],
   ]);
 });

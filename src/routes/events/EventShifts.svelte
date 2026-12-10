@@ -17,6 +17,8 @@
   let confirmingDelete = null;
 
   $: teamNames = Object.fromEntries(teams.map((team) => [team.id, team.name]));
+  // A team deleted while its shift is open in the form leaves the shift without a team.
+  $: if (form.domain_id && !teamNames[form.domain_id]) form.domain_id = '';
 
   function emptyForm() {
     return { id: null, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
