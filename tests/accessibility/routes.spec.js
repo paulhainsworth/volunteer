@@ -73,6 +73,12 @@ for (const theme of ['light', 'dark']) {
       if (path === '/my-signups') {
         await expect(main.getByRole('region', { name: 'Teammate shifts' }).getByText('Jamie R.')).toBeVisible();
       }
+      if (path === '/admin') {
+        // Dashboard tiles use the shared line icons, not emoji.
+        await expect(main.locator('.stat-icon svg, .action-icon svg').first()).toBeVisible();
+        const iconText = (await main.locator('.stat-icon, .action-icon').allTextContents()).join('');
+        expect(iconText).not.toMatch(/\p{Extended_Pictographic}/u);
+      }
 
       // Hover and theme transitions change colors briefly. Without this, contrast checks
       // sometimes read a header mid-transition and miss a known finding.
