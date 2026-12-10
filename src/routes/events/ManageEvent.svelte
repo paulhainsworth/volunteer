@@ -4,6 +4,8 @@
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
   import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
+  import EventTeams from './EventTeams.svelte';
+  import EventShifts from './EventShifts.svelte';
 
   export let params = {};
 
@@ -17,6 +19,10 @@
   let saving = false;
   let saveMessage = '';
   let saveError = '';
+
+  let teams = [];
+  let shifts = [];
+  let setupError = '';
 
   $: isOmnium = event?.id === BERKELEY_OMNIUM_EVENT_ID;
   $: waiverChanged = waiverDraft.trim() !== (waiver?.waiver_text ?? '');
@@ -62,8 +68,31 @@
       event = eventResult.data;
       waiver = waiverResult.data;
       waiverDraft = waiver?.waiver_text ?? '';
+      if (event.id !== BERKELEY_OMNIUM_EVENT_ID) await loadSetup();
     }
     loading = false;
+  }
+
+  // The event's own teams and shifts. Berkeley Omnium keeps its Roles and Domains screens.
+  async function loadSetup() {
+    setupError = '';
+    const [teamResult, shiftResult] = await Promise.all([
+      supabase.from('volunteer_leader_domains').select('id, name, description').eq('event_id', params.id).order('name'),
+      supabase
+        .from('volunteer_roles')
+        .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total, domain_id, signups(count)')
+        .eq('event_id', params.id)
+        .order('event_date', { ascending: true, nullsFirst: false })
+        .order('start_time', { ascending: true, nullsFirst: false })
+        .order('name'),
+    ]);
+    if (teamResult.error || shiftResult.error) {
+      setupError = 'Could not load this event’s shifts and teams. Try again.';
+      return;
+    }
+    teams = teamResult.data;
+    shifts = shiftResult.data;
+    event = { ...event, volunteer_roles: [{ count: shifts.length }], volunteer_leader_domains: [{ count: teams.length }] };
   }
 
   async function saveWaiver() {
@@ -127,6 +156,19 @@
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
       {/if}
     </section>
+
+    {#if isOmnium}
+      <section aria-labelledby="setup-heading">
+        <h2 id="setup-heading">Shifts and teams</h2>
+        <p>Edit Berkeley Omnium’s shifts under <a href="#/admin/roles">Roles</a> and its teams under <a href="#/admin/domains">Domains</a>.</p>
+      </section>
+    {:else if setupError}
+      <p class="error" role="alert">{setupError}</p>
+      <button type="button" class="btn" on:click={loadSetup}>Retry</button>
+    {:else}
+      <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} />
+      <EventTeams eventId={event.id} {teams} on:change={loadSetup} />
+    {/if}
   {/if}
 </div>
 
@@ -148,7 +190,7 @@
     overflow-wrap: anywhere;
   }
 
-  .muted {
+  .manage-event :global(.muted) {
     color: var(--text-muted);
   }
 
@@ -166,7 +208,7 @@
     color: var(--success-text);
   }
 
-  section {
+  .manage-event :global(section) {
     margin-top: 1.5rem;
     padding: clamp(1rem, 4vw, 1.5rem);
     background: var(--bg-primary);
@@ -174,17 +216,115 @@
     border-radius: 12px;
   }
 
-  h2 {
+  .manage-event :global(h2) {
     margin: 0 0 0.5rem;
     font-size: 1.25rem;
   }
 
-  label {
+  .manage-event :global(label),
+  .manage-event :global(legend) {
     display: block;
     font-weight: 600;
   }
 
-  textarea {
+  .manage-event :global(fieldset) {
+    border: 0;
+    padding: 0;
+    margin: 1rem 0 0;
+    min-width: 0;
+  }
+
+  .manage-event :global(legend) {
+    margin-bottom: 0.5rem;
+    font-size: 1.0625rem;
+  }
+
+  .manage-event :global(input),
+  .manage-event :global(select) {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0.375rem 0 1rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--input-border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+  }
+
+  .manage-event :global(.fields) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0 0.75rem;
+  }
+
+  .manage-event :global(.rows) {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .manage-event :global(.rows li) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+  }
+
+  .manage-event :global(.rows li > div:first-child) {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .manage-event :global(.actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .manage-event :global(.btn-link) {
+    background: none;
+    border: 0;
+    min-height: 44px;
+    padding: 0 0.5rem;
+    color: var(--primary-color);
+    text-decoration: underline;
+    font-size: 1rem;
+  }
+
+  .manage-event :global(.btn-link.danger) {
+    color: var(--danger-text);
+  }
+
+  .manage-event :global(.btn-danger) {
+    background: var(--danger-text);
+    color: #fff;
+    border: 0;
+    border-radius: 6px;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .manage-event :global(.visually-hidden) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  textarea,
+  .manage-event :global(textarea) {
     display: block;
     width: 100%;
     box-sizing: border-box;
@@ -198,7 +338,7 @@
     line-height: 1.5;
   }
 
-  .btn {
+  .manage-event :global(.btn) {
     background: #0056b3;
     color: #fff;
     border: 0;
@@ -209,15 +349,15 @@
     font-weight: 600;
   }
 
-  .btn:disabled {
+  .manage-event :global(.btn:disabled) {
     opacity: 0.65;
   }
 
-  .error {
+  .manage-event :global(.error) {
     color: var(--danger-text);
   }
 
-  .success {
+  .manage-event :global(.success) {
     color: var(--success-text);
   }
 </style>
