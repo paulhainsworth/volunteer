@@ -108,6 +108,8 @@ Function names in the table refer to `supabase/functions/<name>/index.ts`.
 | `RESEND_API_KEY` | `send-email`, `send-daily-admin-summary`, `send-magic-link`, `send-nica-coach-digest`, `send-shift-reminders`, `send-welcome-with-magic-link`, and `submit-kids-clinic-signup`. |
 | Scheduled mail authorization | [scheduled-mail-auth.ts](supabase/functions/_shared/scheduled-mail-auth.ts) checks the configured service-role credential for the NICA digest, daily admin summary, and shift reminders. |
 | `AUTH_MAIL_ALLOWED_ORIGINS` | Optional environment override for the server-owned sign-in destinations. |
+| `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` | `manage-event-domain`: adds, checks and removes an event's domain on the Vercel project. Without them the function answers that domain connection isn't set up. |
+| `AUTH_MANAGEMENT_TOKEN` | `manage-event-domain`: a Supabase personal access token that edits this project's Auth redirect list (`uri_allow_list`); the project ref comes from `SUPABASE_URL`. Supabase refuses secret names starting with `SUPABASE_`, hence the name. |
 | `SEND_EMAIL_STAFF_ONLY` | Temporary compatibility override during the generic email rollout. Staff-only mode is the default. |
 | `DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL` | `send-daily-admin-summary`. |
 | `SLACK_BOT_TOKEN`, `SLACK_SIGNUP_CHANNEL_ID` | `create-volunteer-and-signup`. |
