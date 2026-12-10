@@ -8,7 +8,7 @@ await import('../../supabase/functions/manage-event-domain/index.ts');
 const manageDomain = handler();
 
 const eventId = '00000000-0000-4000-8000-0000000000d5';
-const secrets = { VERCEL_TOKEN: 'synthetic-vercel', VERCEL_PROJECT_ID: 'prj_fixture', VERCEL_TEAM_ID: 'team_fixture', SUPABASE_MANAGEMENT_TOKEN: 'synthetic-management' };
+const secrets = { VERCEL_TOKEN: 'synthetic-vercel', VERCEL_PROJECT_ID: 'prj_fixture', VERCEL_TEAM_ID: 'team_fixture', AUTH_MANAGEMENT_TOKEN: 'synthetic-management' };
 const setSecrets = (on: boolean) => Object.entries(secrets).forEach(([key, value]) => (on ? Deno.env.set(key, value) : Deno.env.delete(key)));
 
 type Fixture = { role?: string; owner?: boolean; event?: Record<string, unknown> | null; taken?: boolean };
