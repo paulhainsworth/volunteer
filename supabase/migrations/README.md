@@ -56,3 +56,9 @@ Adds `copy_volunteer_shifts(jsonb)`, which administrators call from **Users → 
 **File:** `20261210120000_add_events.sql`
 
 Adds `events` (with Berkeley Omnium as the first, live event) and `event_owners`, and an `event_id` on `volunteer_roles`, `volunteer_leader_domains` and `race_meeting_points`. Existing rows and any insert without an event go to Berkeley Omnium, so current screens and functions are unchanged. Owners get new permissive policies limited to their own events; no existing policy changes. Only administrators can create events or add owners. It needs no function redeploy or frontend change.
+
+## Per-event waiver and season
+
+**File:** `20261210130000_add_event_waiver_and_season.sql`
+
+Gives `waiver_settings` and `volunteer_season` one row per event (Berkeley Omnium keeps `id = 1`; new rows number from 2) and adds `event_id` to `waivers`. The public shift list, the archived-shift guard and shift reminders use the season of each shift's own event; the season preview counts Berkeley Omnium shifts; `has_applicable_waiver` counts only waivers signed for Berkeley Omnium. Owners may update their own event's waiver and season and read waivers signed for it. Apply it before deploying the frontend that filters embedded waivers by `event_id`.
