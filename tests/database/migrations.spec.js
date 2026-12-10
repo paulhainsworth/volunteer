@@ -1486,3 +1486,47 @@ test('per-event waiver and season settings keep existing waivers and settings in
     (SELECT string_agg(id || '/' || (event_id = 'b0000000-0000-4000-8000-000000000001'), ',') FROM public.volunteer_season)`]);
   expect(placed.stdout.trim()).toBe('0|1/true|1/true');
 });
+
+test('another event’s shifts never block, receive or inflate Berkeley Omnium’s season copy and team count', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [admin, me, teammate, clubEvent, clubShift] = ['f01', 'f02', 'f03', 'f11', 'f21'].map(id);
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'sc-admin@example.invalid', '{}'),
+      ('${me}', 'sc-me@example.invalid', '{}'),
+      ('${teammate}', 'sc-teammate@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    UPDATE public.profiles SET team_club_affiliation_id = (SELECT id FROM public.team_club_affiliations ORDER BY sort_order LIMIT 1)
+      WHERE id IN ('${me}', '${teammate}');
+    UPDATE public.volunteer_season SET active_year = NULL WHERE id = 1;
+    INSERT INTO public.events (id, slug, name) VALUES ('${clubEvent}', 'scope-club', 'Scope Club');
+    INSERT INTO public.volunteer_roles (id, name, event_date, start_time, positions_total, event_id) VALUES
+      ('${clubShift}', 'Scope marshal', '2097-06-01', '08:00', 2, '${clubEvent}');
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${teammate}', '${clubShift}', 'confirmed');
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${me}', true);
+    SELECT 'team-count|' || coalesce((SELECT volunteer_count FROM public.get_my_team_volunteer_count()), 0);
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    SELECT 'copied|' || public.copy_volunteer_shifts(
+      '[{"name":"Scope marshal","event_date":"2097-06-01","start_time":"08:00:00","positions_total":2,"event_id":"${clubEvent}"}]'::jsonb);
+    RESET ROLE;
+    SELECT 'copy-event|' || string_agg((event_id = 'b0000000-0000-4000-8000-000000000001')::text, ',' ORDER BY event_id)
+      FROM public.volunteer_roles WHERE name = 'Scope marshal';
+    INSERT INTO public.signups (volunteer_id, role_id, status)
+      SELECT '${teammate}', id, 'confirmed' FROM public.volunteer_roles
+      WHERE name = 'Scope marshal' AND event_id = 'b0000000-0000-4000-8000-000000000001';
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${me}', true);
+    SELECT 'team-count-after-omnium-signup|' || (SELECT volunteer_count FROM public.get_my_team_volunteer_count());
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'team-count|0',
+    'copied|1',
+    'copy-event|false,true',
+    'team-count-after-omnium-signup|1',
+  ]);
+});

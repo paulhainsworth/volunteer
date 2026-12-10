@@ -1,5 +1,6 @@
 <script>
   import { modalDialog } from '../../../lib/actions/modalDialog';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../../lib/events';
   import { onDestroy } from 'svelte';
   import { affiliations } from '../../../lib/stores/affiliations';
   import { activeRosterYear, volunteers } from '../../../lib/stores/volunteers';
@@ -103,6 +104,7 @@
       const { data: rolesData, error: rolesError } = await supabase
         .from('volunteer_roles')
         .select('*')
+        .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
         .or(upcomingVolunteerRolesOrFilter())
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('completion_month', { ascending: true, nullsFirst: false })
@@ -281,6 +283,7 @@
     const { data: rolesData, error: rolesError } = await supabase
       .from('volunteer_roles')
       .select('*')
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
       .or(upcomingVolunteerRolesOrFilter())
       .order('event_date', { ascending: true, nullsFirst: false })
       .order('completion_month', { ascending: true, nullsFirst: false })

@@ -9,6 +9,7 @@
   import { formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { confirmAction, notify } from '../../lib/stores/notifications';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 
   let loading = true;
   let error = '';
@@ -402,6 +403,7 @@ onMount(() => {
     let query = supabase
       .from('volunteer_roles')
       .select('id, name, event_date, completion_month, domain_id')
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
       .order('event_date', { ascending: true, nullsFirst: false })
       .order('completion_month', { ascending: true, nullsFirst: false })
       .order('name', { ascending: true });

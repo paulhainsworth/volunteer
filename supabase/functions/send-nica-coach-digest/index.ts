@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { readEventName } from '../_shared/event-name.ts'
+import { BERKELEY_OMNIUM_EVENT_ID, signupsInEvent } from '../_shared/events.ts'
 import { jsPDF } from 'https://esm.sh/jspdf@3.0.4'
 import autoTable from 'https://esm.sh/jspdf-autotable@5.0.7?deps=jspdf@3.0.4'
 
@@ -253,7 +254,7 @@ type ProfileRow = {
   signups: Array<{
     id: string
     status: string
-    role: { id: string; name: string; event_date: string; start_time: string; end_time: string } | null
+    role: { id: string; name: string; event_date: string; start_time: string; end_time: string; event_id?: string } | null
   }> | null
 }
 
@@ -419,14 +420,15 @@ serve(async (req) => {
             id, email, first_name, last_name, phone, role, team_club_affiliation_id,
             signups:signups!volunteer_id(
               id, status,
-              role:volunteer_roles!role_id(id, name, event_date, start_time, end_time)
+              role:volunteer_roles!role_id(id, name, event_date, start_time, end_time, event_id)
             )
           `)
           .in('team_club_affiliation_id', matchingIds)
 
         if (profErr) throw profErr
 
-        const profileRows = (profiles || []) as ProfileRow[]
+        // Only Berkeley Omnium shifts belong in its coach digest.
+        const profileRows = signupsInEvent((profiles || []) as ProfileRow[], BERKELEY_OMNIUM_EVENT_ID)
         const volunteerSpots = volunteerSpotsForBeneficiaryDigest(beneficiary, affiliations || [], profileRows)
 
         const exportRows: Array<{

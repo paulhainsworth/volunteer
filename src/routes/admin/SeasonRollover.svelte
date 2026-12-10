@@ -7,6 +7,7 @@
   import { withSupabaseReadTimeout } from '../../lib/utils/withTimeout';
   import { formatEventDateInPacific, getTodayDateInPacific } from '../../lib/utils/timeDisplay';
   import { buildSeasonCopy, seasonEventDays, seasonFilter } from '../../lib/seasonCopy';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 
   let activeYear = null;
   let nextYear;
@@ -55,7 +56,7 @@
   async function latestPastSeason() {
     try {
       const { data } = await withSupabaseReadTimeout(
-        () => supabase.from('volunteer_roles').select('event_date').lt('event_date', getTodayDateInPacific())
+        () => supabase.from('volunteer_roles').select('event_date').eq('event_id', BERKELEY_OMNIUM_EVENT_ID).lt('event_date', getTodayDateInPacific())
           .order('event_date', { ascending: false }).limit(1),
         'volunteerSeason.latestPast'
       );
@@ -94,7 +95,7 @@
 
   async function readSeasonShifts(year) {
     const { data, error: readError } = await withSupabaseReadTimeout(
-      () => supabase.from('volunteer_roles').select('*').or(seasonFilter(year)).order('event_date').order('start_time'),
+      () => supabase.from('volunteer_roles').select('*').eq('event_id', BERKELEY_OMNIUM_EVENT_ID).or(seasonFilter(year)).order('event_date').order('start_time'),
       'volunteerSeason.copyRead'
     );
     if (readError) throw readError;
