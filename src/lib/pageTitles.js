@@ -30,10 +30,10 @@ const standalone = {
   '/board': 'Board of Directors',
 };
 
-/** The document title for a matched route pattern and its params. */
-export function pageTitle(route, params = {}) {
+/** The document title for a matched route pattern and its params, on this site or an event's own site. */
+export function pageTitle(route, params = {}, site = SITE) {
   if (standalone[route]) return standalone[route];
-  if (route === '/roles/:id' && jobs[params?.id]) return `${jobs[params.id]} · Volunteer jobs · ${SITE}`;
+  if (route === '/roles/:id' && jobs[params?.id]) return `${jobs[params.id]} · Volunteer jobs · ${site}`;
   const page = titles[route] || (String(route).startsWith('/admin') ? 'Admin' : null);
-  return page ? `${page} · ${SITE}` : SITE;
+  return page ? `${page} · ${site}` : site;
 }

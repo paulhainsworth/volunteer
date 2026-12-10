@@ -14,6 +14,8 @@
   import { wrap } from 'svelte-spa-router/wrap';
   import { takePendingHandoff } from './lib/handoffs';
   import { pageTitle } from './lib/pageTitles';
+  import { get } from 'svelte/store';
+  import { resolveSiteEvent, siteEvent } from './lib/siteEvent';
 
   const load = (loader) => wrap({ asyncComponent: loader });
 
@@ -50,7 +52,7 @@
     return guide;
   });
 
-  const routes = {
+  const omniumRoutes = {
     '/': Home,
     '/auth/login': Login,
     '/volunteer': load(() => import('./routes/volunteer/BrowseRoles.svelte')),
@@ -83,7 +85,32 @@
     '/contacts': load(() => import('./routes/Contacts.svelte'))
   };
 
+  // An event's own domain gets its shift list and the volunteer pages, without Berkeley Omnium's
+  // home page, job guides, club pages or admin screens.
+  const eventShiftList = load(() => import('./routes/events/EventShiftList.svelte'));
+  const eventRoutes = {
+    '/': eventShiftList,
+    '/volunteer': eventShiftList,
+    '/auth/login': Login,
+    '/volunteer/waiver': omniumRoutes['/volunteer/waiver'],
+    '/signup/:id': omniumRoutes['/signup/:id'],
+    '/signup/:id/*': omniumRoutes['/signup/:id/*'],
+    '/my-signups': omniumRoutes['/my-signups'],
+    '/handoff/:id': omniumRoutes['/handoff/:id'],
+    '/profile': omniumRoutes['/profile'],
+    '/onboarding': omniumRoutes['/onboarding'],
+    '/leader': omniumRoutes['/leader'],
+    '/events': omniumRoutes['/events'],
+    '/events/:id': omniumRoutes['/events/:id'],
+    '*': eventShiftList,
+  };
+  // Whether this is Berkeley Omnium's site is fixed by the address, so the route table never changes.
+  const isOmniumSite = get(siteEvent).isOmnium;
+  const routes = isOmniumSite ? omniumRoutes : eventRoutes;
+  const siteTitle = () => (isOmniumSite ? undefined : `${get(siteEvent).name} Volunteers`);
+
   onMount(() => {
+    if (!isOmniumSite) void resolveSiteEvent();
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     const search = typeof window !== 'undefined' ? window.location.search : '';
     const signupRole = new URLSearchParams(search).get('signup_role');
@@ -111,7 +138,8 @@
             // clear localStorage right after magic-link tokens were written, leaving a ghost "signed in" UI.
             const { profile } = await auth.hydrateFromSession(session);
             const needsOnboarding = !profile?.emergency_contact_name;
-            const staffHome = { admin: '/admin', volunteer_leader: '/leader' }[profile?.role] ?? null;
+            // Admin screens are on Berkeley Omnium's site only.
+            const staffHome = (isOmniumSite ? { admin: '/admin', volunteer_leader: '/leader' } : { volunteer_leader: '/leader' })[profile?.role] ?? null;
             const fromMagicLink = hash.includes('type=magiclink') || hadPkceCode;
             const postLogin =
               typeof window !== 'undefined'
@@ -151,7 +179,17 @@
 </script>
 
 <Layout>
-  <Router {routes} on:routeLoaded={(event) => (document.title = pageTitle(event.detail.route, event.detail.params))} />
+  {#if $siteEvent.status === 'ready'}
+    <Router {routes} on:routeLoaded={(event) => (document.title = pageTitle(event.detail.route, event.detail.params, siteTitle()))} />
+  {:else if $siteEvent.status === 'loading'}
+    <p role="status">Loading…</p>
+  {:else if $siteEvent.status === 'missing'}
+    <h1>This event isn’t open yet</h1>
+    <p>There’s no live volunteer sign-up at this address. Check the link you were given, or try again later.</p>
+  {:else}
+    <p role="alert">Could not load this event. Check your connection and try again.</p>
+    <button type="button" on:click={resolveSiteEvent}>Retry</button>
+  {/if}
 </Layout>
 
 <AppDialogs />

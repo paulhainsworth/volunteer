@@ -2,6 +2,7 @@
   import AnalyticsPreferences from './AnalyticsPreferences.svelte';
   import { auth } from '../stores/auth';
   import { supabase } from '../supabaseClient';
+  import { siteEvent } from '../siteEvent';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
   import { onMount, tick } from 'svelte';
@@ -124,8 +125,12 @@
   <nav class="navbar" aria-label="Main">
     <div class="nav-container" bind:this={navContainer}>
       <a href={navHref('/')} class="nav-brand-link">
-        <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
-        <span class="nav-title" class:visually-hidden={hideTitle} bind:this={navTitle}>Omnium Volunteer Hub</span>
+        {#if $siteEvent.isOmnium}
+          <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
+          <span class="nav-title" class:visually-hidden={hideTitle} bind:this={navTitle}>Omnium Volunteer Hub</span>
+        {:else}
+          <span class="nav-title" bind:this={navTitle}>{$siteEvent.name ? `${$siteEvent.name} Volunteers` : 'Volunteers'}</span>
+        {/if}
       </a>
 
       <div class="nav-right">
@@ -144,7 +149,13 @@
         </button>
         <div id="main-navigation" class="nav-menu" class:active={showMobileMenu} bind:this={navMenu}>
         {#if $auth.user}
-          {#if $auth.isAdmin}
+          {#if !$siteEvent.isOmnium}
+            <a href={navHref('/')} class="nav-link" aria-current={$location === '/' ? 'page' : undefined} on:click={handleNavClick}>Shifts</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            {#if ownsEvents || $auth.isAdmin}
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
+          {:else if $auth.isAdmin}
             <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
             <a href={navHref('/admin/roles')} class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
             <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
@@ -206,12 +217,16 @@
   </main>
 
   <footer class="footer" hidden={isKidsLanding}>
-    <nav class="footer-links" aria-label="More from the club">
-      <a href="/kids">Kids skills clinic and race</a>
-      <a href="/board">Board of Directors</a>
-      <a href="/privacy">Privacy</a>
-    </nav>
-    <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
+    {#if $siteEvent.isOmnium}
+      <nav class="footer-links" aria-label="More from the club">
+        <a href="/kids">Kids skills clinic and race</a>
+        <a href="/board">Board of Directors</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+      <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
+    {:else}
+      <p>{$siteEvent.name}</p>
+    {/if}
     <AnalyticsPreferences />
   </footer>
 </div>
