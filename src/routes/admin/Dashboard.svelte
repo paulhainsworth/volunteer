@@ -432,6 +432,11 @@
     background: var(--danger-surface);
   }
 
+  .stat-card.critical .stat-icon,
+  .stat-card.critical-flagged .stat-icon {
+    color: var(--danger-text);
+  }
+
   .critical-overview {
     display: flex;
     flex-direction: column;
