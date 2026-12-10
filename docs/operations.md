@@ -37,6 +37,7 @@ Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600
 | Returning volunteer | Open a shift while signed out and request a sign-in link using a test account with a saved profile. Follow the email link, check that the same shift opens with the saved phone number, and confirm the signup. |
 | Administrator who leads a team | Publish the updated `create-leader` function and frontend together. On staging, assign a test administrator to a team, verify its shifts under My Roles, and reopen the admin dashboard. |
 | Event owner invites | Deploy `add-event-owner` with the frontend. On staging, create a draft test event under **Events**, add a test account as its owner without the invitation, check the owner appears, then remove it. |
+| Event template copy | Apply `20261211100000_add_event_template_copy.sql` before the frontend. On staging, create a draft test event with the copy option ticked, check its shift and team counts match Berkeley Omnium's current season, check the public shift list count is unchanged, then delete the test event's shifts, teams and event. |
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |
 

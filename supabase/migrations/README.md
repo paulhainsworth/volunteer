@@ -68,3 +68,9 @@ Gives `waiver_settings` and `volunteer_season` one row per event (Berkeley Omniu
 **File:** `20261211090000_scope_omnium_season_copy_and_team_count.sql`
 
 `copy_volunteer_shifts` always copies into Berkeley Omnium and only treats Berkeley Omnium shifts as already existing; `get_my_team_volunteer_count` counts Berkeley Omnium signups only. Apply it before any other event has shifts.
+
+## Event template copy
+
+**File:** `20261211100000_add_event_template_copy.sql`
+
+Adds `copy_event_template(uuid)`, which an administrator or the event's owner calls to give an empty draft event a copy of Berkeley Omnium's teams and current-season shifts. Copies get new ids, no leaders, and shifts point at the copied teams; Berkeley Omnium rows are only read. It refuses Berkeley Omnium itself, live events and events that already have shifts or teams. Team names become unique per event instead of across all events. Visitors who are not signed in see shifts and teams of live events only, so a draft stays private. Apply it before deploying the frontend that calls it.
