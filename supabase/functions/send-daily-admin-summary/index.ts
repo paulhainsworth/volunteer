@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { readEventName } from '../_shared/event-name.ts'
+import { BERKELEY_OMNIUM_EVENT_ID } from '../_shared/events.ts'
 
 import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
 
@@ -357,6 +358,7 @@ serve(async (req) => {
     const { data: roles, error: rolesError } = await supabaseAdmin
       .from('volunteer_roles')
       .select('id, name, event_date, completion_month, positions_total, critical, critical_positions_required')
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
 
     if (rolesError) throw rolesError
 
@@ -384,14 +386,16 @@ serve(async (req) => {
         role_id,
         signed_up_at,
         status,
-        role:volunteer_roles!role_id(
+        role:volunteer_roles!role_id!inner(
           id,
+          event_id,
           critical,
           critical_positions_required,
           positions_total
         )
       `)
       .gte('signed_up_at', recentSince)
+      .eq('role.event_id', BERKELEY_OMNIUM_EVENT_ID)
 
     if (recentSignupsError) throw recentSignupsError
 

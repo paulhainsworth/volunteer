@@ -1,5 +1,6 @@
 <script>
 import { onMount, tick } from 'svelte';
+import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 import { roles } from '../../lib/stores/roles';
   import { saveRoleAdminNote } from '../../lib/roleAdminNotes';
 import { domains } from '../../lib/stores/domains';
@@ -328,6 +329,7 @@ import {
                 .from('volunteer_leader_domains')
                 .select('id')
                 .eq('name', name)
+                .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
                 .maybeSingle();
 
               if (domainData) {
