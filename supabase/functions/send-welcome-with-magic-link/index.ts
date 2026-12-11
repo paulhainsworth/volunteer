@@ -4,7 +4,7 @@
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { readEventName } from '../_shared/event-name.ts'
+import { brandForRedirect, fromHeader, type MailBrand } from '../_shared/mail-brand.ts'
 import { acceptMailRedirect } from '../_shared/auth-mail-redirect.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
@@ -23,9 +23,15 @@ function escapeHref(s: string): string {
 
 const OMNIUM_SITE_URL = 'https://berkeleyomnium.com/'
 
+/** Escape text for HTML so an event name can't add markup. */
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+}
+
 /** Lower-risk template: solid colors, no gradients/emoji. See docs/magic-link-email-revised.html */
-function buildMagicLinkHtml(actionLink: string, eventName: string): string {
+function buildMagicLinkHtml(actionLink: string, brand: MailBrand): string {
   const href = escapeHref(actionLink)
+  const eventName = escapeHtml(brand.eventName)
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -82,7 +88,7 @@ function buildMagicLinkHtml(actionLink: string, eventName: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by ${eventName} Volunteer Hub, Berkeley CA
+              ${escapeHtml(brand.footer)}
             </td>
           </tr>
         </table>
@@ -96,9 +102,23 @@ function buildMagicLinkHtml(actionLink: string, eventName: string): string {
 }
 
 /** Welcome email: one-time first message with welcome copy + magic link. */
-function buildWelcomeHtml(actionLink: string, eventName: string, promptWaiverAndEmergencyContact?: boolean): string {
+function buildWelcomeHtml(actionLink: string, brand: MailBrand, promptWaiverAndEmergencyContact?: boolean): string {
   const href = escapeHref(actionLink)
   const siteHref = escapeHref(OMNIUM_SITE_URL)
+  const eventName = escapeHtml(brand.eventName)
+  // Berkeley Omnium's welcome tells its fundraising story; another event gets a plain thank-you.
+  const aboutBlock = brand.isOmnium
+    ? `              <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
+                Thanks for signing up to help at ${eventName}. Your support as a volunteer is what makes Berkeley Omnium possible! 100% of race proceeds from the Omnium are donated to six East Bay high school mountain bike teams. In 2025, we donated $22,000 in race proceeds to help these teams get more kids on bikes, mostly supporting their loaner bike programs so that students who can't afford a bike can still ride with the teams. Thank you for your support!
+              </p>
+              <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
+                To learn more about the event, check out the <a href="${siteHref}" style="color:#1a56b0;text-decoration:underline;">Omnium site here</a>.
+              </p>
+`
+    : `<p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
+                Thanks for signing up to help at ${eventName}. Your support as a volunteer is what makes the event possible. Thank you!
+              </p>
+`
   const waiverPromptBlock = promptWaiverAndEmergencyContact
     ? `<p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
         When you sign in, you'll be asked to sign the liability waiver and provide emergency contact information if you haven't already.
@@ -127,13 +147,7 @@ function buildWelcomeHtml(actionLink: string, eventName: string, promptWaiverAnd
           <tr>
             <td style="padding:32px 32px 24px;">
               <p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#111827;">Welcome to the Volunteer Hub</p>
-              <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
-                Thanks for signing up to help at ${eventName}. Your support as a volunteer is what makes Berkeley Omnium possible! 100% of race proceeds from the Omnium are donated to six East Bay high school mountain bike teams. In 2025, we donated $22,000 in race proceeds to help these teams get more kids on bikes, mostly supporting their loaner bike programs so that students who can't afford a bike can still ride with the teams. Thank you for your support!
-              </p>
-              <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.6;">
-                To learn more about the event, check out the <a href="${siteHref}" style="color:#1a56b0;text-decoration:underline;">Omnium site here</a>.
-              </p>
-              ${waiverPromptBlock}
+${aboutBlock}              ${waiverPromptBlock}
               <p style="margin:0 0 8px;font-size:18px;font-weight:700;color:#111827;">Your login link</p>
               <p style="margin:0 0 24px;font-size:15px;color:#4b5563;line-height:1.5;">
                 Click the button below to sign in — no password needed.
@@ -168,7 +182,7 @@ function buildWelcomeHtml(actionLink: string, eventName: string, promptWaiverAnd
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by ${eventName} Volunteer Hub, Berkeley CA
+              ${escapeHtml(brand.footer)}
             </td>
           </tr>
         </table>
@@ -283,8 +297,10 @@ serve(async (req) => {
       )
     }
 
-    const eventName = await readEventName(supabaseAdmin)
-    const html = buildWelcomeHtml(actionLink, eventName, !!promptWaiverAndEmergencyContact)
+    // The link's site decides whose name the mail carries: Berkeley Omnium's or a connected event's.
+    const brand = await brandForRedirect(supabaseAdmin, safeRedirect)
+    const eventName = brand.eventName
+    const html = buildWelcomeHtml(actionLink, brand, !!promptWaiverAndEmergencyContact)
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -293,7 +309,7 @@ serve(async (req) => {
         'Authorization': `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
+        from: fromHeader(brand),
         to: [normalizedEmail],
         subject: `Welcome to ${eventName}`,
         html,

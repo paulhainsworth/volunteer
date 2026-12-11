@@ -5,6 +5,7 @@ import { buildVolunteerMail } from '../send-email/volunteer-templates.ts'
 
 import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
 import { readMeetingPoints } from '../_shared/meeting-point.ts'
+import { brandForRole, fromHeader, type MailBrand } from '../_shared/mail-brand.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -31,12 +32,12 @@ function pacificNow(date = new Date()) {
 }
 
 // Returns the provider status, or 0 when the request itself failed.
-async function deliverEmail(to: string, subject: string, html: string) {
+async function deliverEmail(to: string, subject: string, html: string, from: string) {
   const result = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${RESEND_API_KEY}` },
     body: JSON.stringify({
-      from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
+      from,
       to: [to], subject, html,
     }),
   })
@@ -83,6 +84,12 @@ serve(async (req) => {
   const retryLater: Array<{ signupId: string; daysBefore: number; roleDate: string }> = []
   let claimError = false
   const meetingPoints = await readMeetingPoints(supabase)
+  // Each reminder names its shift's event; a run looks each shift's event up once.
+  const brands = new Map<string, Promise<MailBrand>>()
+  const brandFor = (roleId: string) => {
+    if (!brands.has(roleId)) brands.set(roleId, brandForRole(supabase, roleId))
+    return brands.get(roleId)!
+  }
   while (Date.now() - started < RUN_BUDGET_MS) {
     const { data: notices, error } = await supabase.rpc('claim_shift_reminders', {
       p_today: now.date, p_limit: CLAIM_BATCH_SIZE,
@@ -95,8 +102,9 @@ serve(async (req) => {
     for (const notice of notices ?? []) {
       let status = 0
       try {
-        const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice, meetingPoints)
-        status = await deliverEmail(recipients[0], subject, html)
+        const brand = await brandFor(notice.roleId)
+        const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice, meetingPoints, brand)
+        status = await deliverEmail(recipients[0], subject, html, fromHeader(brand))
       } catch (_) {
         status = 0
       }

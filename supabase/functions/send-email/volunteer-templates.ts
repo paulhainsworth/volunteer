@@ -1,6 +1,5 @@
 import { defaultMeetingPoints, meetingPointFor, type MeetingPoints } from '../_shared/meeting-point.ts';
-
-const site = 'https://volunteer.berkeleyomnium.com/#';
+import { omniumBrand, type MailBrand } from '../_shared/mail-brand.ts';
 const htmlEntities: Record<string, string> = {
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 };
@@ -40,7 +39,15 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
 }
 
-export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotification, notice: Notice, meetingPoints: MeetingPoints = defaultMeetingPoints) {
+/** Builds the mail for the shift's event. Berkeley Omnium's wording, links and meeting points are the defaults. */
+export function buildVolunteerMail(
+  kind: VolunteerNotification | ScheduledNotification,
+  notice: Notice,
+  meetingPoints: MeetingPoints = defaultMeetingPoints,
+  brand: MailBrand = omniumBrand(),
+) {
+  const site = `${brand.siteOrigin}/#`;
+  const eventLabel = brand.subjectName;
   const volunteer = notice.volunteerName?.trim() || 'the volunteer';
   const guardianGreeting = escapeHtml(notice.guardianName?.trim() || 'there');
   const roleName = notice.roleName || 'volunteer role';
@@ -52,7 +59,8 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
   const roleTime = notice.roleStart && notice.roleEnd
     ? `${notice.roleStart.slice(0, 5)}–${notice.roleEnd.slice(0, 5)}`
     : 'Flexible';
-  const meetAt = meetingPointFor(notice.roleDate, meetingPoints);
+  // Race-day meeting points are Berkeley Omnium's.
+  const meetAt = brand.isOmnium ? meetingPointFor(notice.roleDate, meetingPoints) : null;
   const roleInfo = `<ul><li><strong>${escapeHtml(roleName)}</strong></li><li>Date: ${escapeHtml(roleDate)}</li><li>Time: ${escapeHtml(roleTime)}</li>${notice.roleLocation ? `<li>Location: ${escapeHtml(notice.roleLocation)}</li>` : ''}${meetAt ? `<li>Meet at: ${escapeHtml(meetAt)}</li>` : ''}</ul>`;
   const roleLink = `<p><a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">View role details</a></p>`;
 
@@ -60,15 +68,15 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
   let html: string;
   switch (kind) {
     case 'confirmation':
-      subject = `You're signed up: ${roleName} – Berkeley Omnium`;
+      subject = `You're signed up: ${roleName} – ${eventLabel}`;
       html = `<h2>Thanks for volunteering!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>You're signed up for:</p>${roleInfo}${roleLink}`;
       break;
     case 'guardian_signup':
-      subject = `Confirmation: You signed the waiver for ${volunteer} – Berkeley Omnium`;
+      subject = `Confirmation: You signed the waiver for ${volunteer} – ${eventLabel}`;
       html = `<h2>Parent/Guardian confirmation</h2><p>Hi ${guardianGreeting},</p><p>You signed the waiver on behalf of <strong>${escapeHtml(volunteer)}</strong>.</p>${roleInfo}${roleLink}`;
       break;
     case 'guardian_waiver':
-      subject = `Confirmation: You signed the waiver for ${volunteer} – Berkeley Omnium`;
+      subject = `Confirmation: You signed the waiver for ${volunteer} – ${eventLabel}`;
       html = `<h2>Parent/Guardian confirmation</h2><p>Hi ${guardianGreeting},</p><p>You signed the waiver on behalf of <strong>${escapeHtml(volunteer)}</strong>.</p><p><a href="${site}/my-signups">Volunteer hub – My Signups</a></p>`;
       break;
     case 'cancellation':
@@ -78,8 +86,8 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
     case 'handoff_invite': {
       const from = notice.fromName?.trim() || 'A volunteer';
       // A fixed subject keeps sender-chosen profile names out of the subject line.
-      subject = `A volunteer shift was offered to you: ${roleName} – Berkeley Omnium`;
-      html = `<h2>Can you take this volunteer shift?</h2><p>Hi,</p><p><strong>${escapeHtml(from)}</strong> can't make this Berkeley Omnium shift and asked us to offer it to you:</p>${roleInfo}<p><a href="${site}/handoff/${encodeURIComponent(notice.handoffId || '')}">Review and accept the shift</a></p><p>Sign in with this email address to accept. If you'd rather not, ignore this email and the shift stays with ${escapeHtml(from)}.</p>`;
+      subject = `A volunteer shift was offered to you: ${roleName} – ${eventLabel}`;
+      html = `<h2>Can you take this volunteer shift?</h2><p>Hi,</p><p><strong>${escapeHtml(from)}</strong> can't make this ${escapeHtml(eventLabel)} shift and asked us to offer it to you:</p>${roleInfo}<p><a href="${site}/handoff/${encodeURIComponent(notice.handoffId || '')}">Review and accept the shift</a></p><p>Sign in with this email address to accept. If you'd rather not, ignore this email and the shift stays with ${escapeHtml(from)}.</p>`;
       break;
     }
     case 'handoff_accepted':
@@ -88,7 +96,7 @@ export function buildVolunteerMail(kind: VolunteerNotification | ScheduledNotifi
       break;
     case 'shift_reminder': {
       const when = notice.daysBefore === 1 ? 'tomorrow' : 'in one week';
-      subject = `${notice.daysBefore === 1 ? 'Tomorrow' : 'Next week'}: ${roleName} – Berkeley Omnium`;
+      subject = `${notice.daysBefore === 1 ? 'Tomorrow' : 'Next week'}: ${roleName} – ${eventLabel}`;
       const leaderContact = [notice.leaderEmail, notice.leaderPhone].filter(Boolean).map((value) => escapeHtml(value as string)).join(' · ');
       const leader = notice.leaderName || notice.leaderEmail
         ? `<p>Your volunteer leader is ${escapeHtml(notice.leaderName || 'available')}${leaderContact ? ` (${leaderContact})` : ''}.</p>`

@@ -4,7 +4,7 @@
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { readEventName } from '../_shared/event-name.ts'
+import { brandForRedirect, fromHeader, type MailBrand } from '../_shared/mail-brand.ts'
 import { acceptMailRedirect } from '../_shared/auth-mail-redirect.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
@@ -21,8 +21,9 @@ function escapeHref(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 }
 
-function buildMagicLinkHtml(actionLink: string, eventName: string): string {
+function buildMagicLinkHtml(actionLink: string, brand: MailBrand): string {
   const href = escapeHref(actionLink)
+  const eventName = escapeHtml(brand.eventName)
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -79,7 +80,7 @@ function buildMagicLinkHtml(actionLink: string, eventName: string): string {
         <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
           <tr>
             <td style="padding:16px 32px;text-align:center;font-size:12px;color:#9ca3af;">
-              Sent by ${eventName} Volunteer Hub, Berkeley CA
+              ${escapeHtml(brand.footer)}
             </td>
           </tr>
         </table>
@@ -226,8 +227,10 @@ serve(async (req) => {
       })
     }
 
-    const eventName = await readEventName(supabaseAdmin)
-    const html = buildMagicLinkHtml(actionLink, eventName)
+    // The link's site decides whose name the mail carries: Berkeley Omnium's or a connected event's.
+    const brand = await brandForRedirect(supabaseAdmin, safeRedirect)
+    const eventName = brand.eventName
+    const html = buildMagicLinkHtml(actionLink, brand)
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -236,7 +239,7 @@ serve(async (req) => {
         'Authorization': `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
+        from: fromHeader(brand),
         to: [normalizedEmail],
         subject: `Log in to ${eventName} Volunteer Hub`,
         html,
@@ -268,3 +271,8 @@ serve(async (req) => {
     )
   }
 })
+/** Escape text for HTML so an event name can't add markup. */
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+}
+
