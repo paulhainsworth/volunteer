@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, role, user, profile, ownProfile, emergencyContacts, fixtureSession } from '../helpers/browser.js';
+import { test, expect, role, user, profile, ownProfile, emergencyContacts } from '../helpers/browser.js';
 
 // An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
@@ -94,6 +94,8 @@ function copiedShifts(backend) {
 }
 
 test('an event’s signup page and My Signups leave out Berkeley Omnium race days, BART and meeting points', async ({ page, backend }) => {
+  // The copied shift is a 2027 race day. Freeze before that day so My Signups keeps it upcoming.
+  await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
   copiedShifts(backend);
   await openAs(page, clubHost, `/#/signup/${copiedMarshal.id}`);
   await expect(page.getByRole('heading', { name: 'Course marshal', level: 2 })).toBeVisible();
@@ -118,9 +120,22 @@ test('an event’s signup page and My Signups leave out Berkeley Omnium race day
     { id: 'copied-signup', role_id: copiedMarshal.id, status: 'confirmed', role: copiedMarshal },
   ]);
   backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
-  await page.evaluate((session) => {
-    localStorage.setItem('sb-volunteer-test-auth-token', JSON.stringify(session));
-  }, fixtureSession());
+  await page.evaluate((person) => {
+    // Build the expiry from the frozen page clock, or the session looks expired and a refresh starts.
+    const expiry = Math.floor(Date.now() / 1000) + 3600;
+    const claims = btoa(JSON.stringify({ sub: person.id, exp: expiry }))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '');
+    localStorage.setItem('sb-volunteer-test-auth-token', JSON.stringify({
+      access_token: `eyJhbGciOiJIUzI1NiJ9.${claims}.c3ludGhldGlj`,
+      refresh_token: 'fixture-refresh-token',
+      expires_at: expiry,
+      expires_in: 3600,
+      token_type: 'bearer',
+      user: person,
+    }));
+  }, user);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
   await page.goto('/#/my-signups');
