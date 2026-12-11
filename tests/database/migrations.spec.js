@@ -1936,7 +1936,9 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
       || '|' || has_function_privilege('anon', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
       || '|' || has_function_privilege('authenticated', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
       || '|' || has_function_privilege('anon', 'public.shift_event_is_live(uuid)', 'EXECUTE')
-      || '|' || has_function_privilege('authenticated', 'public.shift_event_is_live(uuid)', 'EXECUTE');
+      || '|' || has_function_privilege('authenticated', 'public.shift_event_is_live(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.lock_new_signup_event()', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.lock_new_signup_event()', 'EXECUTE');
     ROLLBACK;
   `]);
   expect(results.status, results.stderr).toBe(0);
@@ -1956,7 +1958,7 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
     'leader|Club marshal,Draft marshal,Omnium marshal',
     'leader-edit|1',
     'team-leader|Club marshal,Omnium marshal,Team draft',
-    'grants|false|true|false|true|false|true',
+    'grants|false|true|false|true|false|false|false|false',
   ]);
 
   const lockEvent = id('f51');

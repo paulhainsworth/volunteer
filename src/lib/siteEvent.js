@@ -51,15 +51,22 @@ export async function resolveSiteEvent() {
   return next;
 }
 
+let statusRead = 0;
+
 /** Re-reads whether this event is live. An owner can change that while the page is open.
- * A failed read hides signup until a later read shows the event is live. */
+ * A failed read hides signup until a later read shows the event is live.
+ * A slow read does not replace a newer one. */
 export async function refreshSiteEventStatus() {
   const current = get(siteEvent);
   if (current.isOmnium || current.status !== 'ready' || !current.id) return current;
+  const read = ++statusRead;
   const { data, error } = await supabase.from('events').select('status').eq('id', current.id).maybeSingle();
+  if (read !== statusRead) return get(siteEvent);
+  const latest = get(siteEvent);
+  if (latest.isOmnium || latest.status !== 'ready' || latest.id !== current.id) return latest;
   const eventStatus = error ? null : (data?.status ?? null);
-  if (eventStatus === current.eventStatus) return current;
-  const next = { ...current, eventStatus };
+  if (eventStatus === latest.eventStatus) return latest;
+  const next = { ...latest, eventStatus };
   siteEvent.set(next);
   return next;
 }

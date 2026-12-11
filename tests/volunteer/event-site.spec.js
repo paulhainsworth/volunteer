@@ -173,6 +173,64 @@ test('a failed status refresh hides signup', async ({ page, backend }) => {
   await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
 });
 
+test('an older status read does not cover a newer one', async ({ page, backend }) => {
+  let published = 'live';
+  let resolvedDomain = false;
+  let idReads = 0;
+  let heldStatus = null;
+  let releaseOlderRead = () => {};
+  const olderRead = new Promise((resolve) => { releaseOlderRead = resolve; });
+  backend.handle('GET', '/rest/v1/events', async (_request, url) => {
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      resolvedDomain = true;
+      return { body: [{ ...club, status: 'live' }] };
+    }
+    expect(resolvedDomain, 'a status lookup follows the domain lookup').toBe(true);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    idReads += 1;
+    // The first return's status read stays in flight. A later read can finish first.
+    if (idReads === 2) {
+      const mine = published;
+      await olderRead;
+      heldStatus = mine;
+      return { body: [{ ...club, status: mine }] };
+    }
+    return { body: [{ ...club, status: published }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack({ waitUntil: 'commit' });
+  await expect.poll(() => idReads).toBe(2);
+  published = 'draft';
+
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack({ waitUntil: 'commit' });
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  const staleResponse = page.waitForResponse((response) => (
+    response.url().includes('/rest/v1/events') && response.request().method() === 'GET'
+  ));
+  releaseOlderRead();
+  await staleResponse;
+  expect(heldStatus).toBe('live');
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+});
+
 test('an address with no live event says so and loads no shifts', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/events', []);
   backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
