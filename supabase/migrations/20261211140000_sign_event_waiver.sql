@@ -150,9 +150,10 @@ BEGIN
     RETURN jsonb_build_object('signup', to_jsonb(assignment), 'created', false);
   END IF;
   -- Lock the event itself, including a draft, so a status change waits for this signup.
+  -- The missing-shift error also covers an event that is not live, so a caller cannot tell a hidden shift exists.
   SELECT status INTO event_status FROM public.events WHERE id = shift_event FOR SHARE;
   IF NOT FOUND OR event_status IS DISTINCT FROM 'live' THEN
-    RAISE EXCEPTION 'This event is not open for signups';
+    RAISE EXCEPTION 'Volunteer role not found';
   END IF;
 
   IF NOT EXISTS (

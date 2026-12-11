@@ -275,6 +275,74 @@ test('a guest with an immediate session signs the waiver before confirming the s
   expect(backend.calls('POST', confirmation)).toBe(1);
 });
 
+test('changing shifts clears the waiver agreement and submits the waiver on screen', async ({ page, backend }) => {
+  const omniumId = 'b0000000-0000-4000-8000-000000000001';
+  const clubId = '00000000-0000-4000-8000-0000000000c6';
+  const first = { ...role, event_id: omniumId };
+  const second = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000021',
+    name: 'Feed Zone',
+    event_id: clubId,
+    start_time: '11:00:00',
+    end_time: '13:00:00',
+    positions_total: 4,
+  };
+  await signInFixture(page, backend);
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    const id = url.searchParams.get('id');
+    if (id) return { body: id === `eq.${second.id}` ? second : first };
+    return { body: [first, second] };
+  });
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [
+    { role_id: first.id, cnt: 0 },
+    { role_id: second.id, cnt: 0 },
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', false);
+  backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
+    if (url.searchParams.get('event_id') === `eq.${clubId}`) {
+      return { body: { waiver_text: 'Club Crit waiver for marshals.', version: 4 } };
+    }
+    expect(url.searchParams.get('id')).toBe('eq.1');
+    return { body: { waiver_text: 'Omnium waiver for marshals.', version: 2 } };
+  });
+  backend.handle('POST', confirmation, (request) => {
+    expect(request.postDataJSON()).toEqual({
+      p_role_id: second.id,
+      p_phone: '',
+      p_consent: {
+        version: 4,
+        signature_name: 'Test Volunteer',
+        is_minor: false,
+        parent_guardian_name: null,
+        parent_guardian_email: null,
+        parent_guardian_phone: null,
+        parent_signature_name: null,
+      },
+    });
+    return { body: { signup: { id: 'fixture-assignment' }, created: true } };
+  });
+  backend.reply('POST', '/functions/v1/send-email', { success: true });
+
+  await page.goto(`/#/signup/${first.id}`);
+  await expect(page.getByText('Omnium waiver for marshals.')).toBeVisible();
+  const signature = page.getByLabel('Digital Signature (Full Name)');
+  const agreement = page.getByRole('checkbox', { name: /I have read and agree/ });
+  await signature.fill('Different Name');
+  await agreement.check();
+
+  await page.getByRole('region', { name: 'Other open shifts' }).getByRole('link', { name: /Feed Zone/ }).click();
+  await expect(page).toHaveURL(new RegExp(`#/signup/${second.id}$`));
+  await expect(page.getByText('Club Crit waiver for marshals.')).toBeVisible();
+  await expect(page.getByText('Omnium waiver for marshals.')).toHaveCount(0);
+  await expect(agreement).not.toBeChecked();
+  await expect(signature).toHaveValue('Test Volunteer');
+  await agreement.check();
+  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  await expect(page.getByText("You're all set!")).toBeVisible();
+  expect(backend.calls('POST', confirmation)).toBe(1);
+});
+
 test('the cancel dialog is a native modal that closes on Escape and returns focus', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer', {
     signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],

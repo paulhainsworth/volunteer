@@ -1778,7 +1778,7 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
       BEGIN
         PERFORM public.confirm_volunteer_signup('${draftShift}');
       EXCEPTION WHEN raise_exception THEN
-        IF SQLERRM = 'This event is not open for signups' THEN RETURN; END IF;
+        IF SQLERRM = 'Volunteer role not found' THEN RETURN; END IF;
         RAISE;
       END;
       RAISE EXCEPTION 'A draft event signup was accepted';

@@ -85,7 +85,7 @@ Adds `save_event_waiver(uuid, text)`, which an administrator or the event's owne
 
 **File:** `20261211140000_sign_event_waiver.sql`
 
-A volunteer on another event's site signs that event's waiver. `sign_event_waiver(jsonb, uuid)` records the signature against a live event's current `waiver_settings` row, and `event_waiver_is_current(uuid)` reports whether that signature is current. Confirming a shift checks and records the shift's own event. Signing and confirming lock the event row and refuse an event that is not live. Berkeley Omnium still uses `sign_volunteer_waiver(jsonb)` and waiver settings id 1. A signature for one event does not satisfy another. Apply it before deploying the event-site waiver page.
+A volunteer on another event's site signs that event's waiver. `sign_event_waiver(jsonb, uuid)` records the signature against a live event's current `waiver_settings` row, and `event_waiver_is_current(uuid)` reports whether that signature is current. Confirming a shift checks and records the shift's own event. Signing and confirming lock the event row and refuse an event that is not live. A signup for an event that is not live returns the same error as a missing shift. Berkeley Omnium still uses `sign_volunteer_waiver(jsonb)` and waiver settings id 1. A signature for one event does not satisfy another. Apply it before deploying the event-site waiver page.
 
 ## Event domains
 
