@@ -1,3 +1,7 @@
+// @covers src/lib/siteEvent.js
+// @covers src/lib/utils/downloadRoleCalendar.js
+// @covers src/routes/volunteer/MySignups.svelte
+// @covers src/routes/volunteer/Signup.svelte
 import { readFile } from 'node:fs/promises';
 import { test, expect, role, user, profile, ownProfile, emergencyContacts } from '../helpers/browser.js';
 
@@ -93,7 +97,7 @@ function copiedShifts(backend) {
   backend.reply('GET', '/rest/v1/waiver_settings', { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' });
 }
 
-test('an event’s signup page and My Signups leave out Berkeley Omnium race days, BART and meeting points', async ({ page, backend }) => {
+test('an event’s signup page and My Signups leave out Berkeley Omnium race days, BART and meeting points @smoke', async ({ page, backend }) => {
   // The copied shift is a 2027 race day. Freeze before that day so My Signups keeps it upcoming.
   await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
   copiedShifts(backend);
