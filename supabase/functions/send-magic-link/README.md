@@ -10,7 +10,7 @@ Add each concrete redirect URL to **Supabase Dashboard → Authentication → UR
 - `http://localhost:5173/?post_login=waiver`
 - Preview deploys: `https://your-preview.vercel.app/?post_login=waiver`
 
-A live event with a connected domain is also accepted as the return address, at `https://` that hostname, without adding the hostname to `AUTH_MAIL_ALLOWED_ORIGINS`. The Auth redirect list is updated when the domain is marked connected.
+A live event with a connected domain is also accepted as the return address, at `https://` that hostname, without adding the hostname to `AUTH_MAIL_ALLOWED_ORIGINS`, and only while Vercel still reports that hostname verified and pointed at this project. The Auth redirect list is updated when the domain is marked connected.
 
 Returning volunteers can open sign-in from a shift signup. Public login requests accept the app root with a single `signup_role` query parameter containing the shift UUID. The app uses that parameter to reopen the shift after sign-in or after required emergency contact onboarding. Verify that the hosted Auth redirect allowlist accepts the same shift-specific callback used for new-volunteer email verification.
 

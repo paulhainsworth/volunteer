@@ -69,12 +69,7 @@ type EventsEq = {
   maybeSingle(): PromiseLike<{ data: { domain?: unknown } | null; error: unknown }>
 }
 
-/**
- * `https://host` when that host is a live event with a connected domain.
- * This is the same trust as the Auth redirect entry saved when the domain was
- * marked connected: sign-in links may return there until the domain is disconnected.
- * Lookup failures are not allowed.
- */
+/** `https://host` when that host is a live event with a connected domain. Lookup failures are not allowed. */
 export async function connectedEventOrigin(admin: EventsLookup, host: string): Promise<string | null> {
   try {
     const { data, error } = await admin.from('events')
@@ -91,8 +86,41 @@ export async function connectedEventOrigin(admin: EventsLookup, host: string): P
 }
 
 /**
+ * True only when Vercel still has this hostname verified and pointed at this project.
+ * A stored connected flag is not enough: the owner can repoint DNS later.
+ * Missing credentials or a failed check are not allowed.
+ */
+export async function eventDomainStillHosted(host: string): Promise<boolean> {
+  const token = Deno.env.get('VERCEL_TOKEN')
+  const project = Deno.env.get('VERCEL_PROJECT_ID')
+  const team = Deno.env.get('VERCEL_TEAM_ID')
+  if (!token || !project) return false
+  try {
+    const domainUrl = new URL(`https://api.vercel.com/v9/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`)
+    const configUrl = new URL(`https://api.vercel.com/v6/domains/${encodeURIComponent(host)}/config`)
+    configUrl.searchParams.set('projectIdOrName', project)
+    if (team) {
+      domainUrl.searchParams.set('teamId', team)
+      configUrl.searchParams.set('teamId', team)
+    }
+    const headers = { Authorization: `Bearer ${token}` }
+    const [domainRes, configRes] = await Promise.all([
+      fetch(domainUrl, { headers }),
+      fetch(configUrl, { headers }),
+    ])
+    if (!domainRes.ok || !configRes.ok) return false
+    const domain = await domainRes.json()
+    const config = await configRes.json()
+    return domain?.verified === true && config?.misconfigured === false
+  } catch {
+    return false
+  }
+}
+
+/**
  * Accepts a static origin without reading `events`. Looks up a live connected
- * domain only for an otherwise valid https origin, and reuses that client.
+ * domain only for an otherwise valid https origin, confirms it still points
+ * at this project, and reuses that client.
  */
 export async function acceptMailRedirect<Admin extends EventsLookup>(
   value: unknown,
@@ -107,7 +135,7 @@ export async function acceptMailRedirect<Admin extends EventsLookup>(
   try {
     const admin = openAdmin()
     const origin = await connectedEventOrigin(admin, host)
-    if (!origin) return null
+    if (!origin || !await eventDomainStillHosted(host)) return null
     const redirect = allowedMailRedirect(value, allowWaiver, allowSignup, [origin])
     return redirect ? { redirect, admin } : null
   } catch {

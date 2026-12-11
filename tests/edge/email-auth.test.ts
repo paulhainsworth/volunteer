@@ -151,6 +151,10 @@ Deno.test('a live connected event domain is accepted as the sign-in return addre
   ];
   const links: string[] = [];
   let claimed = false;
+  let hosted = true;
+  let verified = true;
+  Deno.env.set('VERCEL_TOKEN', 'synthetic-vercel');
+  Deno.env.set('VERCEL_PROJECT_ID', 'prj_fixture');
   setClient(() => ({
     rpc: () => {
       claimed = true;
@@ -182,7 +186,16 @@ Deno.test('a live connected event domain is accepted as the sign-in return addre
     } } },
   }));
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = () => Promise.resolve(Response.json({ id: 'fixture-email' }));
+  globalThis.fetch = (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.vercel.com/v9/projects/')) {
+      return Promise.resolve(Response.json({ verified }));
+    }
+    if (url.startsWith('https://api.vercel.com/v6/domains/')) {
+      return Promise.resolve(Response.json({ misconfigured: !hosted }));
+    }
+    return Promise.resolve(Response.json({ id: 'fixture-email' }));
+  };
   try {
     const role = '00000000-0000-4000-8000-000000000001';
     const accepted = await sendLogin(request({
@@ -209,8 +222,44 @@ Deno.test('a live connected event domain is accepted as the sign-in return addre
     }
     deepStrictEqual(links, [`https://${host}/?signup_role=${role}`]);
     equal(claimed, false);
+
+    hosted = false;
+    const moved = await sendLogin(request({
+      to: 'volunteer@example.invalid',
+      redirectTo: `https://${host}/`,
+    }));
+    equal(moved.status, 400);
+    deepStrictEqual(links, [`https://${host}/?signup_role=${role}`]);
+
+    hosted = true;
+    verified = false;
+    const unverified = await sendLogin(request({
+      to: 'volunteer@example.invalid',
+      redirectTo: `https://${host}/`,
+    }));
+    equal(unverified.status, 400);
+    deepStrictEqual(links, [`https://${host}/?signup_role=${role}`]);
+
+    verified = true;
+    Deno.env.delete('VERCEL_TOKEN');
+    const unchecked = await sendLogin(request({
+      to: 'volunteer@example.invalid',
+      redirectTo: `https://${host}/`,
+    }));
+    equal(unchecked.status, 400);
+    Deno.env.set('VERCEL_TOKEN', 'synthetic-vercel');
+    Deno.env.delete('VERCEL_PROJECT_ID');
+    const unconfigured = await sendLogin(request({
+      to: 'volunteer@example.invalid',
+      redirectTo: `https://${host}/`,
+    }));
+    equal(unconfigured.status, 400);
+    deepStrictEqual(links, [`https://${host}/?signup_role=${role}`]);
+    equal(claimed, false);
   } finally {
     globalThis.fetch = originalFetch;
+    Deno.env.set('VERCEL_TOKEN', 'synthetic-vercel');
+    Deno.env.set('VERCEL_PROJECT_ID', 'prj_fixture');
   }
 });
 
@@ -231,6 +280,9 @@ Deno.test('public login rejects malformed or mixed signup redirects before conta
 Deno.test('welcome email can return to a live connected event domain', async () => {
   const host = 'volunteer.club.example';
   let redirect = '';
+  let hosted = true;
+  Deno.env.set('VERCEL_TOKEN', 'synthetic-vercel');
+  Deno.env.set('VERCEL_PROJECT_ID', 'prj_fixture');
   setClient(() => ({
     from: (table: string) => {
       const filters: Record<string, string> = {};
@@ -261,7 +313,16 @@ Deno.test('welcome email can return to a live connected event domain', async () 
     },
   }));
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = () => Promise.resolve(Response.json({ id: 'fixture-email' }));
+  globalThis.fetch = (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.vercel.com/v9/projects/')) {
+      return Promise.resolve(Response.json({ verified: true }));
+    }
+    if (url.startsWith('https://api.vercel.com/v6/domains/')) {
+      return Promise.resolve(Response.json({ misconfigured: !hosted }));
+    }
+    return Promise.resolve(Response.json({ id: 'fixture-email' }));
+  };
   const welcome = (redirectTo: string) => new Request('https://fixture.invalid/welcome', {
     method: 'POST',
     headers: { Authorization: 'Bearer synthetic-volunteer-session' },
@@ -278,6 +339,9 @@ Deno.test('welcome email can return to a live connected event domain', async () 
     ]) {
       equal((await sendWelcome(welcome(redirectTo))).status, 400, redirectTo);
     }
+    equal(redirect, `https://${host}/`);
+    hosted = false;
+    equal((await sendWelcome(welcome(`https://${host}/`))).status, 400);
     equal(redirect, `https://${host}/`);
   } finally {
     globalThis.fetch = originalFetch;
