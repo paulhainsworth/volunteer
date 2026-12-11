@@ -51,13 +51,13 @@ export async function resolveSiteEvent() {
   return next;
 }
 
-/** Re-reads whether this event is live. An owner can change that while the page is open. */
+/** Re-reads whether this event is live. An owner can change that while the page is open.
+ * A failed read hides signup until a later read shows the event is live. */
 export async function refreshSiteEventStatus() {
   const current = get(siteEvent);
   if (current.isOmnium || current.status !== 'ready' || !current.id) return current;
   const { data, error } = await supabase.from('events').select('status').eq('id', current.id).maybeSingle();
-  if (error) return current;
-  const eventStatus = data?.status ?? null;
+  const eventStatus = error ? null : (data?.status ?? null);
   if (eventStatus === current.eventStatus) return current;
   const next = { ...current, eventStatus };
   siteEvent.set(next);

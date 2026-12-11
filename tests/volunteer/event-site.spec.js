@@ -23,15 +23,30 @@ async function openAs(page, host, path = '/') {
 }
 
 function handleClubEvent(backend, status) {
+  const seen = { domain: 0, id: 0 };
   backend.handle('GET', '/rest/v1/events', (_request, url) => {
-    if (url.searchParams.has('domain')) expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
-    else expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      expect(url.searchParams.get('select')).toContain('status');
+      seen.domain += 1;
+      return { body: [{ ...club, status }] };
+    }
+    expect(seen.domain, 'a status lookup follows the domain lookup').toBeGreaterThan(0);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    seen.id += 1;
     return { body: [{ ...club, status }] };
   });
+  return {
+    expectLookups() {
+      expect(seen.domain, 'the page resolves the event by its domain').toBeGreaterThan(0);
+      expect(seen.id, 'the page reads the event status by id').toBeGreaterThan(0);
+    },
+  };
 }
 
 test('an event’s own domain shows its name, its shifts with open spots, and no Berkeley Omnium pages', async ({ page, backend }) => {
-  handleClubEvent(backend, 'live');
+  const clubEvent = handleClubEvent(backend, 'live');
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
     return { body: shifts };
@@ -50,6 +65,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
   await expect(start.getByText('2 of 3 spots open')).toBeVisible();
   await expect(start.getByText('Hold the start line.')).toBeVisible();
   await expect(start.getByRole('link', { name: 'Sign up for Start marshal' })).toHaveAttribute('href', `#/signup/${shifts[0].id}`);
+  clubEvent.expectLookups();
   const finish = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Finish judge' }) });
   await expect(finish.getByText('Full')).toBeVisible();
   await expect(finish.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
@@ -67,7 +83,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
 });
 
 test('a draft event lists its shifts without a signup link', async ({ page, backend }) => {
-  handleClubEvent(backend, 'draft');
+  const clubEvent = handleClubEvent(backend, 'draft');
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
     return { body: shifts };
@@ -81,16 +97,21 @@ test('a draft event lists its shifts without a signup link', async ({ page, back
   const start = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Start marshal' }) });
   await expect(start.getByText('2 of 3 spots open')).toBeVisible();
   await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+  clubEvent.expectLookups();
 });
 
 test('coming back to the shift list follows a status change', async ({ page, backend }) => {
   let published = 'live';
+  let resolvedDomain = false;
   backend.handle('GET', '/rest/v1/events', (_request, url) => {
-    if (url.searchParams.has('domain')) expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
-    else {
-      expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
-      expect(url.searchParams.get('select')).toContain('status');
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      resolvedDomain = true;
+      return { body: [{ ...club, status: published }] };
     }
+    expect(resolvedDomain, 'a status lookup follows the domain lookup').toBe(true);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
     return { body: [{ ...club, status: published }] };
   });
   backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
@@ -109,6 +130,43 @@ test('coming back to the shift list follows a status change', async ({ page, bac
   await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
 
   published = 'live';
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+});
+
+test('a failed status refresh hides signup', async ({ page, backend }) => {
+  let statusFails = false;
+  let resolvedDomain = false;
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      resolvedDomain = true;
+      return { body: [{ ...club, status: 'live' }] };
+    }
+    expect(resolvedDomain, 'a status lookup follows the domain lookup').toBe(true);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    if (statusFails) return { status: 500, body: { message: 'The status read failed.' } };
+    return { body: [{ ...club, status: 'live' }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+
+  statusFails = true;
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  statusFails = false;
   await page.getByRole('link', { name: 'Sign In' }).click();
   await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
   await page.goBack();
