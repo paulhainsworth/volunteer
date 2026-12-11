@@ -45,6 +45,8 @@ test('My Signups shows the meeting point only for a race-day shift', async ({ pa
 });
 
 test('a race-day shift\'s calendar file from My Signups names the meeting point @smoke', async ({ page, backend }) => {
+  // The fixture shift is a 2027 race day. Freeze earlier so My Signups keeps it upcoming.
+  await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   shifts(backend);
   await signInFixture(page, backend, 'volunteer', {
     signups: [{ id: 'race-signup', role_id: roadRace.id, status: 'confirmed', role: roadRace }],
