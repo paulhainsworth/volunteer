@@ -174,14 +174,14 @@ npm run preview  # Test production build locally
 - [ ] SMS notifications (Twilio)
 - [ ] QR code check-in on event day
 - [ ] Volunteer hours tracking
-- [ ] Multi-event management
+- [x] Multi-event management (events for other clubs)
 - [ ] Volunteer preferences and availability
 - [ ] Reusable event templates
 - [x] Shift hand-off to a named volunteer
 
 ## 🤝 Contributing
 
-A club may add an event it names on this hub, including a club other than the Berkeley Bicycle Club. That addition is not built. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. To run a separate copy:
+A club may add an event it names on this hub, including a club other than the Berkeley Bicycle Club; see Event owners in [features.md](features.md). The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. To run a separate copy:
 
 1. Fork the repository
 2. Update branding and copy
