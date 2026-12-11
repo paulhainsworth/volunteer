@@ -118,22 +118,35 @@ export async function eventDomainStillHosted(host: string): Promise<boolean> {
 }
 
 /**
- * Accepts a static origin without reading `events`. Looks up a live connected
- * domain only for an otherwise valid https origin, confirms it still points
- * at this project, and reuses that client.
+ * Accepts a static origin without reading `events`. For an event hostname,
+ * `beforeHostedCheck` runs first (sign-in and the mail rate limit) so a
+ * rejected request cannot spend the Vercel quota. Then the live connected
+ * row must still be verified and pointed at this project. The client is reused.
  */
 export async function acceptMailRedirect<Admin extends EventsLookup>(
   value: unknown,
   allowWaiver: boolean,
   allowSignup: boolean,
   openAdmin: () => Admin,
-): Promise<{ redirect: string; admin: Admin } | null> {
+  beforeHostedCheck?: (admin: Admin) => Promise<Response | null>,
+): Promise<{ redirect: string; admin: Admin } | { stop: Response } | null> {
   const known = allowedMailRedirect(value, allowWaiver, allowSignup)
-  if (known) return { redirect: known, admin: openAdmin() }
+  if (known) {
+    const admin = openAdmin()
+    const stop = beforeHostedCheck ? await beforeHostedCheck(admin) : null
+    return stop ? { stop } : { redirect: known, admin }
+  }
   const host = eventRedirectHost(value, allowWaiver, allowSignup)
   if (!host) return null
+  let admin: Admin
   try {
-    const admin = openAdmin()
+    admin = openAdmin()
+  } catch {
+    return null
+  }
+  const stop = beforeHostedCheck ? await beforeHostedCheck(admin) : null
+  if (stop) return { stop }
+  try {
     const origin = await connectedEventOrigin(admin, host)
     if (!origin || !await eventDomainStillHosted(host)) return null
     const redirect = allowedMailRedirect(value, allowWaiver, allowSignup, [origin])
