@@ -249,7 +249,8 @@
 
   $: isAuthenticated = !!$auth.user;
 
-  $: if (isAuthenticated && role && !hasLoadedUserData && !loadingUserData && $auth.user) {
+  // A shift load already fetches this. Skip the overlap so a slow response cannot replace the waiver on screen.
+  $: if (isAuthenticated && role && !hasLoadedUserData && !loadingUserData && !loading && $auth.user) {
     (async () => {
       await loadAuthenticatedData();
       const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
