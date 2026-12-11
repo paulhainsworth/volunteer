@@ -4,13 +4,14 @@
 // @covers src/lib/utils/downloadRoleCalendar.js
 // @covers src/routes/volunteer/MySignups.svelte
 // @covers src/routes/volunteer/SignWaiver.svelte
+// @covers src/routes/events/EventShiftList.svelte
 // @covers src/routes/volunteer/Signup.svelte
 import { readFile } from 'node:fs/promises';
 import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
 
 // An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
-const club = { id: '00000000-0000-4000-8000-0000000000c6', name: 'Club Crit 2027' };
+const club = { id: '00000000-0000-4000-8000-0000000000c6', name: 'Club Crit 2027', status: 'live' };
 const shifts = [
   { id: '00000000-0000-4000-8000-0000000000a1', name: 'Start marshal', description: 'Hold the start line.', event_date: '2027-06-05', completion_month: null, start_time: '08:00:00', end_time: '10:00:00', location: 'Start line', positions_total: 3 },
   { id: '00000000-0000-4000-8000-0000000000a2', name: 'Finish judge', description: null, event_date: '2027-06-05', completion_month: null, start_time: '10:00:00', end_time: '12:00:00', location: null, positions_total: 1 },
@@ -58,6 +59,26 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
     await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
   }
+});
+
+test('a draft event lists its shifts without a signup link', async ({ page, backend }) => {
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+    return { body: [{ ...club, status: 'draft' }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: shifts };
+  });
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
+  const start = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Start marshal' }) });
+  await expect(start.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
 });
 
 test('an address with no live event says so and loads no shifts', async ({ page, backend }) => {

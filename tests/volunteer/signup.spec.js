@@ -398,6 +398,7 @@ test('a signup page lists other open shifts and opens the one you pick', async (
       const match = shifts.find((shift) => id === `eq.${shift.id}`);
       return { body: match ?? role };
     }
+    expect(url.searchParams.get('event_id')).toBe('eq.b0000000-0000-4000-8000-000000000001');
     return { body: shifts };
   });
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [

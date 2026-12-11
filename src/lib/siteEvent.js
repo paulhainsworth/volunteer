@@ -28,23 +28,23 @@ function siteHost() {
   return typeof window === 'undefined' ? 'localhost' : window.location.hostname.toLowerCase();
 }
 
-const OMNIUM_SITE = { status: 'ready', id: BERKELEY_OMNIUM_EVENT_ID, name: 'Berkeley Omnium', isOmnium: true };
+const OMNIUM_SITE = { status: 'ready', id: BERKELEY_OMNIUM_EVENT_ID, name: 'Berkeley Omnium', isOmnium: true, eventStatus: 'live' };
 const host = siteHost();
 
-/** { status: 'loading' | 'ready' | 'missing' | 'error', id, name, isOmnium } */
-export const siteEvent = writable(isOmniumHost(host) ? OMNIUM_SITE : { status: 'loading', id: null, name: '', isOmnium: false });
+/** { status: 'loading' | 'ready' | 'missing' | 'error', id, name, isOmnium, eventStatus: 'live' | 'draft' | null } */
+export const siteEvent = writable(isOmniumHost(host) ? OMNIUM_SITE : { status: 'loading', id: null, name: '', isOmnium: false, eventStatus: null });
 
 /** Looks up the event for an event domain. Visitors only see live events. */
 export async function resolveSiteEvent() {
   const current = get(siteEvent);
   if (current.isOmnium || current.status === 'ready') return current;
   siteEvent.set({ ...current, status: 'loading' });
-  const { data, error } = await supabase.from('events').select('id, name').eq('domain', host).maybeSingle();
+  const { data, error } = await supabase.from('events').select('id, name, status').eq('domain', host).maybeSingle();
   const next = error
-    ? { ...current, status: 'error' }
+    ? { ...current, status: 'error', eventStatus: null }
     : data
-      ? { status: 'ready', id: data.id, name: data.name, isOmnium: false }
-      : { ...current, status: 'missing' };
+      ? { status: 'ready', id: data.id, name: data.name, isOmnium: false, eventStatus: data.status }
+      : { ...current, status: 'missing', eventStatus: null };
   siteEvent.set(next);
   return next;
 }

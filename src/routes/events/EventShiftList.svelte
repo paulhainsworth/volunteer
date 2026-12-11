@@ -12,6 +12,9 @@
   let loading = true;
   let loadError = '';
 
+  // An owner can open a draft here. Signup stays closed until the event is live.
+  $: acceptingSignups = $siteEvent.eventStatus === 'live';
+
   onMount(loadShifts);
 
   async function loadShifts() {
@@ -57,7 +60,7 @@
           {#if shift.description}<p class="description">{shift.description}</p>{/if}
           <div class="footer-row">
             <span class:full={shift.open === 0}>{shift.open === 0 ? 'Full' : `${shift.open} of ${shift.positions_total} ${shift.positions_total === 1 ? 'spot' : 'spots'} open`}</span>
-            {#if shift.open > 0}
+            {#if shift.open > 0 && acceptingSignups}
               <a class="btn" href={`#/signup/${shift.id}`}>Sign up<span class="visually-hidden"> for {shift.name}</span></a>
             {/if}
           </div>

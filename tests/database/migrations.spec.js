@@ -1826,3 +1826,132 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
     'grants|false|false|true|true|false',
   ]);
 });
+
+test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 }, () => {
+  bootstrap('live_shifts');
+  for (const patch of baselinePatches) apply('live_shifts', patch);
+  for (const file of migrations) apply('live_shifts', `${migrationDirectory}/${file}`);
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [volunteer, holder, owner, admin, leader, teamLeader, liveEvent, draftEvent, otherEvent,
+    liveShift, draftShift, otherShift, teamShift, omniumShift, team, held, liveSignup, cancelled, assigned] =
+    ['f01', 'f02', 'f03', 'f04', 'f05', 'f06', 'f11', 'f12', 'f13', 'f21', 'f22', 'f23', 'f24', 'f25', 'f31', 'f41', 'f42', 'f43', 'f44'].map(id);
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const shifts = [liveShift, draftShift, otherShift, teamShift, omniumShift].map((value) => `'${value}'`).join(', ');
+  const refused = (label, statement) => `
+    DO $$ BEGIN
+      BEGIN
+        ${statement};
+      EXCEPTION WHEN insufficient_privilege THEN RETURN; END;
+      RAISE EXCEPTION '${label} was allowed';
+    END $$;
+    SELECT '${label}|refused';`;
+  const names = (label) => `SELECT '${label}|' || coalesce(string_agg(name, ',' ORDER BY name), '')
+    FROM public.volunteer_roles WHERE id IN (${shifts});`;
+  const results = sql('live_shifts', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT, UPDATE ON public.volunteer_roles TO authenticated;
+    GRANT SELECT ON public.volunteer_roles TO anon;
+    GRANT SELECT ON public.volunteer_leader_domains TO authenticated;
+    GRANT SELECT, INSERT, UPDATE ON public.signups TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${volunteer}', 'ls-volunteer@example.invalid', '{}'),
+      ('${holder}', 'ls-holder@example.invalid', '{}'),
+      ('${owner}', 'ls-owner@example.invalid', '{}'),
+      ('${admin}', 'ls-admin@example.invalid', '{}'),
+      ('${leader}', 'ls-leader@example.invalid', '{}'),
+      ('${teamLeader}', 'ls-team@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE id IN ('${leader}', '${teamLeader}');
+    INSERT INTO public.events (id, slug, name, status) VALUES
+      ('${liveEvent}', 'live-shifts-club', 'Live Club', 'live'),
+      ('${draftEvent}', 'live-shifts-draft', 'Draft Club', 'draft'),
+      ('${otherEvent}', 'live-shifts-other', 'Other Draft', 'draft');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${draftEvent}', '${owner}');
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id, leader_id)
+      VALUES ('${team}', 'Draft team', '${draftEvent}', '${teamLeader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id) VALUES
+      ('${liveShift}', 'Club marshal', CURRENT_DATE, 2, '${liveEvent}'),
+      ('${otherShift}', 'Other draft', CURRENT_DATE, 2, '${otherEvent}'),
+      ('${omniumShift}', 'Omnium marshal', CURRENT_DATE, 2, '${omnium}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id, leader_id) VALUES
+      ('${draftShift}', 'Draft marshal', CURRENT_DATE, 2, '${draftEvent}', '${leader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id, domain_id) VALUES
+      ('${teamShift}', 'Team draft', CURRENT_DATE, 2, '${draftEvent}', '${team}');
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version) VALUES
+      ('${liveEvent}', 'Live waiver', 1),
+      ('${draftEvent}', 'Draft waiver', 1);
+    INSERT INTO public.waivers (
+      volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date, event_id
+    ) VALUES
+      ('${volunteer}', 'Live Signer', 1, 'Live waiver', false, CURRENT_DATE, '${liveEvent}'),
+      ('${volunteer}', 'Draft Signer', 1, 'Draft waiver', false, CURRENT_DATE, '${draftEvent}');
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('${held}', '${holder}', '${draftShift}', 'confirmed');
+
+    SET LOCAL ROLE anon;
+    ${names('anon')}
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${names('volunteer')}
+    ${refused('draft-insert', `INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${volunteer}', '${draftShift}', 'confirmed')`)}
+    INSERT INTO public.signups (id, volunteer_id, role_id, status)
+      VALUES ('${liveSignup}', '${volunteer}', '${liveShift}', 'confirmed');
+    SELECT 'live-insert|confirmed';
+    ${refused('move-onto-draft', `UPDATE public.signups SET role_id = '${draftShift}' WHERE id = '${liveSignup}'`)}
+    RESET ROLE;
+
+    INSERT INTO public.signups (id, volunteer_id, role_id, status)
+      VALUES ('${cancelled}', '${volunteer}', '${draftShift}', 'cancelled');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${refused('cancelled-confirm', `UPDATE public.signups SET status = 'confirmed' WHERE id = '${cancelled}'`)}
+
+    SELECT set_config('request.jwt.claim.sub', '${holder}', true);
+    ${names('holder')}
+    WITH changed AS (UPDATE public.signups SET phone = '555-0199' WHERE id = '${held}' RETURNING phone)
+      SELECT 'holder-phone|' || phone FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${names('owner')}
+    INSERT INTO public.signups (id, volunteer_id, role_id, status)
+      VALUES ('${assigned}', '${volunteer}', '${teamShift}', 'confirmed');
+    SELECT 'owner-assign|ok';
+
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${names('admin')}
+
+    SELECT set_config('request.jwt.claim.sub', '${leader}', true);
+    ${names('leader')}
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = 4 WHERE id = '${draftShift}' RETURNING 1)
+      SELECT 'leader-edit|' || count(*) FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${teamLeader}', true);
+    ${names('team-leader')}
+    RESET ROLE;
+    SELECT 'grants|'
+      || has_function_privilege('anon', 'public.current_volunteer_holds_shift(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.current_volunteer_holds_shift(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'anon|Club marshal,Omnium marshal',
+    'volunteer|Club marshal,Omnium marshal',
+    'draft-insert|refused',
+    'live-insert|confirmed',
+    'move-onto-draft|refused',
+    'cancelled-confirm|refused',
+    'holder|Club marshal,Draft marshal,Omnium marshal',
+    'holder-phone|555-0199',
+    'owner|Club marshal,Draft marshal,Omnium marshal,Team draft',
+    'owner-assign|ok',
+    'admin|Club marshal,Draft marshal,Omnium marshal,Other draft,Team draft',
+    'leader|Club marshal,Draft marshal,Omnium marshal',
+    'leader-edit|1',
+    'team-leader|Club marshal,Omnium marshal,Team draft',
+    'grants|false|true|false|true',
+  ]);
+});
