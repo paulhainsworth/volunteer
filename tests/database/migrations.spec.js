@@ -1,4 +1,4 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
@@ -1825,4 +1825,179 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
     'confirm-omnium|true',
     'grants|false|false|true|true|false',
   ]);
+});
+
+test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 }, async () => {
+  bootstrap('live_shifts');
+  for (const patch of baselinePatches) apply('live_shifts', patch);
+  for (const file of migrations) apply('live_shifts', `${migrationDirectory}/${file}`);
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [volunteer, holder, owner, admin, leader, teamLeader, liveEvent, draftEvent, otherEvent,
+    liveShift, draftShift, otherShift, teamShift, omniumShift, team, held, liveSignup, cancelled, assigned] =
+    ['f01', 'f02', 'f03', 'f04', 'f05', 'f06', 'f11', 'f12', 'f13', 'f21', 'f22', 'f23', 'f24', 'f25', 'f31', 'f41', 'f42', 'f43', 'f44'].map(id);
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const shifts = [liveShift, draftShift, otherShift, teamShift, omniumShift].map((value) => `'${value}'`).join(', ');
+  const refused = (label, statement) => `
+    DO $$ BEGIN
+      BEGIN
+        ${statement};
+      EXCEPTION WHEN insufficient_privilege THEN RETURN; END;
+      RAISE EXCEPTION '${label} was allowed';
+    END $$;
+    SELECT '${label}|refused';`;
+  const names = (label) => `SELECT '${label}|' || coalesce(string_agg(name, ',' ORDER BY name), '')
+    FROM public.volunteer_roles WHERE id IN (${shifts});`;
+  const results = sql('live_shifts', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT, UPDATE ON public.volunteer_roles TO authenticated;
+    GRANT SELECT ON public.volunteer_roles TO anon;
+    GRANT SELECT ON public.volunteer_leader_domains TO authenticated;
+    GRANT SELECT, INSERT, UPDATE ON public.signups TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${volunteer}', 'ls-volunteer@example.invalid', '{}'),
+      ('${holder}', 'ls-holder@example.invalid', '{}'),
+      ('${owner}', 'ls-owner@example.invalid', '{}'),
+      ('${admin}', 'ls-admin@example.invalid', '{}'),
+      ('${leader}', 'ls-leader@example.invalid', '{}'),
+      ('${teamLeader}', 'ls-team@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE id IN ('${leader}', '${teamLeader}');
+    INSERT INTO public.events (id, slug, name, status) VALUES
+      ('${liveEvent}', 'live-shifts-club', 'Live Club', 'live'),
+      ('${draftEvent}', 'live-shifts-draft', 'Draft Club', 'draft'),
+      ('${otherEvent}', 'live-shifts-other', 'Other Draft', 'draft');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${draftEvent}', '${owner}');
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id, leader_id)
+      VALUES ('${team}', 'Draft team', '${draftEvent}', '${teamLeader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id) VALUES
+      ('${liveShift}', 'Club marshal', CURRENT_DATE, 2, '${liveEvent}'),
+      ('${otherShift}', 'Other draft', CURRENT_DATE, 2, '${otherEvent}'),
+      ('${omniumShift}', 'Omnium marshal', CURRENT_DATE, 2, '${omnium}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id, leader_id) VALUES
+      ('${draftShift}', 'Draft marshal', CURRENT_DATE, 2, '${draftEvent}', '${leader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id, domain_id) VALUES
+      ('${teamShift}', 'Team draft', CURRENT_DATE, 2, '${draftEvent}', '${team}');
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version) VALUES
+      ('${liveEvent}', 'Live waiver', 1),
+      ('${draftEvent}', 'Draft waiver', 1);
+    INSERT INTO public.waivers (
+      volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date, event_id
+    ) VALUES
+      ('${volunteer}', 'Live Signer', 1, 'Live waiver', false, CURRENT_DATE, '${liveEvent}'),
+      ('${volunteer}', 'Draft Signer', 1, 'Draft waiver', false, CURRENT_DATE, '${draftEvent}');
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('${held}', '${holder}', '${draftShift}', 'confirmed');
+
+    SET LOCAL ROLE anon;
+    ${names('anon')}
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${names('volunteer')}
+    ${refused('draft-insert', `INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${volunteer}', '${draftShift}', 'confirmed')`)}
+    INSERT INTO public.signups (id, volunteer_id, role_id, status)
+      VALUES ('${liveSignup}', '${volunteer}', '${liveShift}', 'confirmed');
+    SELECT 'live-insert|confirmed';
+    ${refused('move-onto-draft', `UPDATE public.signups SET role_id = '${draftShift}' WHERE id = '${liveSignup}'`)}
+    RESET ROLE;
+
+    INSERT INTO public.signups (id, volunteer_id, role_id, status)
+      VALUES ('${cancelled}', '${volunteer}', '${draftShift}', 'cancelled');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${names('cancelled-hidden')}
+    ${refused('cancelled-confirm', `UPDATE public.signups SET status = 'confirmed' WHERE id = '${cancelled}'`)}
+
+    SELECT set_config('request.jwt.claim.sub', '${holder}', true);
+    ${names('holder')}
+    WITH changed AS (UPDATE public.signups SET phone = '555-0199' WHERE id = '${held}' RETURNING phone)
+      SELECT 'holder-phone|' || phone FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${names('owner')}
+    INSERT INTO public.signups (id, volunteer_id, role_id, status)
+      VALUES ('${assigned}', '${volunteer}', '${teamShift}', 'confirmed');
+    SELECT 'owner-assign|ok';
+
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${names('admin')}
+
+    SELECT set_config('request.jwt.claim.sub', '${leader}', true);
+    ${names('leader')}
+    WITH changed AS (UPDATE public.volunteer_roles SET positions_total = 4 WHERE id = '${draftShift}' RETURNING 1)
+      SELECT 'leader-edit|' || count(*) FROM changed;
+
+    SELECT set_config('request.jwt.claim.sub', '${teamLeader}', true);
+    ${names('team-leader')}
+    RESET ROLE;
+    SELECT 'grants|'
+      || has_function_privilege('anon', 'public.current_volunteer_holds_shift(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.current_volunteer_holds_shift(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.shift_event_is_live(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.shift_event_is_live(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.lock_new_signup_event()', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.lock_new_signup_event()', 'EXECUTE');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'anon|Club marshal,Omnium marshal',
+    'volunteer|Club marshal,Omnium marshal',
+    'draft-insert|refused',
+    'live-insert|confirmed',
+    'move-onto-draft|refused',
+    'cancelled-hidden|Club marshal,Omnium marshal',
+    'cancelled-confirm|refused',
+    'holder|Club marshal,Draft marshal,Omnium marshal',
+    'holder-phone|555-0199',
+    'owner|Club marshal,Draft marshal,Omnium marshal,Team draft',
+    'owner-assign|ok',
+    'admin|Club marshal,Draft marshal,Omnium marshal,Other draft,Team draft',
+    'leader|Club marshal,Draft marshal,Omnium marshal',
+    'leader-edit|1',
+    'team-leader|Club marshal,Omnium marshal,Team draft',
+    'grants|false|true|false|true|false|false|false|false',
+  ]);
+
+  const lockEvent = id('f51');
+  const lockShift = id('f52');
+  const seeded = sql('live_shifts', ['-c', `
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${lockEvent}', 'lock-shifts', 'Lock Club', 'live');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id)
+      VALUES ('${lockShift}', 'Lock marshal', CURRENT_DATE, 1, '${lockEvent}');
+  `]);
+  expect(seeded.status, seeded.stderr).toBe(0);
+  const lockSession = spawn('docker', ['exec', '-i', name, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'live_shifts'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let heldOutput = '';
+  lockSession.stdout.on('data', (chunk) => { heldOutput += chunk; });
+  lockSession.stderr.on('data', (chunk) => { heldOutput += chunk; });
+  lockSession.stdin.write(`BEGIN;\nSELECT public.shift_event_is_live('${lockShift}');\nSELECT pg_sleep(20);\nROLLBACK;\n`);
+  lockSession.stdin.end();
+  let locked = false;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const look = sql('live_shifts', ['-Atc', `SELECT EXISTS (
+      SELECT 1 FROM pg_locks
+      WHERE relation = 'public.events'::regclass AND mode = 'RowShareLock' AND granted)`]);
+    if (look.stdout.trim() === 't') {
+      locked = true;
+      break;
+    }
+    await setTimeout(200);
+  }
+  expect(locked, heldOutput).toBe(true);
+  const blocked = sql('live_shifts', ['-c', `SET lock_timeout = '3s'; UPDATE public.events SET status = 'draft' WHERE id = '${lockEvent}';`]);
+  expect(blocked.status, blocked.stderr).not.toBe(0);
+  expect(blocked.stderr).toContain('lock timeout');
+  sql('live_shifts', ['-c', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE pid <> pg_backend_pid() AND query LIKE '%pg_sleep%'`]);
+  lockSession.kill('SIGTERM');
+  let released = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    released = sql('live_shifts', ['-c', `SET lock_timeout = '1s'; UPDATE public.events SET status = 'draft' WHERE id = '${lockEvent}';`]);
+    if (released.status === 0) break;
+    await setTimeout(200);
+  }
+  expect(released.status, released.stderr).toBe(0);
 });

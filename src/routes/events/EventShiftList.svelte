@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { supabasePublic } from '../../lib/supabasePublic';
-  import { siteEvent } from '../../lib/siteEvent';
+  import { refreshSiteEventStatus, siteEvent } from '../../lib/siteEvent';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
   // The home page of an event's own domain: the event's shifts and how many spots are open.
@@ -12,11 +12,15 @@
   let loading = true;
   let loadError = '';
 
+  // An owner can open a draft here. Signup stays closed until the event is live.
+  $: acceptingSignups = $siteEvent.eventStatus === 'live';
+
   onMount(loadShifts);
 
   async function loadShifts() {
     loading = true;
     loadError = '';
+    await refreshSiteEventStatus();
     const { data, error } = await supabase
       .from('volunteer_roles')
       .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total')
@@ -57,7 +61,7 @@
           {#if shift.description}<p class="description">{shift.description}</p>{/if}
           <div class="footer-row">
             <span class:full={shift.open === 0}>{shift.open === 0 ? 'Full' : `${shift.open} of ${shift.positions_total} ${shift.positions_total === 1 ? 'spot' : 'spots'} open`}</span>
-            {#if shift.open > 0}
+            {#if shift.open > 0 && acceptingSignups}
               <a class="btn" href={`#/signup/${shift.id}`}>Sign up<span class="visually-hidden"> for {shift.name}</span></a>
             {/if}
           </div>

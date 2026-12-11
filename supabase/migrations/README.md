@@ -87,6 +87,12 @@ Adds `save_event_waiver(uuid, text)`, which an administrator or the event's owne
 
 A volunteer on another event's site signs that event's waiver. `sign_event_waiver(jsonb, uuid)` records the signature against a live event's current `waiver_settings` row, and `event_waiver_is_current(uuid)` reports whether that signature is current. Confirming a shift checks and records the shift's own event. Signing and confirming lock the event row and refuse an event that is not live. A signup for an event that is not live returns the same error as a missing shift. Berkeley Omnium still uses `sign_volunteer_waiver(jsonb)` and waiver settings id 1. A signature for one event does not satisfy another. Apply it before deploying the event-site waiver page.
 
+## Live event shift listings
+
+**File:** `20261211150000_live_event_shift_listings.sql`
+
+A signed-in volunteer is offered shifts of live events only. Anonymous visitors already had that limit. Owners, administrators, a shift's leader, that shift's team leader, and a volunteer who has a confirmed signup on the shift still see a draft. A cancelled signup does not. A volunteer cannot insert a new confirmed signup, or newly confirm one, on an event that is not live, and cannot move a confirmed seat onto a draft. That new confirmation locks the event row, so it cannot pass a status change. Volunteers cannot call that lock themselves. An already confirmed signup can still be updated, and owners and administrators can still assign people on a draft. Apply it before deploying the shift list that hides signup until the event is live and reads that status again each time the list loads. A failed read hides signup until a later read shows the event is live.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

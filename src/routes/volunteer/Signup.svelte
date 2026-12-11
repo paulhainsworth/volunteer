@@ -306,6 +306,7 @@
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
         .select('id, name, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
+        .eq('event_id', get(siteEvent).id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
       if (token !== shiftLoad) return;
