@@ -32,14 +32,15 @@ DECLARE
   settings public.waiver_settings%ROWTYPE;
   minor boolean;
   waiver_id uuid;
+  event_status text;
   signature text := nullif(btrim(p_consent->>'signature_name'), '');
   guardian_name text := nullif(btrim(p_consent->>'parent_guardian_name'), '');
   guardian_email text := nullif(btrim(p_consent->>'parent_guardian_email'), '');
   guardian_signature text := nullif(btrim(p_consent->>'parent_signature_name'), '');
 BEGIN
-  IF p_event_id IS NULL OR NOT EXISTS (
-    SELECT 1 FROM public.events WHERE id = p_event_id AND status = 'live'
-  ) THEN
+  -- Lock the event itself, including a draft, so a status change waits for this signature.
+  SELECT status INTO event_status FROM public.events WHERE id = p_event_id FOR SHARE;
+  IF NOT FOUND OR event_status IS DISTINCT FROM 'live' THEN
     RAISE EXCEPTION 'The current waiver is unavailable';
   END IF;
   IF jsonb_typeof(p_consent->'is_minor') IS DISTINCT FROM 'boolean' THEN
@@ -133,6 +134,7 @@ DECLARE
   assignment public.signups%ROWTYPE;
   assessment_date date;
   shift_event uuid;
+  event_status text;
 BEGIN
   IF volunteer IS NULL THEN
     RAISE EXCEPTION 'Sign in before confirming your signup' USING ERRCODE = '42501';
@@ -147,8 +149,9 @@ BEGIN
   IF assignment.status = 'confirmed' THEN
     RETURN jsonb_build_object('signup', to_jsonb(assignment), 'created', false);
   END IF;
-  -- An event that is not live has no public waiver and does not take a new signup.
-  IF NOT EXISTS (SELECT 1 FROM public.events WHERE id = shift_event AND status = 'live') THEN
+  -- Lock the event itself, including a draft, so a status change waits for this signup.
+  SELECT status INTO event_status FROM public.events WHERE id = shift_event FOR SHARE;
+  IF NOT FOUND OR event_status IS DISTINCT FROM 'live' THEN
     RAISE EXCEPTION 'This event is not open for signups';
   END IF;
 

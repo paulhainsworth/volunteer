@@ -1766,10 +1766,21 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
       RAISE EXCEPTION 'A draft event waiver was accepted';
     END $$;
     SELECT 'draft|refused';
+    RESET ROLE;
+    INSERT INTO public.waivers (
+      volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date, event_id
+    ) VALUES (
+      '${signer}', 'Draft Signer', 4, 'Draft Crit waiver', false, CURRENT_DATE, '${draft}'
+    );
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${signer}', true);
     DO $$ BEGIN
       BEGIN
-        PERFORM public.confirm_volunteer_signup('${draftShift}', NULL, '{"version":"4","is_minor":false,"signature_name":"Draft"}'::jsonb);
-      EXCEPTION WHEN raise_exception THEN RETURN; END;
+        PERFORM public.confirm_volunteer_signup('${draftShift}');
+      EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM = 'This event is not open for signups' THEN RETURN; END IF;
+        RAISE;
+      END;
       RAISE EXCEPTION 'A draft event signup was accepted';
     END $$;
     SELECT 'draft-signup|refused';
