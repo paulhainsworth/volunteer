@@ -81,6 +81,12 @@ Adds `copy_event_template(uuid)`, which an administrator or the event's owner ca
 
 Adds `save_event_waiver(uuid, text)`, which an administrator or the event's owner calls from the event page to set the event's own waiver text. The first save creates the event's `waiver_settings` row at version 1; each changed text raises the version, and saving the same text keeps it. It refuses Berkeley Omnium's waiver, blank text and text over 50,000 characters. Apply it before deploying the frontend that calls it.
 
+## Event site waiver
+
+**File:** `20261211140000_sign_event_waiver.sql`
+
+A volunteer on another event's site signs that event's waiver. `sign_event_waiver(jsonb, uuid)` records the signature against a live event's current `waiver_settings` row, and `event_waiver_is_current(uuid)` reports whether that signature is current. Confirming a shift checks and records the shift's own event. Berkeley Omnium still uses `sign_volunteer_waiver(jsonb)` and waiver settings id 1. A signature for one event does not satisfy another. Apply it before deploying the event-site waiver page.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

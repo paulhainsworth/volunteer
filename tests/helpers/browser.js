@@ -179,6 +179,7 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   backend.reply('GET', '/auth/v1/user', user);
   backend.reply('GET', '/rest/v1/waiver_settings', waiver);
   backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  backend.reply('POST', '/rest/v1/rpc/event_waiver_is_current', true);
   backend.reply('POST', ownProfile, { ...profile, ...profileFields, role });
   backend.reply('POST', emergencyContacts, []);
   backend.reply('GET', '/rest/v1/signups', signups);

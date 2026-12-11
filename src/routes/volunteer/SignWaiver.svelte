@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { siteEvent } from '../../lib/siteEvent';
   import { auth } from '../../lib/stores/auth';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
@@ -113,7 +114,13 @@
 <div class="sign-waiver-page">
   <div class="header">
     <h1>Sign the volunteer waiver</h1>
-    <p>You need to sign the liability waiver before using the volunteer hub.</p>
+    <p>
+      {#if $siteEvent.isOmnium}
+        You need to sign the liability waiver before using the volunteer hub.
+      {:else}
+        You need to sign the {$siteEvent.name} waiver before taking a shift.
+      {/if}
+    </p>
   </div>
 
   {#if loading}

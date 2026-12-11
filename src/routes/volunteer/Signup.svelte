@@ -113,7 +113,7 @@
       needsWaiver = status.needsToSign;
 
       if (needsWaiver) {
-        const currentWaiver = await waiverStore.fetchCurrentWaiver();
+        const currentWaiver = await waiverStore.fetchCurrentWaiver(role?.event_id);
         waiverText = currentWaiver.waiver_text;
       } else {
         waiverText = '';
