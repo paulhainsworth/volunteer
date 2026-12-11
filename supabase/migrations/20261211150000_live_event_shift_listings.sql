@@ -1,7 +1,8 @@
 -- A signed-in volunteer is offered shifts of live events only. Anonymous visitors already
 -- have that limit. Owners, administrators, a shift's leader, and a team's leader still
--- see a draft so they can set it up, and a volunteer still sees a shift they already hold.
--- These two helpers read signups as the owner so the policies do not recurse through
+-- see a draft so they can set it up, and a volunteer still sees a shift they have confirmed.
+-- A cancelled signup does not keep the shift visible.
+-- These helpers read signups as the owner so the policies do not recurse through
 -- the signup policies, which themselves read shifts.
 
 CREATE FUNCTION public.current_volunteer_holds_shift(p_role uuid)
@@ -10,7 +11,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
   SELECT auth.uid() IS NOT NULL AND EXISTS (
     SELECT 1 FROM public.signups
-    WHERE role_id = p_role AND volunteer_id = auth.uid()
+    WHERE role_id = p_role AND volunteer_id = auth.uid() AND status = 'confirmed'
   );
 $$;
 
@@ -27,10 +28,31 @@ AS $$
   );
 $$;
 
+-- Locks the shift's event so this confirmation and a status change cannot pass each other.
+-- A status change waits until the confirmation commits, and the confirmation waits if a
+-- status change is already in progress.
+CREATE FUNCTION public.shift_event_is_live(p_role uuid)
+RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  event_status text;
+BEGIN
+  SELECT event.status INTO event_status
+  FROM public.volunteer_roles AS shift
+  JOIN public.events AS event ON event.id = shift.event_id
+  WHERE shift.id = p_role
+  FOR SHARE OF event;
+  RETURN event_status = 'live';
+END;
+$$;
+
 REVOKE ALL ON FUNCTION public.current_volunteer_holds_shift(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.current_volunteer_already_confirmed(uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.shift_event_is_live(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.current_volunteer_holds_shift(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.current_volunteer_already_confirmed(uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.shift_event_is_live(uuid) TO authenticated;
 
 CREATE POLICY "Signed-in shift listings show live events only"
   ON public.volunteer_roles AS RESTRICTIVE FOR SELECT TO authenticated
@@ -50,29 +72,27 @@ CREATE POLICY "Signed-in shift listings show live events only"
 
 -- A volunteer cannot take a new confirmed seat on an event that is not live.
 -- Owners and administrators still assign people while the event is a draft.
+-- CASE stops at the first match, so a cancellation or an edit of an already confirmed
+-- seat does not lock the event. A new confirmation does, inside shift_event_is_live.
 -- Confirming through confirm_volunteer_signup is unchanged: that function already
 -- refuses an event that is not live, including a repeat of a seat already held.
 CREATE POLICY "New signups are for live events"
   ON public.signups AS RESTRICTIVE FOR INSERT TO authenticated
   WITH CHECK (
-    status IS DISTINCT FROM 'confirmed'
-    OR EXISTS (
-      SELECT 1 FROM public.volunteer_roles AS shift
-      JOIN public.events AS event ON event.id = shift.event_id
-      WHERE shift.id = role_id AND event.status = 'live'
-    )
-    OR public.can_manage_event((SELECT shift.event_id FROM public.volunteer_roles AS shift WHERE shift.id = role_id))
+    CASE
+      WHEN status IS DISTINCT FROM 'confirmed' THEN true
+      WHEN public.can_manage_event((SELECT shift.event_id FROM public.volunteer_roles AS shift WHERE shift.id = role_id)) THEN true
+      ELSE public.shift_event_is_live(role_id)
+    END
   );
 
 CREATE POLICY "Newly confirmed signups are for live events"
   ON public.signups AS RESTRICTIVE FOR UPDATE TO authenticated
   WITH CHECK (
-    status IS DISTINCT FROM 'confirmed'
-    OR public.current_volunteer_already_confirmed(id, role_id)
-    OR EXISTS (
-      SELECT 1 FROM public.volunteer_roles AS shift
-      JOIN public.events AS event ON event.id = shift.event_id
-      WHERE shift.id = role_id AND event.status = 'live'
-    )
-    OR public.can_manage_event((SELECT shift.event_id FROM public.volunteer_roles AS shift WHERE shift.id = role_id))
+    CASE
+      WHEN status IS DISTINCT FROM 'confirmed' THEN true
+      WHEN public.current_volunteer_already_confirmed(id, role_id) THEN true
+      WHEN public.can_manage_event((SELECT shift.event_id FROM public.volunteer_roles AS shift WHERE shift.id = role_id)) THEN true
+      ELSE public.shift_event_is_live(role_id)
+    END
   );

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { supabasePublic } from '../../lib/supabasePublic';
-  import { siteEvent } from '../../lib/siteEvent';
+  import { refreshSiteEventStatus, siteEvent } from '../../lib/siteEvent';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
   // The home page of an event's own domain: the event's shifts and how many spots are open.
@@ -20,6 +20,7 @@
   async function loadShifts() {
     loading = true;
     loadError = '';
+    await refreshSiteEventStatus();
     const { data, error } = await supabase
       .from('volunteer_roles')
       .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total')

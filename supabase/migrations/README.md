@@ -91,7 +91,7 @@ A volunteer on another event's site signs that event's waiver. `sign_event_waive
 
 **File:** `20261211150000_live_event_shift_listings.sql`
 
-A signed-in volunteer is offered shifts of live events only. Anonymous visitors already had that limit. Owners, administrators, a shift's leader, that shift's team leader, and a volunteer who already holds the shift still see a draft. A volunteer cannot insert a new confirmed signup, or newly confirm one, on an event that is not live, and cannot move a confirmed seat onto a draft. An already confirmed signup can still be updated, and owners and administrators can still assign people on a draft. Apply it before deploying the shift list that hides signup until the event is live.
+A signed-in volunteer is offered shifts of live events only. Anonymous visitors already had that limit. Owners, administrators, a shift's leader, that shift's team leader, and a volunteer who has a confirmed signup on the shift still see a draft. A cancelled signup does not. A volunteer cannot insert a new confirmed signup, or newly confirm one, on an event that is not live, and cannot move a confirmed seat onto a draft. That new confirmation locks the event row, so it cannot pass a status change. An already confirmed signup can still be updated, and owners and administrators can still assign people on a draft. Apply it before deploying the shift list that hides signup until the event is live and reads that status again each time the list loads.
 
 ## Event domains
 

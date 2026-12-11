@@ -34,7 +34,9 @@ const host = siteHost();
 /** { status: 'loading' | 'ready' | 'missing' | 'error', id, name, isOmnium, eventStatus: 'live' | 'draft' | null } */
 export const siteEvent = writable(isOmniumHost(host) ? OMNIUM_SITE : { status: 'loading', id: null, name: '', isOmnium: false, eventStatus: null });
 
-/** Looks up the event for an event domain. Visitors only see live events. */
+/** Looks up the event for an event domain. Visitors only see live events.
+ * A ready result stays for the session so the shell does not return to Loading.
+ * The shift list calls refreshSiteEventStatus when it loads. */
 export async function resolveSiteEvent() {
   const current = get(siteEvent);
   if (current.isOmnium || current.status === 'ready') return current;
@@ -45,6 +47,19 @@ export async function resolveSiteEvent() {
     : data
       ? { status: 'ready', id: data.id, name: data.name, isOmnium: false, eventStatus: data.status }
       : { ...current, status: 'missing', eventStatus: null };
+  siteEvent.set(next);
+  return next;
+}
+
+/** Re-reads whether this event is live. An owner can change that while the page is open. */
+export async function refreshSiteEventStatus() {
+  const current = get(siteEvent);
+  if (current.isOmnium || current.status !== 'ready' || !current.id) return current;
+  const { data, error } = await supabase.from('events').select('status').eq('id', current.id).maybeSingle();
+  if (error) return current;
+  const eventStatus = data?.status ?? null;
+  if (eventStatus === current.eventStatus) return current;
+  const next = { ...current, eventStatus };
   siteEvent.set(next);
   return next;
 }

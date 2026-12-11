@@ -1,4 +1,4 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
@@ -1827,7 +1827,7 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
   ]);
 });
 
-test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 }, () => {
+test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 }, async () => {
   bootstrap('live_shifts');
   for (const patch of baselinePatches) apply('live_shifts', patch);
   for (const file of migrations) apply('live_shifts', `${migrationDirectory}/${file}`);
@@ -1905,6 +1905,7 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
       VALUES ('${cancelled}', '${volunteer}', '${draftShift}', 'cancelled');
     SET LOCAL ROLE authenticated;
     SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${names('cancelled-hidden')}
     ${refused('cancelled-confirm', `UPDATE public.signups SET status = 'confirmed' WHERE id = '${cancelled}'`)}
 
     SELECT set_config('request.jwt.claim.sub', '${holder}', true);
@@ -1933,7 +1934,9 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
       || has_function_privilege('anon', 'public.current_volunteer_holds_shift(uuid)', 'EXECUTE')
       || '|' || has_function_privilege('authenticated', 'public.current_volunteer_holds_shift(uuid)', 'EXECUTE')
       || '|' || has_function_privilege('anon', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
-      || '|' || has_function_privilege('authenticated', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE');
+      || '|' || has_function_privilege('authenticated', 'public.current_volunteer_already_confirmed(uuid,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.shift_event_is_live(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.shift_event_is_live(uuid)', 'EXECUTE');
     ROLLBACK;
   `]);
   expect(results.status, results.stderr).toBe(0);
@@ -1943,6 +1946,7 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
     'draft-insert|refused',
     'live-insert|confirmed',
     'move-onto-draft|refused',
+    'cancelled-hidden|Club marshal,Omnium marshal',
     'cancelled-confirm|refused',
     'holder|Club marshal,Draft marshal,Omnium marshal',
     'holder-phone|555-0199',
@@ -1952,6 +1956,46 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
     'leader|Club marshal,Draft marshal,Omnium marshal',
     'leader-edit|1',
     'team-leader|Club marshal,Omnium marshal,Team draft',
-    'grants|false|true|false|true',
+    'grants|false|true|false|true|false|true',
   ]);
+
+  const lockEvent = id('f51');
+  const lockShift = id('f52');
+  const seeded = sql('live_shifts', ['-c', `
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${lockEvent}', 'lock-shifts', 'Lock Club', 'live');
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id)
+      VALUES ('${lockShift}', 'Lock marshal', CURRENT_DATE, 1, '${lockEvent}');
+  `]);
+  expect(seeded.status, seeded.stderr).toBe(0);
+  const lockSession = spawn('docker', ['exec', '-i', name, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'live_shifts'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let heldOutput = '';
+  lockSession.stdout.on('data', (chunk) => { heldOutput += chunk; });
+  lockSession.stderr.on('data', (chunk) => { heldOutput += chunk; });
+  lockSession.stdin.write(`BEGIN;\nSELECT public.shift_event_is_live('${lockShift}');\nSELECT pg_sleep(20);\nROLLBACK;\n`);
+  lockSession.stdin.end();
+  let locked = false;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const look = sql('live_shifts', ['-Atc', `SELECT EXISTS (
+      SELECT 1 FROM pg_locks
+      WHERE relation = 'public.events'::regclass AND mode = 'RowShareLock' AND granted)`]);
+    if (look.stdout.trim() === 't') {
+      locked = true;
+      break;
+    }
+    await setTimeout(200);
+  }
+  expect(locked, heldOutput).toBe(true);
+  const blocked = sql('live_shifts', ['-c', `SET lock_timeout = '3s'; UPDATE public.events SET status = 'draft' WHERE id = '${lockEvent}';`]);
+  expect(blocked.status, blocked.stderr).not.toBe(0);
+  expect(blocked.stderr).toContain('lock timeout');
+  sql('live_shifts', ['-c', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE pid <> pg_backend_pid() AND query LIKE '%pg_sleep%'`]);
+  lockSession.kill('SIGTERM');
+  let released = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    released = sql('live_shifts', ['-c', `SET lock_timeout = '1s'; UPDATE public.events SET status = 'draft' WHERE id = '${lockEvent}';`]);
+    if (released.status === 0) break;
+    await setTimeout(200);
+  }
+  expect(released.status, released.stderr).toBe(0);
 });

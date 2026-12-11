@@ -22,11 +22,16 @@ async function openAs(page, host, path = '/') {
   await page.goto(path);
 }
 
-test('an event’s own domain shows its name, its shifts with open spots, and no Berkeley Omnium pages', async ({ page, backend }) => {
+function handleClubEvent(backend, status) {
   backend.handle('GET', '/rest/v1/events', (_request, url) => {
-    expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
-    return { body: [club] };
+    if (url.searchParams.has('domain')) expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+    else expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    return { body: [{ ...club, status }] };
   });
+}
+
+test('an event’s own domain shows its name, its shifts with open spots, and no Berkeley Omnium pages', async ({ page, backend }) => {
+  handleClubEvent(backend, 'live');
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
     return { body: shifts };
@@ -62,10 +67,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
 });
 
 test('a draft event lists its shifts without a signup link', async ({ page, backend }) => {
-  backend.handle('GET', '/rest/v1/events', (_request, url) => {
-    expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
-    return { body: [{ ...club, status: 'draft' }] };
-  });
+  handleClubEvent(backend, 'draft');
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
     return { body: shifts };
@@ -79,6 +81,38 @@ test('a draft event lists its shifts without a signup link', async ({ page, back
   const start = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Start marshal' }) });
   await expect(start.getByText('2 of 3 spots open')).toBeVisible();
   await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+});
+
+test('coming back to the shift list follows a status change', async ({ page, backend }) => {
+  let published = 'live';
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.has('domain')) expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+    else {
+      expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+      expect(url.searchParams.get('select')).toContain('status');
+    }
+    return { body: [{ ...club, status: published }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+
+  published = 'draft';
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  published = 'live';
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
 });
 
 test('an address with no live event says so and loads no shifts', async ({ page, backend }) => {
