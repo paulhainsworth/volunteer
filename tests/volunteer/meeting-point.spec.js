@@ -1,3 +1,7 @@
+// @covers src/lib/utils/downloadRoleCalendar.js
+// @covers src/routes/volunteer/MySignups.svelte
+// @covers src/routes/volunteer/Signup.svelte
+import { readFile } from 'node:fs/promises';
 import { test, expect, role, signInFixture } from '../helpers/browser.js';
 
 const roadRace = { ...role, id: '00000000-0000-4000-8000-000000000401', name: 'Course Marshal', event_date: '2027-04-17', location: 'Corner 3' };
@@ -38,6 +42,21 @@ test('My Signups shows the meeting point only for a race-day shift', async ({ pa
   await expect(meet).toContainText('Registration, Orinda BART parking lot');
 
   await expect(page.getByText('Volunteer leader\'s house')).toBeVisible();
+});
+
+test('a race-day shift\'s calendar file from My Signups names the meeting point @smoke', async ({ page, backend }) => {
+  // The fixture shift is a 2027 race day. Freeze earlier so My Signups keeps it upcoming.
+  await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
+  shifts(backend);
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'race-signup', role_id: roadRace.id, status: 'confirmed', role: roadRace }],
+  });
+  const card = page.locator('.signup-card', { has: page.getByRole('heading', { name: 'Course Marshal', exact: true }) });
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Add to Calendar' }).click();
+  const ics = await readFile(await (await download).path(), 'utf8');
+  expect(ics).toContain('LOCATION:Corner 3');
+  expect(ics).toContain('Meet at: Registration\\, Orinda BART parking lot');
 });
 
 test('the signup page reads in short paragraphs with a named link, and check-in says registration when the shift is there', async ({ page, backend }) => {

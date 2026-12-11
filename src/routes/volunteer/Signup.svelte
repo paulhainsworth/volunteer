@@ -4,6 +4,8 @@
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
   import { tick } from 'svelte';
+  import { get } from 'svelte/store';
+  import { siteEvent } from '../../lib/siteEvent';
   import { roles } from '../../lib/stores/roles';
   import { signups } from '../../lib/stores/signups';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
@@ -27,8 +29,8 @@
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
 
-  // Race-day meeting points are edited by leaders and admins; load them once per page view.
-  loadMeetingPoints();
+  // Race-day meeting points belong to Berkeley Omnium. Another event's site leaves them out.
+  if (get(siteEvent).isOmnium) loadMeetingPoints();
 
   export let params = {};
 
@@ -317,8 +319,8 @@
   }
 
   $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
-  $: eventDay = role ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
-  $: meetAt = role ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
+  $: eventDay = role && $siteEvent.isOmnium ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
+  $: meetAt = role && $siteEvent.isOmnium ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
   // When the shift is at the registration spot, "Check in" only needs to say registration.
   $: checkIn = meetingPointLabel(meetAt, role?.location);
   $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
@@ -553,8 +555,10 @@
           <div class="detail"><dt>Leader</dt><dd>{leaderName || 'Not assigned'}</dd></div>
         </dl>
 
-        <CourseMarshalPlace {role} />
-        <BhrrRegistrationPlace {role} />
+        {#if $siteEvent.isOmnium}
+          <CourseMarshalPlace {role} />
+          <BhrrRegistrationPlace {role} />
+        {/if}
 
         <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
@@ -567,7 +571,7 @@
           </section>
         {/if}
 
-        {#if guide.page}
+        {#if $siteEvent.isOmnium && guide.page}
           <p class="role-page-link"><a href="#/roles/{guide.page}">Duties, time commitment, and required checks</a></p>
         {/if}
       </div>

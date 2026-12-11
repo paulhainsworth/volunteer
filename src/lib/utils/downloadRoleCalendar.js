@@ -1,9 +1,12 @@
 import { get } from 'svelte/store';
 import { buildRoleCalendarFile } from './timeDisplay';
 import { meetingPointFor, meetingPointText, meetingPoints } from '../meetingPoints';
+import { siteEvent } from '../siteEvent';
 
 export function downloadRoleCalendar(role, signupId) {
-  const meetAt = meetingPointText(meetingPointFor(role, get(meetingPoints)));
+  const meetAt = get(siteEvent).isOmnium
+    ? meetingPointText(meetingPointFor(role, get(meetingPoints)))
+    : '';
   const calendar = buildRoleCalendarFile(role, { uid: signupId, meetAt });
   if (!calendar) return;
 
