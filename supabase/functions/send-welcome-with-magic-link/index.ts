@@ -4,7 +4,7 @@
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { brandForRedirect, fromHeader, type MailBrand } from '../_shared/mail-brand.ts'
+import { brandForRedirect, senderFields, type MailBrand } from '../_shared/mail-brand.ts'
 import { acceptMailRedirect } from '../_shared/auth-mail-redirect.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
@@ -309,7 +309,7 @@ serve(async (req) => {
         'Authorization': `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: fromHeader(brand),
+        ...senderFields(brand),
         to: [normalizedEmail],
         subject: `Welcome to ${eventName}`,
         html,

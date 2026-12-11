@@ -3,11 +3,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 import { buildVolunteerMail, isVolunteerNotification } from './volunteer-templates.ts'
 import { readMeetingPoints } from '../_shared/meeting-point.ts'
-import { brandForRole, brandForWaiver, fromHeader, omniumBrand, SENDER_ADDRESS } from '../_shared/mail-brand.ts'
+import { brandForRole, brandForWaiver, omniumBrand, SENDER_ADDRESS, senderFields } from '../_shared/mail-brand.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 // Staff and group mail keep Berkeley Omnium's sender; volunteer notices use their event's.
-const DEFAULT_FROM = fromHeader(omniumBrand())
+const DEFAULT_SENDER = senderFields(omniumBrand())
 const MAX_BCC_RECIPIENTS = 49
 
 const corsHeaders = {
@@ -28,7 +28,7 @@ function jsonSuccess(body: Record<string, unknown>) {
   })
 }
 
-async function deliverEmail(to: string | string[], subject: string, html: string, bcc: string[] = [], idempotencyKey?: string, from = DEFAULT_FROM) {
+async function deliverEmail(to: string | string[], subject: string, html: string, bcc: string[] = [], idempotencyKey?: string, sender = DEFAULT_SENDER) {
   const result = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -37,7 +37,7 @@ async function deliverEmail(to: string | string[], subject: string, html: string
       ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
     },
     body: JSON.stringify({
-      from,
+      ...sender,
       to: Array.isArray(to) ? to : [to], subject, html,
       ...(bcc.length ? { bcc } : {}),
     }),
@@ -87,7 +87,7 @@ serve(async (req) => {
         : await brandForRole(supabase, notice.roleId)
       const mail = buildVolunteerMail(kind, notice, await readMeetingPoints(supabase), brand)
       const { subject, html } = mail
-      const from = fromHeader(brand)
+      const sender = senderFields(brand)
       if (kind === 'cancellation') {
         // One message to the role's leader with every admin account blind-copied, so the leader
         // doesn't see their addresses and one cancellation is one send.
@@ -97,13 +97,13 @@ serve(async (req) => {
         const leaders = unique(mail.recipients)
         const admins = unique(notice.blindCopies).filter((email) => !leaders.includes(email))
         if (!leaders.length && !admins.length) return jsonSuccess({ skipped: true })
-        const delivery = await deliverEmail(leaders.length ? leaders : admins, subject, html, leaders.length ? admins : [], undefined, from)
+        const delivery = await deliverEmail(leaders.length ? leaders : admins, subject, html, leaders.length ? admins : [], undefined, sender)
           .catch(() => ({ status: 500 }))
         if (delivery.status) return jsonError('Failed to send one or more notifications', 502)
         return jsonSuccess({})
       }
       const recipients = mail.recipients
-      const deliveries = await Promise.allSettled(recipients.map((to) => deliverEmail(to, subject, html, [], undefined, from)))
+      const deliveries = await Promise.allSettled(recipients.map((to) => deliverEmail(to, subject, html, [], undefined, sender)))
       if (deliveries.some((delivery) => delivery.status === 'rejected' || delivery.value.status)) {
         return jsonError('Failed to send one or more notifications', 502)
       }

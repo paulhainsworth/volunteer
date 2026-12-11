@@ -1,11 +1,14 @@
 import { equal, match, doesNotMatch } from 'node:assert/strict';
 import { handler, setClient } from './stubs.ts';
-import { brandForRedirect, brandForRole, brandForWaiver, eventBrand, fromHeader, omniumBrand } from '../../supabase/functions/_shared/mail-brand.ts';
+import { brandForRedirect, brandForRole, brandForWaiver, eventBrand, fromHeader, omniumBrand, senderFields } from '../../supabase/functions/_shared/mail-brand.ts';
 import { buildVolunteerMail } from '../../supabase/functions/send-email/volunteer-templates.ts';
 
 const OMNIUM = 'b0000000-0000-4000-8000-000000000001';
 const CLUB = '00000000-0000-4000-8000-0000000000c7';
 const host = 'volunteer.club.example';
+const replyTo = 'volunteers@club.example';
+// Mail functions read an event's reply address through this RPC; other RPCs answer true.
+const rpc = (fn: string) => Promise.resolve(fn === 'event_reply_to' ? { data: replyTo, error: null } : { data: true, error: null });
 const clubName = 'Club "Crit" <2027>';
 
 // One table of rows; a query returns the row matching every filter it was given.
@@ -66,6 +69,17 @@ Deno.test('a shift or waiver names its own event, and an unreadable event never 
   equal(missing.isOmnium, false);
 });
 
+Deno.test('replies go to the event’s chosen address; Berkeley Omnium mail keeps no Reply-To', async () => {
+  equal(JSON.stringify(senderFields(omniumBrand())), '{"from":"Volunteer Manager <notifications@berkeleyomnium.com>"}');
+  equal((await brandForRole({ ...client(rows()), rpc }, 'role-club')).replyTo, replyTo);
+  equal((await brandForRole({ ...client(rows()), rpc }, 'role-omnium')).replyTo, null);
+  equal(senderFields(eventBrand('Club Crit 2027', host, replyTo)).reply_to, replyTo);
+  // An event without an owner or whose address can't be read sends no Reply-To.
+  const failing = { ...client(rows()), rpc: () => Promise.resolve({ data: null, error: { message: 'denied' } }) };
+  equal((await brandForRole(failing, 'role-club')).replyTo, null);
+  equal('reply_to' in senderFields(await brandForRole(failing, 'role-club')), false);
+});
+
 Deno.test('a sign-in link names the event whose site it returns to', async () => {
   const db = client(rows());
   equal((await brandForRedirect(db, `https://${host}/?signup_role=x`)).eventName, clubName);
@@ -99,10 +113,10 @@ Deno.test('a sign-in email sent for an event’s site carries that event’s nam
   const sendLogin = handler();
   setClient(() => ({
     ...client(rows()),
-    rpc: () => ({ data: true, error: null }),
+    rpc,
     auth: { admin: { generateLink: () => ({ data: { properties: { action_link: 'https://fixture.invalid/link' } }, error: null }) } },
   }));
-  let mail: { from: string; subject: string; html: string } | null = null;
+  let mail: { from: string; reply_to?: string; subject: string; html: string } | null = null;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     const url = String(input);
@@ -117,6 +131,7 @@ Deno.test('a sign-in email sent for an event’s site carries that event’s nam
     }));
     equal(response.status, 200);
     equal(mail!.from, `"Club Crit 2027 Volunteers" <notifications@berkeleyomnium.com>`);
+    equal(mail!.reply_to, replyTo);
     equal(mail!.subject, `Log in to ${clubName} Volunteer Hub`);
     match(mail!.html, /Club &quot;Crit&quot; &lt;2027&gt;/);
     match(mail!.html, /Sent by Club &quot;Crit&quot; &lt;2027&gt; Volunteer Hub\s/);
@@ -135,13 +150,13 @@ Deno.test('a welcome email for an event’s site thanks volunteers for that even
   const sendWelcome = handler();
   setClient(() => ({
     ...client(rows()),
-    rpc: () => ({ data: true, error: null }),
+    rpc,
     auth: {
       getUser: () => ({ data: { user: { id: 'fixture-volunteer', email: 'volunteer@example.invalid' } }, error: null }),
       admin: { generateLink: () => ({ data: { properties: { action_link: 'https://fixture.invalid/link' } }, error: null }) },
     },
   }));
-  let mail: { from: string; subject: string; html: string } | null = null;
+  let mail: { from: string; reply_to?: string; subject: string; html: string } | null = null;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     const url = String(input);
@@ -159,6 +174,7 @@ Deno.test('a welcome email for an event’s site thanks volunteers for that even
     }));
     equal(response.status, 200);
     equal(mail!.from, `"Club Crit 2027 Volunteers" <notifications@berkeleyomnium.com>`);
+    equal(mail!.reply_to, replyTo);
     equal(mail!.subject, `Welcome to ${clubName}`);
     match(mail!.html, /Thanks for signing up to help at Club &quot;Crit&quot; &lt;2027&gt;\. Your support as a volunteer is what makes the event possible/);
     doesNotMatch(mail!.html, /Berkeley|Omnium|mountain bike|berkeleyomnium\.com\//);

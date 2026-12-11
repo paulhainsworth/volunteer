@@ -19,6 +19,8 @@ export type MailBrand = {
   siteOrigin: string
   /** The line at the foot of sign-in mail. */
   footer: string
+  /** Where replies go: the address the event's owners chose, else its first owner. Berkeley Omnium has none. */
+  replyTo: string | null
 }
 
 export function omniumBrand(eventName = 'Berkeley Omnium'): MailBrand {
@@ -29,11 +31,12 @@ export function omniumBrand(eventName = 'Berkeley Omnium'): MailBrand {
     senderName: 'Volunteer Manager',
     siteOrigin: OMNIUM_SITE,
     footer: `Sent by ${eventName} Volunteer Hub, Berkeley CA`,
+    replyTo: null,
   }
 }
 
 /** Another event's brand. Links use its domain only once that domain is connected. */
-export function eventBrand(name: string, connectedDomain: string | null): MailBrand {
+export function eventBrand(name: string, connectedDomain: string | null, replyTo: string | null = null): MailBrand {
   const eventName = name.trim() || 'Volunteer Hub'
   return {
     isOmnium: false,
@@ -42,6 +45,7 @@ export function eventBrand(name: string, connectedDomain: string | null): MailBr
     senderName: `${eventName} Volunteers`,
     siteOrigin: connectedDomain ? `https://${connectedDomain}` : OMNIUM_SITE,
     footer: `Sent by ${eventName} Volunteer Hub`,
+    replyTo,
   }
 }
 
@@ -55,10 +59,27 @@ export function fromHeader(brand: MailBrand): string {
   return `"${display}" <${SENDER_ADDRESS}>`
 }
 
+/** The sender fields of a Resend message: From, and Reply-To when the event has one. */
+export function senderFields(brand: MailBrand): { from: string; reply_to?: string } {
+  const from = fromHeader(brand)
+  return brand.replyTo ? { from, reply_to: brand.replyTo } : { from }
+}
+
 type Row = Record<string, unknown> | null
 type Reader = {
   from(table: string): {
     select(columns: string): { eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: Row; error: unknown }> } }
+  }
+  rpc?(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>
+}
+
+/** The event's reply address, or null when it has none or it can't be read. */
+async function readReplyTo(client: Reader, eventId: string): Promise<string | null> {
+  try {
+    const result = await client.rpc?.('event_reply_to', { p_event_id: eventId })
+    return !result || result.error || typeof result.data !== 'string' || !result.data ? null : result.data
+  } catch {
+    return null
   }
 }
 
@@ -71,7 +92,7 @@ export async function brandForEvent(client: Reader, eventId: string | null | und
     const { data, error } = await client.from('events').select('name, domain, domain_status').eq('id', eventId).maybeSingle()
     if (error || !data || typeof data.name !== 'string') return unknownEventBrand()
     const domain = data.domain_status === 'connected' && typeof data.domain === 'string' ? data.domain : null
-    return eventBrand(data.name, domain)
+    return eventBrand(data.name, domain, await readReplyTo(client, eventId))
   } catch {
     return unknownEventBrand()
   }
