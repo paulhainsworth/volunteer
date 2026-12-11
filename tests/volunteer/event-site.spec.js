@@ -1,4 +1,5 @@
-import { test, expect } from '../helpers/browser.js';
+import { readFile } from 'node:fs/promises';
+import { test, expect, role, user, profile, ownProfile, emergencyContacts, fixtureSession } from '../helpers/browser.js';
 
 // An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
@@ -58,6 +59,88 @@ test('an address with no live event says so and loads no shifts', async ({ page,
   await openAs(page, 'volunteer.unknown.example');
   await expect(page.getByRole('heading', { name: 'This event isn’t open yet' })).toBeVisible();
   expect(backend.calls('GET', '/rest/v1/volunteer_roles')).toBe(0);
+});
+
+// A copied Berkeley Omnium race-day shift: the date is a published Omnium race day, so
+// Berkeley Omnium's site would add its check-in, BART place and the other race day.
+const copiedMarshal = {
+  ...role,
+  id: '00000000-0000-4000-8000-0000000000b1',
+  name: 'Course marshal',
+  description: 'Stand at the corner.',
+  event_date: '2027-04-17',
+  location: 'Corner 3',
+};
+const copiedRegistration = {
+  ...role,
+  id: '00000000-0000-4000-8000-0000000000b2',
+  name: 'Registration',
+  description: 'Hand out packets.',
+  event_date: '2027-04-17',
+  location: 'Packet pickup',
+};
+
+function copiedShifts(backend) {
+  const shifts = [copiedMarshal, copiedRegistration];
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.has('id')
+      ? shifts.find((shift) => url.searchParams.get('id') === `eq.${shift.id}`)
+      : shifts,
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('GET', '/rest/v1/waiver_settings', { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' });
+}
+
+test('an event’s signup page and My Signups leave out Berkeley Omnium race days, BART and meeting points', async ({ page, backend }) => {
+  copiedShifts(backend);
+  await openAs(page, clubHost, `/#/signup/${copiedMarshal.id}`);
+  await expect(page.getByRole('heading', { name: 'Course marshal', level: 2 })).toBeVisible();
+  await expect(page.getByText('Corner 3')).toBeVisible();
+  await expect(page.getByText('Stand at the corner.')).toBeVisible();
+  await expect(page.getByText(/Orinda|BART|Three Bears|Check in|Where to meet|Berkeley Streets/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Duties, time commitment, and required checks' })).toHaveCount(0);
+  expect(backend.calls('GET', '/rest/v1/race_meeting_points')).toBe(0);
+
+  await page.goto(`/#/signup/${copiedRegistration.id}`);
+  await expect(page.getByRole('heading', { name: 'Registration', level: 2 })).toBeVisible();
+  await expect(page.getByText('Packet pickup')).toBeVisible();
+  await expect(page.getByText(/Orinda|BART|East Lot/)).toHaveCount(0);
+
+  // A stored session, not a magic-link hash: returning to an event domain is a later step.
+  // Set it before a reload so the app reads it on startup. A hash-only goto would not.
+  backend.reply('GET', '/auth/v1/user', user);
+  backend.reply('POST', ownProfile, profile);
+  backend.reply('POST', emergencyContacts, []);
+  backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  backend.reply('GET', '/rest/v1/signups', [
+    { id: 'copied-signup', role_id: copiedMarshal.id, status: 'confirmed', role: copiedMarshal },
+  ]);
+  backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
+  await page.evaluate((session) => {
+    localStorage.setItem('sb-volunteer-test-auth-token', JSON.stringify(session));
+  }, fixtureSession());
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+  await page.goto('/#/my-signups');
+  await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
+  const card = page.locator('.signup-card', { has: page.getByRole('heading', { name: 'Course marshal' }) });
+  await expect(card.getByText('Stand at the corner.')).toBeVisible();
+  await expect(card.getByRole('link', { name: /What this job involves/ })).toHaveCount(0);
+  await expect(card.getByText(/Orinda|BART|Meet at|Where to meet|Berkeley/)).toHaveCount(0);
+
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Add to Calendar' }).click();
+  const ics = await readFile(await (await download).path(), 'utf8');
+  expect(ics).toContain('LOCATION:Corner 3');
+  expect(ics).not.toContain('Meet at');
+  expect(ics).not.toMatch(/Orinda|BART/);
+
+  await page.goto(`/#/signup/${copiedMarshal.id}`);
+  await expect(page.getByRole('heading', { name: "You're signed up!" })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Berkeley Streets Criterium|other race day/ })).toHaveCount(0);
+  await expect(page.getByText(/Orinda|BART|Check in/)).toHaveCount(0);
 });
 
 test('Berkeley Omnium’s own address never looks up an event by domain', async ({ page, backend }) => {

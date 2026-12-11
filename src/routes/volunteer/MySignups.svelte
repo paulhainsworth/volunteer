@@ -6,6 +6,8 @@
   import { roles as rolesStore } from '../../lib/stores/roles';
   import { fetchMyShiftNameSharing } from '../../lib/shiftNameSharing';
   import { onDestroy, onMount } from 'svelte';
+  import { get } from 'svelte/store';
+  import { siteEvent } from '../../lib/siteEvent';
   import { signups as signupsStore } from '../../lib/stores/signups';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { auth } from '../../lib/stores/auth';
@@ -34,8 +36,8 @@
     isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
 
-  // Race-day meeting points are edited by leaders and admins; load them once per page view.
-  loadMeetingPoints();
+  // Race-day meeting points belong to Berkeley Omnium. Another event's site leaves them out.
+  if (get(siteEvent).isOmnium) loadMeetingPoints();
 
   let loading = true;
   let error = '';
@@ -293,11 +295,11 @@
   /** What the volunteer signed up for: the published job's summary, or the shift's own description. */
   function shiftAbout(role) {
     const guide = jobGuide(role);
-    const page = guide.page ? rolePages[guide.page] : null;
+    const page = $siteEvent.isOmnium && guide.page ? rolePages[guide.page] : null;
     return {
       summary: page?.summary || descriptionSummary(role.description),
-      href: guide.page ? guide.url : `#/signup/${role.id}`,
-      linkText: guide.page ? 'What this job involves' : 'Shift details'
+      href: page ? guide.url : `#/signup/${role.id}`,
+      linkText: page ? 'What this job involves' : 'Shift details'
     };
   }
 
@@ -321,7 +323,7 @@
 <div class="my-signups">
   <header class="schedule-header">
     <div class="schedule-heading">
-      <h1>My Omnium shifts</h1>
+      <h1>{$siteEvent.isOmnium ? 'My Omnium shifts' : 'My shifts'}</h1>
       {#if mySignups.length}
         <a class="browse-shifts" href="#/volunteer">Browse open shifts <span aria-hidden="true">→</span></a>
       {/if}
@@ -365,7 +367,7 @@
                 {@const duration = calculateDuration(role.start_time, role.end_time)}
                 {@const leader = getEffectiveLeader(role)}
                 {@const about = shiftAbout(role)}
-                {@const meet = meetingPointFor(role, $meetingPoints)}
+                {@const meet = $siteEvent.isOmnium ? meetingPointFor(role, $meetingPoints) : null}
                 {@const when = flexibleWhen(role)}
 
                 <div class="signup-card">
@@ -403,8 +405,10 @@
                       <p>{vehicleGasNote}</p>
                     {/if}
 
-                    <CourseMarshalPlace {role} />
-                    <BhrrRegistrationPlace {role} />
+                    {#if $siteEvent.isOmnium}
+                      <CourseMarshalPlace {role} />
+                      <BhrrRegistrationPlace {role} />
+                    {/if}
 
                     {#if signup.phone}
                       <p>{signup.phone}</p>
