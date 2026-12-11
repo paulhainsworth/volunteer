@@ -1713,6 +1713,7 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
   const omniumSigner = '00000000-0000-4000-8000-000000000e12';
   const clubShift = '00000000-0000-4000-8000-000000000e31';
   const omniumShift = '00000000-0000-4000-8000-000000000e32';
+  const draftShift = '00000000-0000-4000-8000-000000000e33';
   const omnium = 'b0000000-0000-4000-8000-000000000001';
   const results = sql('event_waiver', ['-qAtc', `
     BEGIN;
@@ -1725,11 +1726,13 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
     INSERT INTO public.events (id, slug, name, status) VALUES
       ('${club}', 'event-waiver-club', 'Club Crit', 'live'),
       ('${draft}', 'event-waiver-draft', 'Draft Crit', 'draft');
-    INSERT INTO public.waiver_settings (event_id, waiver_text, version)
-      VALUES ('${club}', 'Club Crit waiver', 4);
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version) VALUES
+      ('${club}', 'Club Crit waiver', 4),
+      ('${draft}', 'Draft Crit waiver', 4);
     INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id) VALUES
       ('${clubShift}', 'Club marshal', CURRENT_DATE, 2, '${club}'),
-      ('${omniumShift}', 'Omnium marshal', CURRENT_DATE, 2, '${omnium}');
+      ('${omniumShift}', 'Omnium marshal', CURRENT_DATE, 2, '${omnium}'),
+      ('${draftShift}', 'Draft marshal', CURRENT_DATE, 2, '${draft}');
     GRANT SELECT ON public.waiver_settings, public.waivers TO authenticated;
 
     SET LOCAL ROLE authenticated;
@@ -1763,6 +1766,13 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
       RAISE EXCEPTION 'A draft event waiver was accepted';
     END $$;
     SELECT 'draft|refused';
+    DO $$ BEGIN
+      BEGIN
+        PERFORM public.confirm_volunteer_signup('${draftShift}', NULL, '{"version":"4","is_minor":false,"signature_name":"Draft"}'::jsonb);
+      EXCEPTION WHEN raise_exception THEN RETURN; END;
+      RAISE EXCEPTION 'A draft event signup was accepted';
+    END $$;
+    SELECT 'draft-signup|refused';
     SELECT 'confirm-club|' || (public.confirm_volunteer_signup('${clubShift}')->>'created');
 
     SELECT set_config('request.jwt.claim.sub', '${omniumSigner}', true);
@@ -1797,6 +1807,7 @@ test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, (
     'wrong-version|refused',
     'still-one|1',
     'draft|refused',
+    'draft-signup|refused',
     'confirm-club|true',
     'omnium-row|true',
     'club-needs-its-waiver|refused',

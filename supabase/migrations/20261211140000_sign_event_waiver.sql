@@ -24,19 +24,22 @@ $$;
 CREATE FUNCTION public.record_volunteer_waiver(
   p_volunteer uuid, p_assessment_date date, p_consent jsonb, p_event_id uuid
 )
-RETURNS void
+RETURNS uuid
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 DECLARE
   settings public.waiver_settings%ROWTYPE;
   minor boolean;
+  waiver_id uuid;
   signature text := nullif(btrim(p_consent->>'signature_name'), '');
   guardian_name text := nullif(btrim(p_consent->>'parent_guardian_name'), '');
   guardian_email text := nullif(btrim(p_consent->>'parent_guardian_email'), '');
   guardian_signature text := nullif(btrim(p_consent->>'parent_signature_name'), '');
 BEGIN
-  IF p_event_id IS NULL THEN
+  IF p_event_id IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.events WHERE id = p_event_id AND status = 'live'
+  ) THEN
     RAISE EXCEPTION 'The current waiver is unavailable';
   END IF;
   IF jsonb_typeof(p_consent->'is_minor') IS DISTINCT FROM 'boolean' THEN
@@ -65,7 +68,9 @@ BEGIN
     CASE WHEN minor THEN nullif(btrim(p_consent->>'parent_guardian_phone'), '') END,
     CASE WHEN minor THEN guardian_signature END, CASE WHEN minor THEN now() END,
     p_event_id
-  );
+  )
+  RETURNING id INTO waiver_id;
+  RETURN waiver_id;
 END;
 $$;
 
@@ -141,6 +146,10 @@ BEGIN
   SELECT * INTO assignment FROM public.signups WHERE role_id = p_role_id AND volunteer_id = volunteer;
   IF assignment.status = 'confirmed' THEN
     RETURN jsonb_build_object('signup', to_jsonb(assignment), 'created', false);
+  END IF;
+  -- An event that is not live has no public waiver and does not take a new signup.
+  IF NOT EXISTS (SELECT 1 FROM public.events WHERE id = shift_event AND status = 'live') THEN
+    RAISE EXCEPTION 'This event is not open for signups';
   END IF;
 
   IF NOT EXISTS (
@@ -227,7 +236,6 @@ SET search_path = ''
 AS $$
 DECLARE
   current_volunteer uuid := auth.uid();
-  waiver_id uuid;
 BEGIN
   IF current_volunteer IS NULL THEN
     RAISE EXCEPTION 'Sign in before signing a waiver' USING ERRCODE = '42501';
@@ -237,10 +245,7 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.events WHERE id = p_event_id AND status = 'live') THEN
     RAISE EXCEPTION 'The current waiver is unavailable';
   END IF;
-  PERFORM public.record_volunteer_waiver(current_volunteer, CURRENT_DATE, p_consent, p_event_id);
-  SELECT id INTO STRICT waiver_id FROM public.waivers
-  WHERE volunteer_id = current_volunteer AND event_id = p_event_id AND agreed_at = now();
-  RETURN waiver_id;
+  RETURN public.record_volunteer_waiver(current_volunteer, CURRENT_DATE, p_consent, p_event_id);
 END;
 $$;
 
