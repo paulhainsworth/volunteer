@@ -1,9 +1,10 @@
+// @covers src/App.svelte
 // @covers src/lib/siteEvent.js
 // @covers src/lib/utils/downloadRoleCalendar.js
 // @covers src/routes/volunteer/MySignups.svelte
 // @covers src/routes/volunteer/Signup.svelte
 import { readFile } from 'node:fs/promises';
-import { test, expect, role, user, profile, ownProfile, emergencyContacts } from '../helpers/browser.js';
+import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture } from '../helpers/browser.js';
 
 // An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
@@ -114,8 +115,9 @@ test('an event’s signup page and My Signups leave out Berkeley Omnium race day
   await expect(page.getByText('Packet pickup')).toBeVisible();
   await expect(page.getByText(/Orinda|BART|East Lot/)).toHaveCount(0);
 
-  // A stored session, not a magic-link hash: returning to an event domain is a later step.
-  // Set it before a reload so the app reads it on startup. A hash-only goto would not.
+  // A stored session: this clock is frozen in 2027, which would expire a magic-link token
+  // built outside the page. The magic-link return is covered below. Set the session before
+  // a reload so the app reads it on startup. A hash-only goto would not.
   backend.reply('GET', '/auth/v1/user', user);
   backend.reply('POST', ownProfile, profile);
   backend.reply('POST', emergencyContacts, []);
@@ -170,4 +172,25 @@ test('Berkeley Omnium’s own address never looks up an event by domain', async 
   await expect(page.getByRole('img', { name: 'Berkeley Bicycle Club' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Board of Directors' })).toBeVisible();
   expect(backend.calls('GET', '/rest/v1/events')).toBe(0);
+});
+
+test('a magic-link sign-in on an event domain opens My shifts', async ({ page, backend }) => {
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
+});
+
+test('a magic-link sign-in for a shift on an event domain opens that shift', async ({ page, backend }) => {
+  const shift = shifts[0];
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.has('id') ? shift : [shift],
+  }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { search: `?signup_role=${shift.id}` });
+  await expect(page).toHaveURL(new RegExp(`#/signup/${shift.id}$`));
+  await expect(page.getByRole('heading', { name: shift.name })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
 });

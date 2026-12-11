@@ -26,7 +26,7 @@ Volunteers pick a team or club when they sign up, from `team_club_affiliations`.
 
 ## Sign-in mail rollout
 
-Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600_limit_auth_email_requests.sql) before deploying the two sign-in mail functions. The default mail destination is `https://volunteer.berkeleyomnium.com`. For a separately approved environment, set `AUTH_MAIL_ALLOWED_ORIGINS` to the comma-separated origins approved for that Supabase environment and mirror those destinations in Supabase Auth redirect settings. Production should use HTTPS origins. The organizer waiver link also needs the approved root URL with `?post_login=waiver`. Deploy both functions together. The limit allows three requests per recipient and 120 per channel per 15-minute window. Rehearse public login, self-signup welcome mail, and organizer invitations.
+Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600_limit_auth_email_requests.sql) before deploying the two sign-in mail functions. The default mail destination is `https://volunteer.berkeleyomnium.com`. For a separately approved environment, set `AUTH_MAIL_ALLOWED_ORIGINS` to the comma-separated origins approved for that Supabase environment and mirror those destinations in Supabase Auth redirect settings. A live event whose domain is connected is also accepted at `https://` that hostname (root, or `signup_role` on a public sign-in link) without adding it to `AUTH_MAIL_ALLOWED_ORIGINS`. Connecting the domain already adds it to the Supabase Auth redirect list. Production should use HTTPS origins. The organizer waiver link also needs the approved root URL with `?post_login=waiver`. Deploy both functions together. The limit allows three requests per recipient and 120 per channel per 15-minute window. Rehearse public login, self-signup welcome mail, and organizer invitations.
 
 ## Race-day workflow checks
 
@@ -108,7 +108,7 @@ Before enabling the production build:
 
 When escalating, include the environment, release commit, affected flow, timestamp with time zone, and a redacted description of the observed outcome.
 
-Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intended frontend origin and that Supabase Auth allows the full callback URL. Open that frontend before rehearsing sign-in. A successful email request or generated link can still point to a deployment that no longer serves the app.
+Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intended frontend origin and that Supabase Auth allows the full callback URL. A live event with a connected domain does not need an entry in that setting. Open that frontend before rehearsing sign-in. A successful email request or generated link can still point to a deployment that no longer serves the app.
 
 ## Notification monitoring
 
