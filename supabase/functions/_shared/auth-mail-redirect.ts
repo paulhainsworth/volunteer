@@ -69,7 +69,12 @@ type EventsEq = {
   maybeSingle(): PromiseLike<{ data: { domain?: unknown } | null; error: unknown }>
 }
 
-/** `https://host` when that host is a live event with a connected domain. Lookup failures are not allowed. */
+/**
+ * `https://host` when that host is a live event with a connected domain.
+ * This is the same trust as the Auth redirect entry saved when the domain was
+ * marked connected: sign-in links may return there until the domain is disconnected.
+ * Lookup failures are not allowed.
+ */
 export async function connectedEventOrigin(admin: EventsLookup, host: string): Promise<string | null> {
   try {
     const { data, error } = await admin.from('events')
