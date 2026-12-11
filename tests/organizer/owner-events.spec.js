@@ -269,6 +269,48 @@ test('an owner sees who is confirmed for each shift and downloads the list safel
   ]);
 });
 
+test('an owner removes a volunteer from a shift after confirming, and the spot opens', async ({ page, backend }) => {
+  let removed = false;
+  const failFirst = { done: false };
+  const shift = () => ({
+    id: 'shift-a', name: 'Start marshal', description: null, event_date: '2027-06-05', completion_month: null,
+    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: null,
+    signups: [{ id: 's1', status: removed ? 'cancelled' : 'confirmed', volunteer: { id: 'v1', first_name: 'Riley', last_name: 'Rider', email: 'riley@example.invalid', phone: null } }],
+  });
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [shift()] }));
+  backend.handle('PATCH', '/rest/v1/signups', (request, url) => {
+    expect(url.searchParams.get('id')).toBe('eq.s1');
+    expect(request.postDataJSON()).toEqual({ status: 'cancelled' });
+    if (!failFirst.done) { failFirst.done = true; return { body: { code: 'XX000', message: 'boom' }, status: 500 }; }
+    removed = true;
+    return { body: [] };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const roster = page.getByRole('region', { name: 'Volunteers' });
+  await expect(roster.getByText('1 of 2 spots filled.')).toBeVisible();
+  await roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' }).click();
+  await roster.getByRole('button', { name: 'Keep' }).click();
+  expect(backend.calls('PATCH', '/rest/v1/signups')).toBe(0);
+
+  await roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' }).click();
+  await roster.getByRole('button', { name: 'Confirm remove Riley Rider' }).click();
+  await expect(roster.getByRole('alert')).toHaveText('Could not remove Riley Rider. Try again.');
+  await expect(roster.getByText('Riley Rider', { exact: true })).toBeVisible();
+
+  await roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' }).click();
+  await roster.getByRole('button', { name: 'Confirm remove Riley Rider' }).click();
+  await expect(roster.getByRole('status')).toHaveText('Riley Rider was removed from Start marshal.');
+  await expect(roster.getByText('0 of 2 spots filled.')).toBeVisible();
+  await expect(roster.getByText('No one yet.')).toBeVisible();
+});
+
 test('an owner connects a domain, sees the DNS records to set, checks it and disconnects it', async ({ page, backend }) => {
   const records = [
     { type: 'CNAME', name: 'volunteer', value: 'abc.vercel-dns-017.com' },

@@ -176,7 +176,7 @@
     {:else}
       <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} />
       <EventTeams eventId={event.id} {teams} on:change={loadSetup} />
-      <EventRoster eventName={event.name} {shifts} />
+      <EventRoster eventName={event.name} {shifts} on:change={loadSetup} />
     {/if}
   {/if}
 </div>

@@ -1658,6 +1658,43 @@ test('an event owner writes their own event’s waiver, and Berkeley Omnium’s 
   ]);
 });
 
+test('an event owner cancels a signup on their own event, draft or live, and on no other', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [owner, volunteer, draftEvent, liveEvent, otherEvent, draftShift, liveShift, otherShift, s1, s2, s3] =
+    ['c01', 'c02', 'c11', 'c12', 'c13', 'c21', 'c22', 'c23', 'c31', 'c32', 'c33'].map(id);
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT, UPDATE ON public.signups TO authenticated;
+    GRANT SELECT ON public.volunteer_roles, public.volunteer_leader_domains TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${owner}', 'oc-owner@example.invalid', '{}'), ('${volunteer}', 'oc-volunteer@example.invalid', '{}');
+    INSERT INTO public.events (id, slug, name, status) VALUES
+      ('${draftEvent}', 'oc-draft', 'Draft Club', 'draft'), ('${liveEvent}', 'oc-live', 'Live Club', 'live'), ('${otherEvent}', 'oc-other', 'Other Club', 'live');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${draftEvent}', '${owner}'), ('${liveEvent}', '${owner}');
+    INSERT INTO public.volunteer_roles (id, name, event_id, positions_total, event_date) VALUES
+      ('${draftShift}', 'Draft marshal', '${draftEvent}', 2, '2027-06-05'),
+      ('${liveShift}', 'Live marshal', '${liveEvent}', 2, '2027-06-05'),
+      ('${otherShift}', 'Other marshal', '${otherEvent}', 2, '2027-06-05');
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('${s1}', '${volunteer}', '${draftShift}', 'confirmed'),
+      ('${s2}', '${volunteer}', '${liveShift}', 'confirmed'),
+      ('${s3}', '${volunteer}', '${otherShift}', 'confirmed');
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    WITH changed AS (UPDATE public.signups SET status = 'cancelled' WHERE id IN ('${s1}', '${s2}', '${s3}') RETURNING id)
+      SELECT 'owner-cancelled|' || count(*) FROM changed;
+    RESET ROLE;
+    SELECT 'statuses|' || string_agg(status, ',' ORDER BY id) FROM public.signups WHERE id IN ('${s1}', '${s2}', '${s3}');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'owner-cancelled|2',
+    'statuses|cancelled,cancelled,confirmed',
+  ]);
+});
+
 test('replies to an event’s email go to its owner unless the owner chooses another address', () => {
   const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
   const omnium = 'b0000000-0000-4000-8000-000000000001';
