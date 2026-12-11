@@ -1,10 +1,12 @@
 // @covers src/App.svelte
 // @covers src/lib/siteEvent.js
+// @covers src/lib/stores/waiver.js
 // @covers src/lib/utils/downloadRoleCalendar.js
 // @covers src/routes/volunteer/MySignups.svelte
+// @covers src/routes/volunteer/SignWaiver.svelte
 // @covers src/routes/volunteer/Signup.svelte
 import { readFile } from 'node:fs/promises';
-import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture } from '../helpers/browser.js';
+import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
 
 // An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
@@ -122,6 +124,7 @@ test('an event’s signup page and My Signups leave out Berkeley Omnium race day
   backend.reply('POST', ownProfile, profile);
   backend.reply('POST', emergencyContacts, []);
   backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  replyEventWaiverCurrent(backend, club.id);
   backend.reply('GET', '/rest/v1/signups', [
     { id: 'copied-signup', role_id: copiedMarshal.id, status: 'confirmed', role: copiedMarshal },
   ]);
@@ -174,10 +177,44 @@ test('Berkeley Omnium’s own address never looks up an event by domain', async 
   expect(backend.calls('GET', '/rest/v1/events')).toBe(0);
 });
 
+test('a volunteer on an event domain signs that event’s waiver', async ({ page, backend }) => {
+  const signEventWaiver = '/rest/v1/rpc/sign_event_waiver';
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+
+  replyEventWaiverCurrent(backend, club.id, false);
+  backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.has('id')).toBe(false);
+    return { body: { waiver_text: 'Club Crit waiver for marshals.', version: 4 } };
+  });
+  backend.handle('POST', signEventWaiver, (request) => {
+    expect(request.postDataJSON()).toEqual({
+      p_event_id: club.id,
+      p_consent: { version: 4, is_minor: false, signature_name: 'Test Volunteer' },
+    });
+    replyEventWaiverCurrent(backend, club.id, true);
+    return { body: '00000000-0000-4000-8000-0000000000e1' };
+  });
+
+  await page.goto('/#/volunteer/waiver?return=%2Fmy-signups');
+  await expect(page.getByRole('heading', { name: 'Sign the volunteer waiver' })).toBeVisible();
+  await expect(page.getByText('You need to sign the Club Crit 2027 waiver before taking a shift.')).toBeVisible();
+  await expect(page.getByText('Club Crit waiver for marshals.')).toBeVisible();
+  await expect(page.getByText('Synthetic waiver terms')).toHaveCount(0);
+  await page.getByLabel('I am 18 or older today').check();
+  await page.getByRole('checkbox', { name: /I have read/i }).check();
+  await page.getByRole('button', { name: 'Sign waiver', exact: true }).click();
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  expect(backend.calls('POST', signEventWaiver)).toBe(1);
+  expect(backend.calls('POST', '/rest/v1/rpc/sign_volunteer_waiver')).toBe(0);
+});
+
 test('a magic-link sign-in on an event domain opens My shifts', async ({ page, backend }) => {
   backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
   await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer');
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
   await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
 });
@@ -189,7 +226,7 @@ test('a magic-link sign-in for a shift on an event domain opens that shift', asy
     body: url.searchParams.has('id') ? shift : [shift],
   }));
   await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer', { search: `?signup_role=${shift.id}` });
+  await signInFixture(page, backend, 'volunteer', { search: `?signup_role=${shift.id}`, eventId: club.id });
   await expect(page).toHaveURL(new RegExp(`#/signup/${shift.id}$`));
   await expect(page.getByRole('heading', { name: shift.name })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);

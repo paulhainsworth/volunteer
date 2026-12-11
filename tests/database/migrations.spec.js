@@ -1702,3 +1702,127 @@ test('only the domain function writes an event’s domain, and domains stay uniq
     'domain-without-status|refused',
   ]);
 });
+
+test("a volunteer signs the waiver of the shift's event", { timeout: 180000 }, () => {
+  bootstrap('event_waiver');
+  for (const patch of baselinePatches) apply('event_waiver', patch);
+  for (const file of migrations) apply('event_waiver', `${migrationDirectory}/${file}`);
+  const club = '00000000-0000-4000-8000-000000000e21';
+  const draft = '00000000-0000-4000-8000-000000000e22';
+  const signer = '00000000-0000-4000-8000-000000000e11';
+  const omniumSigner = '00000000-0000-4000-8000-000000000e12';
+  const clubShift = '00000000-0000-4000-8000-000000000e31';
+  const omniumShift = '00000000-0000-4000-8000-000000000e32';
+  const draftShift = '00000000-0000-4000-8000-000000000e33';
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const results = sql('event_waiver', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email) VALUES
+      ('${signer}', 'event-waiver@example.invalid'),
+      ('${omniumSigner}', 'omnium-waiver@example.invalid');
+    UPDATE public.profiles
+      SET emergency_contact_name = 'Pat Contact', emergency_contact_phone = '555-0100'
+      WHERE id IN ('${signer}', '${omniumSigner}');
+    INSERT INTO public.events (id, slug, name, status) VALUES
+      ('${club}', 'event-waiver-club', 'Club Crit', 'live'),
+      ('${draft}', 'event-waiver-draft', 'Draft Crit', 'draft');
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version) VALUES
+      ('${club}', 'Club Crit waiver', 4),
+      ('${draft}', 'Draft Crit waiver', 4);
+    INSERT INTO public.volunteer_roles (id, name, event_date, positions_total, event_id) VALUES
+      ('${clubShift}', 'Club marshal', CURRENT_DATE, 2, '${club}'),
+      ('${omniumShift}', 'Omnium marshal', CURRENT_DATE, 2, '${omnium}'),
+      ('${draftShift}', 'Draft marshal', CURRENT_DATE, 2, '${draft}');
+    GRANT SELECT ON public.waiver_settings, public.waivers TO authenticated;
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${signer}', true);
+    SELECT sign_event_waiver(
+      (SELECT jsonb_build_object('version', version::text, 'is_minor', false, 'signature_name', 'Club Signer')
+       FROM public.waiver_settings WHERE event_id = '${club}'),
+      '${club}');
+    SELECT 'club-row|' || event_id || '|' || waiver_version || '|' || waiver_text
+      FROM public.waivers WHERE volunteer_id = '${signer}';
+    RESET ROLE;
+    SELECT 'omnium-open|' || public.has_applicable_waiver('${signer}', CURRENT_DATE);
+    SELECT 'club-covered|' || public.has_applicable_waiver('${signer}', CURRENT_DATE, '${club}');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${signer}', true);
+    SELECT 'status|' || public.event_waiver_is_current('${club}')
+      || '|' || public.volunteer_waiver_is_current()
+      || '|' || public.volunteer_waiver_is_current('${clubShift}');
+    DO $$ BEGIN
+      BEGIN
+        PERFORM public.sign_event_waiver('{"version":"1","is_minor":false,"signature_name":"Nope"}'::jsonb, '${club}'::uuid);
+      EXCEPTION WHEN raise_exception THEN RETURN; END;
+      RAISE EXCEPTION 'An old waiver version was accepted';
+    END $$;
+    SELECT 'wrong-version|refused';
+    SELECT 'still-one|' || count(*) FROM public.waivers WHERE volunteer_id = '${signer}';
+    DO $$ BEGIN
+      BEGIN
+        PERFORM public.sign_event_waiver('{"version":"4","is_minor":false,"signature_name":"Draft"}'::jsonb, '${draft}'::uuid);
+      EXCEPTION WHEN raise_exception THEN RETURN; END;
+      RAISE EXCEPTION 'A draft event waiver was accepted';
+    END $$;
+    SELECT 'draft|refused';
+    RESET ROLE;
+    INSERT INTO public.waivers (
+      volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date, event_id
+    ) VALUES (
+      '${signer}', 'Draft Signer', 4, 'Draft Crit waiver', false, CURRENT_DATE, '${draft}'
+    );
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${signer}', true);
+    DO $$ BEGIN
+      BEGIN
+        PERFORM public.confirm_volunteer_signup('${draftShift}');
+      EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM = 'Volunteer role not found' THEN RETURN; END IF;
+        RAISE;
+      END;
+      RAISE EXCEPTION 'A draft event signup was accepted';
+    END $$;
+    SELECT 'draft-signup|refused';
+    SELECT 'confirm-club|' || (public.confirm_volunteer_signup('${clubShift}')->>'created');
+
+    SELECT set_config('request.jwt.claim.sub', '${omniumSigner}', true);
+    SELECT public.sign_volunteer_waiver(
+      (SELECT jsonb_build_object('version', version::text, 'is_minor', false, 'signature_name', 'Omnium Signer')
+       FROM public.waiver_settings WHERE id = 1));
+    SELECT 'omnium-row|' || (event_id = '${omnium}')
+      FROM public.waivers WHERE volunteer_id = '${omniumSigner}';
+    DO $$ BEGIN
+      BEGIN
+        PERFORM public.confirm_volunteer_signup('${clubShift}');
+      EXCEPTION WHEN raise_exception THEN RETURN; END;
+      RAISE EXCEPTION 'An Omnium waiver confirmed a club shift';
+    END $$;
+    SELECT 'club-needs-its-waiver|refused';
+    SELECT 'confirm-omnium|' || (public.confirm_volunteer_signup('${omniumShift}')->>'created');
+    RESET ROLE;
+    SELECT 'grants|'
+      || has_function_privilege('anon', 'public.sign_event_waiver(jsonb,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.record_volunteer_waiver(uuid,date,jsonb,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.sign_event_waiver(jsonb,uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('authenticated', 'public.event_waiver_is_current(uuid)', 'EXECUTE')
+      || '|' || has_function_privilege('anon', 'public.has_applicable_waiver(uuid,date,uuid)', 'EXECUTE');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    `club-row|${club}|4|Club Crit waiver`,
+    'omnium-open|false',
+    'club-covered|true',
+    'status|true|false|true',
+    'wrong-version|refused',
+    'still-one|1',
+    'draft|refused',
+    'draft-signup|refused',
+    'confirm-club|true',
+    'omnium-row|true',
+    'club-needs-its-waiver|refused',
+    'confirm-omnium|true',
+    'grants|false|false|true|true|false',
+  ]);
+});

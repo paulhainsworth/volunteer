@@ -3,9 +3,11 @@
 # or add it under test_map in AGENTS.md.
 src/App.svelte=tests/volunteer/event-site.spec.js
 src/lib/siteEvent.js=tests/volunteer/event-site.spec.js
+src/lib/stores/waiver.js=tests/volunteer/event-site.spec.js
 src/lib/utils/downloadRoleCalendar.js=tests/volunteer/event-site.spec.js
 src/lib/utils/downloadRoleCalendar.js=tests/volunteer/meeting-point.spec.js
 src/routes/volunteer/MySignups.svelte=tests/volunteer/event-site.spec.js
 src/routes/volunteer/MySignups.svelte=tests/volunteer/meeting-point.spec.js
+src/routes/volunteer/SignWaiver.svelte=tests/volunteer/event-site.spec.js
 src/routes/volunteer/Signup.svelte=tests/volunteer/event-site.spec.js
 src/routes/volunteer/Signup.svelte=tests/volunteer/meeting-point.spec.js

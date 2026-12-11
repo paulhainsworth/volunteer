@@ -161,7 +161,20 @@ export const signInLanding = {
   admin: /#\/admin$/,
 };
 
-export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '' } = {}) {
+// My Signups on an event site asks whether that event's waiver is current.
+export function replyEventWaiverCurrent(backend, eventId, current = true) {
+  const path = '/rest/v1/rpc/event_waiver_is_current';
+  if (eventId == null) {
+    backend.reply('POST', path, current);
+    return;
+  }
+  backend.handle('POST', path, (request) => {
+    expect(request.postDataJSON()).toEqual({ p_event_id: eventId });
+    return { body: current };
+  });
+}
+
+export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '', eventId = null } = {}) {
   // The home route may render before the magic-link callback reaches My Signups.
   backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));
   backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
@@ -179,6 +192,7 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   backend.reply('GET', '/auth/v1/user', user);
   backend.reply('GET', '/rest/v1/waiver_settings', waiver);
   backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  replyEventWaiverCurrent(backend, eventId);
   backend.reply('POST', ownProfile, { ...profile, ...profileFields, role });
   backend.reply('POST', emergencyContacts, []);
   backend.reply('GET', '/rest/v1/signups', signups);

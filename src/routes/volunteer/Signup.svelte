@@ -43,6 +43,7 @@
   let staffKey = '';
   let phone = '';
   let waiverText = '';
+  let waiverVersion = null;
   let waiverAgreed = false;
   let signatureName = '';
   let minorAssent = '';
@@ -105,18 +106,37 @@
     return match ? match[0] : raw;
   })();
 
+  function clearShiftConsent() {
+    waiverAgreed = false;
+    isMinor = false;
+    parentGuardianName = '';
+    parentGuardianEmail = '';
+    parentGuardianPhone = '';
+    parentSignatureName = '';
+    minorAssent = '';
+    signatureName = '';
+    waiverText = '';
+    waiverVersion = null;
+    needsWaiver = false;
+  }
+
   async function loadAuthenticatedData() {
+    const token = shiftLoad;
     loadingUserData = true;
 
     try {
       const status = await waiverStore.checkWaiverStatus(roleId);
+      if (token !== shiftLoad) return;
       needsWaiver = status.needsToSign;
 
       if (needsWaiver) {
-        const currentWaiver = await waiverStore.fetchCurrentWaiver();
+        const currentWaiver = await waiverStore.fetchCurrentWaiver(role?.event_id);
+        if (token !== shiftLoad) return;
         waiverText = currentWaiver.waiver_text;
+        waiverVersion = currentWaiver.version;
       } else {
         waiverText = '';
+        waiverVersion = null;
       }
 
       phone = $auth.profile?.phone || '';
@@ -126,10 +146,11 @@
 
       hasLoadedUserData = true;
     } catch (err) {
+      if (token !== shiftLoad) return;
       error = err.message || 'Unable to prepare signup form.';
       hasLoadedUserData = false;
     } finally {
-      loadingUserData = false;
+      if (token === shiftLoad) loadingUserData = false;
     }
   }
 
@@ -148,6 +169,7 @@
     existingSignupId = null;
     submitting = false;
     hasLoadedUserData = false;
+    clearShiftConsent();
 
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       role = null;
@@ -227,7 +249,8 @@
 
   $: isAuthenticated = !!$auth.user;
 
-  $: if (isAuthenticated && role && !hasLoadedUserData && !loadingUserData && $auth.user) {
+  // A shift load already fetches this. Skip the overlap so a slow response cannot replace the waiver on screen.
+  $: if (isAuthenticated && role && !hasLoadedUserData && !loadingUserData && !loading && $auth.user) {
     (async () => {
       await loadAuthenticatedData();
       const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
@@ -453,7 +476,7 @@
       }
 
       const consent = needsWaiver ? {
-        version: $waiverStore.version,
+        version: waiverVersion,
         signature_name: isMinor ? minorAssent.trim() || null : signatureName,
         is_minor: isMinor,
         parent_guardian_name: isMinor ? parentGuardianName : null,
