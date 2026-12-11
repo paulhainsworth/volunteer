@@ -5,7 +5,7 @@ import { buildVolunteerMail } from '../send-email/volunteer-templates.ts'
 
 import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
 import { readMeetingPoints } from '../_shared/meeting-point.ts'
-import { brandForRole, fromHeader, type MailBrand } from '../_shared/mail-brand.ts'
+import { brandForRole, senderFields, type MailBrand } from '../_shared/mail-brand.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -32,12 +32,12 @@ function pacificNow(date = new Date()) {
 }
 
 // Returns the provider status, or 0 when the request itself failed.
-async function deliverEmail(to: string, subject: string, html: string, from: string) {
+async function deliverEmail(to: string, subject: string, html: string, sender: ReturnType<typeof senderFields>) {
   const result = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${RESEND_API_KEY}` },
     body: JSON.stringify({
-      from,
+      ...sender,
       to: [to], subject, html,
     }),
   })
@@ -104,7 +104,7 @@ serve(async (req) => {
       try {
         const brand = await brandFor(notice.roleId)
         const { recipients, subject, html } = buildVolunteerMail('shift_reminder', notice, meetingPoints, brand)
-        status = await deliverEmail(recipients[0], subject, html, fromHeader(brand))
+        status = await deliverEmail(recipients[0], subject, html, senderFields(brand))
       } catch (_) {
         status = 0
       }

@@ -1658,6 +1658,76 @@ test('an event owner writes their own event’s waiver, and Berkeley Omnium’s 
   ]);
 });
 
+test('replies to an event’s email go to its owner unless the owner chooses another address', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, otherOwner, clubEvent, otherEvent] = ['e01', 'e02', 'e03', 'e11', 'e12'].map(id);
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'rt-admin@example.invalid', '{}'),
+      ('${owner}', 'rt-owner@example.invalid', '{}'),
+      ('${otherOwner}', 'rt-other@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name) VALUES ('${clubEvent}', 'reply-club', 'Reply Club'), ('${otherEvent}', 'reply-other', 'Reply Other');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}'), ('${otherEvent}', '${otherOwner}');
+
+    SELECT 'default|' || public.event_reply_to('${clubEvent}');
+    SELECT 'omnium|' || coalesce(public.event_reply_to('${omnium}'), 'none');
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'saved|' || public.save_event_reply_to('${clubEvent}', '  volunteers@club.example  ');
+    SELECT 'owner-reads|' || reply_to_email FROM public.event_mail_settings;
+    ${refused('other-event', `public.save_event_reply_to('${otherEvent}', 'a@club.example')`)}
+    ${refused('omnium-by-owner', `public.save_event_reply_to('${omnium}', 'a@club.example')`)}
+    ${refused('two-addresses', `public.save_event_reply_to('${clubEvent}', 'a@club.example, b@club.example')`)}
+    ${refused('header-break', `public.save_event_reply_to('${clubEvent}', E'a@club.example\\r\\nBcc: x@y.z')`)}
+    ${refused('not-an-email', `public.save_event_reply_to('${clubEvent}', 'club')`)}
+    ${refused('no-direct-read', `public.event_reply_to('${clubEvent}')`)}
+    SELECT set_config('request.jwt.claim.sub', '${otherOwner}', true);
+    SELECT 'other-owner-reads|' || count(*) FROM public.event_mail_settings WHERE event_id = '${clubEvent}';
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium-by-admin', `public.save_event_reply_to('${omnium}', 'a@club.example')`)}
+    RESET ROLE;
+
+    SELECT 'chosen|' || public.event_reply_to('${clubEvent}');
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'cleared|' || coalesce(public.save_event_reply_to('${clubEvent}', '  '), 'null');
+    RESET ROLE;
+    SELECT 'back-to-owner|' || public.event_reply_to('${clubEvent}');
+    SET LOCAL ROLE anon;
+    ${refused('anon-save', `public.save_event_reply_to('${clubEvent}', 'a@club.example')`)}
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'default|rt-owner@example.invalid',
+    'omnium|none',
+    'saved|volunteers@club.example',
+    'owner-reads|volunteers@club.example',
+    'other-event|refused',
+    'omnium-by-owner|refused',
+    'two-addresses|refused',
+    'header-break|refused',
+    'not-an-email|refused',
+    'no-direct-read|refused',
+    'other-owner-reads|0',
+    'omnium-by-admin|refused',
+    'chosen|volunteers@club.example',
+    'cleared|null',
+    'back-to-owner|rt-owner@example.invalid',
+    'anon-save|refused',
+  ]);
+});
+
 test('only the domain function writes an event’s domain, and domains stay unique and well-formed', () => {
   const admin = '00000000-0000-4000-8000-000000000c01';
   const omnium = 'b0000000-0000-4000-8000-000000000001';

@@ -13,6 +13,7 @@ test('an event owner opens their event from My Events and saves its waiver as a 
   let savedVersion = 0;
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
   await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
   backend.handle('GET', '/rest/v1/events', (_request, url) => {
     if (url.searchParams.get('id') === `eq.${club.id}`) return { body: [club] };
     expect(url.searchParams.get('event_owners.profile_id')).toMatch(/^eq\./);
@@ -83,6 +84,8 @@ test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page,
   await expect(page.getByRole('link', { name: 'Roles' }).last()).toHaveAttribute('href', '#/admin/roles');
   await expect(page.getByLabel('Shift name')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Domain' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Replies to volunteer email' })).toHaveCount(0);
+  expect(backend.calls('GET', '/rest/v1/event_mail_settings')).toBe(0);
 });
 
 test('an owner adds, edits and deletes their event’s teams and shifts, and a shift with signups stays', async ({ page, backend }) => {
@@ -95,6 +98,7 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   const forEvent = (url) => expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
   await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
   backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
   backend.reply('GET', '/rest/v1/events', [club]);
   backend.reply('GET', '/rest/v1/waiver_settings', []);
@@ -227,6 +231,7 @@ test('an owner sees who is confirmed for each shift and downloads the list safel
   ];
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
   await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
   await expect(page).toHaveURL(signInLanding.volunteer);
   backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
   backend.reply('GET', '/rest/v1/events', [club]);
@@ -272,6 +277,7 @@ test('an owner connects a domain, sees the DNS records to set, checks it and dis
   const requests = [];
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
   await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
   await expect(page).toHaveURL(signInLanding.volunteer);
   backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
   backend.reply('GET', '/rest/v1/events', [{ ...club, domain: null, domain_status: 'none', domain_dns: [] }]);
@@ -320,5 +326,51 @@ test('an owner connects a domain, sees the DNS records to set, checks it and dis
     { eventId: club.id, action: 'connect', domain: 'https://Volunteer.Club.Example/' },
     { eventId: club.id, action: 'check' },
     { eventId: club.id, action: 'disconnect' },
+  ]);
+});
+
+test('an owner sends replies to their club’s address, and clearing it sends them to the owner again', async ({ page, backend }) => {
+  const saves = [];
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  backend.handle('GET', '/rest/v1/event_mail_settings', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: [] };
+  });
+  backend.handle('POST', '/rest/v1/rpc/save_event_reply_to', (request) => {
+    const body = request.postDataJSON();
+    saves.push(body);
+    if (body.p_email === 'nobody@nowhere') return { body: { code: '22023', message: 'Enter one email address' }, status: 400 };
+    return { body: body.p_email.trim() || null };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const section = page.getByRole('region', { name: 'Replies to volunteer email' });
+  await expect(section.getByText('Leave it blank to send replies to the event owner.')).toBeVisible();
+  const address = section.getByLabel('Reply address');
+  const save = section.getByRole('button', { name: 'Save reply address' });
+  await expect(address).toHaveValue('');
+  await expect(save).toBeDisabled();
+
+  await address.fill('nobody@nowhere');
+  await save.click();
+  await expect(section.getByRole('alert')).toHaveText('Enter one email address, such as volunteers@yourclub.org.');
+
+  await address.fill('volunteers@club.example');
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText('Replies now go to volunteers@club.example.');
+  await expect(save).toBeDisabled();
+
+  await address.fill('');
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText('Replies now go to the event owner.');
+  expect(saves).toEqual([
+    { p_event_id: club.id, p_email: 'nobody@nowhere' },
+    { p_event_id: club.id, p_email: 'volunteers@club.example' },
+    { p_event_id: club.id, p_email: '' },
   ]);
 });

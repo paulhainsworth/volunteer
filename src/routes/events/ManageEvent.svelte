@@ -8,6 +8,7 @@
   import EventShifts from './EventShifts.svelte';
   import EventRoster from './EventRoster.svelte';
   import EventDomain from './EventDomain.svelte';
+  import EventReplyTo from './EventReplyTo.svelte';
 
   export let params = {};
 
@@ -142,6 +143,7 @@
 
     {#if !isOmnium}
       <EventDomain {event} on:change={(change) => (event = { ...event, ...change.detail })} />
+      <EventReplyTo eventId={event.id} />
     {/if}
 
     <section aria-labelledby="waiver-heading">
