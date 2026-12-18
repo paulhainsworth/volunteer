@@ -12,7 +12,6 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
     await expect(page.getByRole('combobox', { name, exact: true })).toBeVisible();
   }
   finish({ body: [role, { ...role, id: 'other-role', name: 'Registration Desk' }] });
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   const search = page.getByRole('searchbox', { name: 'Search shifts' });
   await search.fill('Marshal');
@@ -35,7 +34,6 @@ test('phone filters keep search and availability visible and retain selections',
   const duration = page.getByRole('combobox', { name: 'Duration', exact: true });
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(duration).toBeHidden();
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText(role.name, { exact: true })).toBeInViewport();
   await expect(page.getByText('Finish line', { exact: true })).toBeVisible();
   await expect(page.getByText('3 of 3 spots open', { exact: true })).toBeVisible();
@@ -59,7 +57,6 @@ test('the signup dialog affiliation select matches the full-width form fields in
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Cycling' }]);
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   const affiliation = page.getByRole('combobox', { name: /Team \/ Club Affiliation/ });
   const email = page.getByLabel(/Email Address/);
@@ -135,7 +132,6 @@ test.describe('phone dialog dismissal', () => {
     await expect(details).toBeVisible();
     await page.touchscreen.tap(1, 1);
     await expect(details).toBeHidden();
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
 
     const opener = page.getByRole('button', { name: 'Sign Up', exact: true });
     const form = page.getByRole('dialog', { name: `Sign up for ${role.name}` });
@@ -156,4 +152,66 @@ test.describe('phone dialog dismissal', () => {
     await expect(form).toBeHidden();
     await expect(prompt).toBeHidden();
   });
+});
+
+test('teams start open and remember keyboard collapse across filtering', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  const team = page.getByRole('button', { name: /General Opportunities/ });
+  const title = page.getByRole('heading', { name: role.name });
+  await expect(title).toBeVisible();
+  await expect(page.locator('.toggle-icon')).toHaveCSS('transition-property', 'transform');
+  await team.press('Space');
+  await expect(title).toBeHidden();
+  const search = page.getByRole('searchbox');
+  await search.fill('No matches');
+  await expect(team).toBeHidden();
+  await search.clear();
+  await expect(team).toHaveAttribute('aria-expanded', 'false');
+  await team.press('Enter');
+  await expect(title).toBeVisible();
+  await expect(team).toBeFocused();
+});
+
+test('spotlight and team cards show one duration when known and use decorative line icons', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    role,
+    { ...role, id: 'urgent', name: 'Setup', critical: true, estimate_duration_hours: 1.5 },
+    { ...role, id: 'flex', name: 'Runner', start_time: null, end_time: null },
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  const cards = page.locator('.role-card');
+  await expect(cards).toHaveCount(3);
+  await expect(page.locator('.critical-spotlight .role-card')).toContainText('(est. 1h 30m)');
+  await expect(cards.filter({ hasText: role.name })).toContainText('(2h)');
+  await expect(cards.filter({ hasText: 'Runner' }).getByText('Flexible', { exact: true })).toBeVisible();
+  for (const card of await cards.all()) {
+    await expect(card).not.toContainText(/Est\. —|📅|🕐|⏱|👥/);
+    await expect(card.locator('svg[aria-hidden="true"]').first()).toBeVisible();
+  }
+  await cards.filter({ hasText: 'Setup' }).getByRole('button', { name: 'Info' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('(est. 1h 30m)');
+  await expect(dialog).not.toContainText(/Est\. duration|\(2h\)/);
+});
+
+test('enlarged phone text keeps filters separate and shift actions on screen', async ({ page, backend }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Registration tent' }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  await page.addStyleTag({ content: 'html { font-size: 32px !important }' });
+  await expect(page.getByRole('button', { name: 'Sign Up', exact: true })).toBeVisible();
+  const filters = page.getByRole('button', { name: 'Filters' });
+  const availability = await page.getByRole('combobox', { name: 'Availability' }).boundingBox();
+  expect((await filters.boundingBox()).y).toBeGreaterThanOrEqual(availability.y + availability.height);
+  await filters.press('Enter');
+  await expect(page.locator('.toggle-icon')).toHaveCSS('transition-duration', '0s');
+  const brand = await page.locator('.nav-title').boundingBox();
+  const menu = await page.getByRole('button', { name: 'Toggle menu' }).boundingBox();
+  expect(brand.x + brand.width).toBeLessThanOrEqual(menu.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

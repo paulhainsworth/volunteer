@@ -34,7 +34,6 @@ async function openForm(page, backend, path) {
   }
   if (path === 'browse') {
     await page.goto('/#/volunteer');
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
     await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   } else {
     await page.goto(signupPath);

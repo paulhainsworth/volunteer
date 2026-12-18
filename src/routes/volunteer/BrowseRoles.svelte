@@ -11,7 +11,6 @@
     formatTimeRange,
     calculateDuration,
     isFlexibleTime,
-    formatEstimateDuration,
     formatRoleScheduleDate,
     getApproxDaysUntilScheduleEnd,
     getRoleScheduleSortTime
@@ -31,8 +30,7 @@
   let showExtraFilters = false;
   $: activeExtraFilters = Number(raceDayFilter !== 'all') + Number(filterDuration !== 'all');
   let selectedRole = null; // For modal
-  let expandedDomains = new Set(); // Track which domains are expanded
-  let domainsInitialized = false; // Track if we've initialized domains
+  let collapsedDomains = new Set();
   let isProspectiveVolunteer = false;
   let websiteMessages;
 
@@ -162,7 +160,19 @@
     return calculateDuration(role.start_time, role.end_time);
   }
 
-  /** True if role's duration falls in the given bucket. */
+  function shiftTime(role) {
+    const range = formatTimeRange(role);
+    const hours = getRoleDurationHours(role);
+    if (!Number.isFinite(hours) || hours <= 0) return range;
+    const minutes = Math.round(hours * 60);
+    if (!minutes) return range;
+    const parts = [];
+    if (minutes >= 60) parts.push(`${Math.floor(minutes / 60)}h`);
+    if (minutes % 60) parts.push(`${minutes % 60}m`);
+    const duration = parts.join(' ');
+    return `${range} (${role.estimate_duration_hours > 0 ? 'est. ' : ''}${duration})`;
+  }
+
   function roleMatchesDurationFilter(role, bucket) {
     if (bucket === 'all') return true;
     const hours = getRoleDurationHours(role);
@@ -281,13 +291,13 @@
 
   // Toggle domain expansion
   function toggleDomain(domainId) {
-    const newSet = new Set(expandedDomains);
+    const newSet = new Set(collapsedDomains);
     if (newSet.has(domainId)) {
       newSet.delete(domainId);
     } else {
       newSet.add(domainId);
     }
-    expandedDomains = newSet;
+    collapsedDomains = newSet;
   }
 
   function clearFilters() {
@@ -370,10 +380,8 @@
         return (a.start_time || '').localeCompare(b.start_time || '');
       }
       if (sortBy === 'duration') {
-        const durationA = calculateDuration(a.start_time, a.end_time);
-        const durationB = calculateDuration(b.start_time, b.end_time);
-        const da = durationA ?? Infinity;
-        const db = durationB ?? Infinity;
+        const da = getRoleDurationHours(a) ?? Infinity;
+        const db = getRoleDurationHours(b) ?? Infinity;
         return da - db;
       }
       if (sortBy === 'name') {
@@ -461,12 +469,6 @@
       })
       .filter((d) => d.roles.length > 0);
   })();
-
-  // Initialize domains as closed by default (only once; after groupedDomainsDisplay exists)
-  $: if (groupedDomainsDisplay && groupedDomainsDisplay.length > 0 && !domainsInitialized) {
-    expandedDomains = new Set();
-    domainsInitialized = true;
-  }
 
   function handleSignup(roleOrId) {
     const role = typeof roleOrId === 'object' ? roleOrId : $roles.find((r) => r.id === roleOrId);
@@ -627,6 +629,91 @@
 
 </script>
 
+{#snippet shiftIcon(name)}
+  <svg class="icon" aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    {#if name === 'calendar'}
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M7 3v4m10-4v4M3 10h18" />
+    {:else if name === 'clock'}
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    {:else if name === 'location'}
+      <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+      <circle cx="12" cy="10" r="2.5" />
+    {:else if name === 'people'}
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5" />
+    {:else if name === 'warning'}
+      <path d="M12 3 2 21h20ZM12 10v4m0 3v.2" />
+    {/if}
+  </svg>
+{/snippet}
+
+{#snippet shiftCard(role)}
+  {@const status = getFillStatus(role)}
+  {@const isFull = role.positions_filled >= role.positions_total}
+  {@const criticalOpenSpots = getCriticalOpenSpots(role)}
+
+  <div class="role-card compact">
+    <div class="role-main">
+      <div class="role-title-row">
+        <h3>{role.name}</h3>
+        <span class="status-badge {status.class}">{status.label}</span>
+      </div>
+
+      <div class="role-details-compact">
+        <div class="detail-inline">
+          {@render shiftIcon('calendar')}
+          <span>{formatDateCompact(role)}</span>
+        </div>
+
+        <div class="detail-inline">
+          {@render shiftIcon('clock')}
+          <span>{shiftTime(role)}</span>
+        </div>
+
+        {#if role.location}
+          <div class="detail-inline">
+            {@render shiftIcon('location')}
+            <span>{role.location}</span>
+          </div>
+        {/if}
+
+        <div class="detail-inline">
+          {@render shiftIcon('people')}
+          <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
+        </div>
+
+        {#if criticalOpenSpots > 0}
+          <div class="detail-inline critical-detail">
+            {@render shiftIcon('warning')}
+            <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
+          </div>
+        {/if}
+      </div>
+    </div>
+
+    <div class="role-actions-compact">
+      <button
+        class="btn btn-primary btn-compact"
+        on:click={() => handleSignup(role)}
+        disabled={isFull}
+      >
+        {isFull ? 'Full' : 'Sign Up'}
+      </button>
+
+      <button
+        class="btn btn-secondary btn-compact"
+        on:click={() => showMoreInfo(role)}
+        title="View full details"
+      >
+        Info
+      </button>
+    </div>
+  </div>
+{/snippet}
+
 <div class="browse-roles">
   <div class="header">
     <h1>Volunteer shifts</h1>
@@ -717,78 +804,7 @@
         {/if}
         <div class="roles-grid critical-spotlight-grid">
           {#each topCriticalRoles as role (role.id)}
-            {@const status = getFillStatus(role)}
-            {@const duration = calculateDuration(role.start_time, role.end_time)}
-            {@const isFull = role.positions_filled >= role.positions_total}
-            {@const criticalOpenSpots = getCriticalOpenSpots(role)}
-
-            <div class="role-card compact">
-              <div class="role-main">
-                <div class="role-title-row">
-                  <h3>
-                    {#if criticalOpenSpots > 0}
-                      <span class="critical-icon" aria-hidden="true">⚠</span>
-                    {/if}
-                    {role.name}
-                  </h3>
-                  <span class="status-badge {status.class}">{status.label}</span>
-                </div>
-
-                <div class="role-details-compact">
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">📅</span>
-                    <span>{formatDateCompact(role)}</span>
-                  </div>
-
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">🕐</span>
-                    <span>{formatTimeRange(role)}{#if duration != null} (~{duration}h){/if}</span>
-                  </div>
-
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">⏱</span>
-                    <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
-                  </div>
-
-                  {#if role.location}
-                    <div class="detail-inline">
-                      <span class="icon" aria-hidden="true">📍</span>
-                      <span>{role.location}</span>
-                    </div>
-                  {/if}
-
-                  <div class="detail-inline">
-                    <span class="icon" aria-hidden="true">👥</span>
-                    <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
-                  </div>
-
-                  {#if criticalOpenSpots > 0}
-                    <div class="detail-inline critical-detail">
-                      <span class="icon" aria-hidden="true">⚠</span>
-                      <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
-                    </div>
-                  {/if}
-                </div>
-              </div>
-
-              <div class="role-actions-compact">
-                <button
-                  class="btn btn-primary btn-compact"
-                  on:click={() => handleSignup(role)}
-                  disabled={isFull}
-                >
-                  {isFull ? 'Full' : 'Sign Up'}
-                </button>
-
-                <button
-                  class="btn btn-secondary btn-compact"
-                  on:click={() => showMoreInfo(role)}
-                  title="View full details"
-                >
-                  Info
-                </button>
-              </div>
-            </div>
+            {@render shiftCard(role)}
           {/each}
         </div>
       </section>
@@ -796,12 +812,11 @@
 
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0 && groupedDomainsDisplay.length > 0}
       <h2 class="domains-section-heading">Browse by team</h2>
-      <p class="domains-section-lead">Expand a team to see more shifts and sign up.</p>
     {/if}
 
     <div class="domains-list">
       {#each groupedDomainsDisplay as domain (domain.id)}
-        {@const isExpanded = expandedDomains.has(domain.id)}
+        {@const isExpanded = !collapsedDomains.has(domain.id)}
         {@const whenLabel = domainWhenLabel(domain)}
         <section class="domain-section">
           <div 
@@ -818,7 +833,7 @@
             }}
           >
             <div class="domain-toggle">
-              <span class="toggle-icon" aria-hidden="true">{isExpanded ? '▼' : '►'}</span>
+              <span class="toggle-icon" aria-hidden="true"></span>
               <div class="domain-info">
                 <h2>{domain.name}</h2>
                 {#if whenLabel}
@@ -835,78 +850,7 @@
           {#if isExpanded}
             <div class="roles-grid">
               {#each domain.roles as role (role.id)}
-                {@const status = getFillStatus(role)}
-                {@const duration = calculateDuration(role.start_time, role.end_time)}
-                {@const isFull = role.positions_filled >= role.positions_total}
-                {@const criticalOpenSpots = getCriticalOpenSpots(role)}
-
-                <div class="role-card compact">
-                  <div class="role-main">
-                    <div class="role-title-row">
-                      <h3>
-                        {#if criticalOpenSpots > 0}
-                          <span class="critical-icon" aria-hidden="true">⚠</span>
-                        {/if}
-                        {role.name}
-                      </h3>
-                      <span class="status-badge {status.class}">{status.label}</span>
-                    </div>
-
-                    <div class="role-details-compact">
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">📅</span>
-                        <span>{formatDateCompact(role)}</span>
-                      </div>
-                      
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">🕐</span>
-                        <span>{formatTimeRange(role)}{#if duration != null} (~{duration}h){/if}</span>
-                      </div>
-
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">⏱</span>
-                        <span>Est. {formatEstimateDuration(role.estimate_duration_hours)}</span>
-                      </div>
-
-                      {#if role.location}
-                        <div class="detail-inline">
-                          <span class="icon" aria-hidden="true">📍</span>
-                          <span>{role.location}</span>
-                        </div>
-                      {/if}
-
-                      <div class="detail-inline">
-                        <span class="icon" aria-hidden="true">👥</span>
-                        <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
-                      </div>
-
-                      {#if criticalOpenSpots > 0}
-                        <div class="detail-inline critical-detail">
-                          <span class="icon" aria-hidden="true">⚠</span>
-                          <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
-                        </div>
-                      {/if}
-                    </div>
-                  </div>
-
-                  <div class="role-actions-compact">
-                    <button
-                      class="btn btn-primary btn-compact"
-                      on:click={() => handleSignup(role)}
-                      disabled={isFull}
-                    >
-                      {isFull ? 'Full' : 'Sign Up'}
-                    </button>
-                    
-                    <button
-                      class="btn btn-secondary btn-compact"
-                      on:click={() => showMoreInfo(role)}
-                      title="View full details"
-                    >
-                      Info
-                    </button>
-                  </div>
-                </div>
+                {@render shiftCard(role)}
               {/each}
             </div>
           {/if}
@@ -918,10 +862,8 @@
 
 {#if selectedRole}
   {@const status = getFillStatus(selectedRole)}
-  {@const duration = calculateDuration(selectedRole.start_time, selectedRole.end_time)}
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
   {@const domainMeta = getDomainMeta(selectedRole)}
-  {@const timeDisplay = formatTimeRange(selectedRole) + (duration != null ? ` (${duration}h)` : '')}
   
   <dialog
     class="modal-content"
@@ -938,7 +880,7 @@
       <div class="modal-body">
         <div class="modal-details">
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">📅</span>
+            {@render shiftIcon('calendar')}
             <div>
               <strong>Date</strong>
               <p>{formatDateForDisplay(selectedRole)}</p>
@@ -946,24 +888,16 @@
           </div>
           
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">🕐</span>
+            {@render shiftIcon('clock')}
             <div>
               <strong>Time</strong>
-              <p>{timeDisplay}</p>
-            </div>
-          </div>
-
-          <div class="detail-row">
-            <span class="icon" aria-hidden="true">⏱</span>
-            <div>
-              <strong>Est. duration</strong>
-              <p>{formatEstimateDuration(selectedRole.estimate_duration_hours)}</p>
+              <p>{shiftTime(selectedRole)}</p>
             </div>
           </div>
 
           {#if selectedRole.location}
             <div class="detail-row">
-              <span class="icon" aria-hidden="true">📍</span>
+              {@render shiftIcon('location')}
               <div>
                 <strong>Location</strong>
                 <p>{selectedRole.location}</p>
@@ -972,7 +906,7 @@
           {/if}
 
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">👥</span>
+            {@render shiftIcon('people')}
             <div>
               <strong>Positions</strong>
               <p>{getRemainingSpots(selectedRole)} of {selectedRole.positions_total} spots open</p>
@@ -980,7 +914,7 @@
           </div>
 
           <div class="detail-row">
-            <span class="icon" aria-hidden="true">🤝</span>
+            {@render shiftIcon('people')}
             <div>
               <strong>Team</strong>
               <p>{domainMeta.name} • Led by {domainMeta.leaderName}</p>
@@ -1103,6 +1037,8 @@
 
 <style>
   .browse-roles {
+    overflow-wrap: anywhere;
+    container-type: inline-size;
     max-width: 1200px;
     margin: 0 auto;
   }
@@ -1140,6 +1076,7 @@
   .filter-field input,
   .filter-field select,
   .filters-toggle {
+    min-width: 0;
     width: 100%;
     min-height: 44px;
     padding: 0.5rem 0.75rem;
@@ -1235,12 +1172,6 @@
     margin-top: 0;
   }
 
-  .domains-section-lead {
-    margin: 0 0 1rem 0;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-  }
-
   .roles-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -1263,6 +1194,7 @@
   }
 
   .domain-header {
+    flex-wrap: wrap;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -1291,13 +1223,32 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    flex: 1;
+    flex: 1 1 12rem;
+    min-width: 0;
   }
 
   .toggle-icon {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    min-width: 1rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    flex: none;
+    margin: 0 0.25rem;
+    border-right: 2px solid var(--text-secondary);
+    border-bottom: 2px solid var(--text-secondary);
+    transform: rotate(-45deg);
+  }
+
+  .domain-header[aria-expanded="true"] .toggle-icon {
+    transform: rotate(45deg);
+  }
+
+  .toggle-icon, .filter-chevron {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .toggle-icon, .filter-chevron {
+      transition: transform 160ms ease-out;
+    }
   }
 
   .domain-info h2 {
@@ -1339,7 +1290,7 @@
     border: 1px solid var(--border-color);
     border-radius: 6px;
     padding: 1rem;
-    transition: transform 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -1347,7 +1298,6 @@
   }
 
   .role-card.compact:hover {
-    transform: translateY(-1px);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     border-color: var(--primary-color);
   }
@@ -1358,6 +1308,7 @@
   }
 
   .role-title-row {
+    flex-wrap: wrap;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -1370,20 +1321,7 @@
     color: var(--text-primary);
     font-size: 1rem;
     font-weight: 600;
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-  }
-
-  .critical-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--danger-color);
-    font-size: 0.85rem;
-    line-height: 1;
+    flex: 1 1 8rem;
   }
 
   .role-meta {
@@ -1848,11 +1786,12 @@
     }
 
     .roles-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .role-card.compact {
       flex-direction: column;
+      align-items: stretch;
     }
 
     .role-actions-compact {
@@ -1897,6 +1836,36 @@
 
     .modal-actions {
       padding: 1rem 1.5rem 1.5rem 1.5rem;
+    }
+  }
+
+  @container (max-width: 20rem) {
+    .header h1 {
+      font-size: 1.5rem;
+    }
+
+    .filter-field input, .filter-field select {
+      padding-inline: 0.25rem;
+    }
+
+    .filters {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .role-actions-compact {
+      flex-direction: column;
+    }
+
+    .domain-section, .role-card.compact {
+      padding: 0.5rem;
+    }
+
+    .domain-header, .role-title-row {
+      gap: 0.5rem;
+    }
+
+    .status-badge, .domain-summary, .btn-compact {
+      white-space: normal;
     }
   }
 </style>

@@ -373,7 +373,12 @@
   }
 
   @media (max-width: 1100px) {
+    .nav-brand-link {
+      flex-wrap: wrap;
+    }
+
     .nav-title {
+      overflow-wrap: anywhere;
       white-space: normal;
     }
 
