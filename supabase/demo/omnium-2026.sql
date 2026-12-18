@@ -120,10 +120,10 @@ WHERE NOT EXISTS (
 ON CONFLICT (volunteer_id, role_id) DO NOTHING;
 
 INSERT INTO public.kids_clinic_signups (id, created_at, parent_first_name, parent_last_name,
-  parent_email, child_name, child_gender, child_age, waiver_version, waiver_consent)
+  parent_email, child_name, child_gender, child_age, waiver_version, waiver_consent, clinic_year)
 VALUES
-  ('02600000-0000-4000-8000-000000000501', '2026-04-11 09:00:00-07', 'Taylor', 'Demo', 'clinic1@volunteer.test', 'Demo Rider One', 'girl', 8, '2026-demo', true),
-  ('02600000-0000-4000-8000-000000000502', '2026-04-12 09:00:00-07', 'Jamie', 'Demo', 'clinic2@volunteer.test', 'Demo Rider Two', 'prefer_not_to_say', 10, '2026-demo', true)
+  ('02600000-0000-4000-8000-000000000501', '2026-04-11 09:00:00-07', 'Taylor', 'Demo', 'clinic1@volunteer.test', 'Demo Rider One', 'girl', 8, '2026-demo', true, 2026),
+  ('02600000-0000-4000-8000-000000000502', '2026-04-12 09:00:00-07', 'Jamie', 'Demo', 'clinic2@volunteer.test', 'Demo Rider Two', 'prefer_not_to_say', 10, '2026-demo', true, 2026)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.nica_coaches (id, email, first_name, last_name, phone, team_club_affiliation_id, email_end_date, created_by)

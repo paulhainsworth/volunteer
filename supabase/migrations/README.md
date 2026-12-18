@@ -6,6 +6,8 @@ Run migrations against your Supabase database so the app schema is up to date.
 
 The [admin management retirement migration](20261118001300_retire_admin_affiliation_and_nica_management.sql) removes client access to creating affiliations and managing NICA beneficiaries. It preserves existing affiliation rows and historical mappings. If the management UI is deployed, roll out the restored frontend before applying this migration so admins do not see controls they can no longer use. Deploy the restored coach digest to return its reporting to the original team list.
 
+**Populated clinic tables require two steps.** Apply [the clinic year column](20261218000000_add_clinic_year.sql) first. Follow the [clinic rollout](../../docs/operations.md#roll-out-clinic-registration-by-year) to verify existing years before applying [the reservation change](20261218000100_scope_clinic_registrations_by_year.sql). Empty tables need no intervention.
+
 ## Option A: Supabase Dashboard (SQL Editor)
 
 1. Open your project in [Supabase Dashboard](https://supabase.com/dashboard) → **SQL Editor**.
