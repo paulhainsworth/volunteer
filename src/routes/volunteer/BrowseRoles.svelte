@@ -612,11 +612,12 @@
     push(`/signup/${role?.id || roleOrId}`);
   }
 
+  $: hasPiiEdits = !awaitingVerification && Object.keys(emptyPiiForm)
+    .some((key) => piiForm[key] !== emptyPiiForm[key]);
+
   async function dismissPiiModal() {
     if (piiSubmitting) return;
-    const hasEdits = !awaitingVerification && Object.keys(emptyPiiForm)
-      .some((key) => piiForm[key] !== emptyPiiForm[key]);
-    if (!hasEdits || await confirmDiscard()) closePiiModal();
+    if (!hasPiiEdits || await confirmDiscard()) closePiiModal();
   }
 
   function closePiiModal() {
@@ -1146,7 +1147,7 @@
         </div>
       {:else}
       <div class="modal-body">
-        <ReturningVolunteerLink roleId={piiRole.id} />
+        <ReturningVolunteerLink roleId={piiRole.id} hasEdits={hasPiiEdits} submitting={piiSubmitting} />
         {#if piiError}
           <div class="alert alert-error">{piiError}</div>
         {/if}
