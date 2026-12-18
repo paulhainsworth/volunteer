@@ -14,7 +14,7 @@ Volunteer leaders staff the domains they are assigned and use the contact direct
 
 ## Product Purpose
 
-The hub staffs the Berkeley Omnium for the Berkeley Bicycle Club today. A club may add an event it names, including another club, and that addition is not built. The public job is to turn an open shift into a confirmed signup with the required waiver. Organizer tools exist so the club can see what is filled, what is critical, and who is coming back next season.
+The Berkeley Bicycle Club uses the hub to staff the Berkeley Omnium. Administrators can also create events for other clubs and invite owners to run them on their own domains. Volunteers choose a shift and sign the required waiver to confirm it. Organizers can see which shifts are full, which need help and who returns next season.
 
 Success is a volunteer who found a fitting shift and holds a confirmed seat, and a club that can see remaining gaps before race weekend. No numeric success target is recorded.
 
@@ -57,13 +57,13 @@ Constraints:
 - The browser talks to the configured Supabase project with the public anon key. Row Level Security is the access boundary. Service-role credentials stay on the server.
 - The app is a Svelte single-page app. Routes live in the URL hash.
 - Do not invent a club or an event that has not been named. A club may add an event it names, including a club other than the Berkeley Bicycle Club.
-- Adding a club's event is in scope and not built. The app has no event record and no screen for a club to create one. Shifts, waivers, the kids' clinic, and NICA exports belong to the Berkeley Omnium until that work exists. `README.md` still lists multi-event management under future ideas.
+- Event owners manage shifts, teams and waivers, view the roster, connect a domain and choose where volunteer replies go. The kids’ clinic and NICA exports belong to the Berkeley Omnium.
 - Passkey sign-in is not a capability. Nothing in the app reads passkey or WebAuthn settings.
 - These are listed as future ideas in `README.md` and are not current product: SMS, QR check-in, volunteer-hour tracking, and preference and availability profiles. Reusable event templates beyond copying last season's shifts are in the feature backlog.
 
 ## Brand Commitments
 
-The product name is Berkeley Omnium Volunteer Hub. A club may add an event it names here. That addition is not built. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium, a two-day race weekend of the Berkeley Hills Road Race and the Berkeley Streets Criterium. Public copy states that the Omnium supports East Bay youth cycling. The club publishes homepage and welcome copy through website messages. No visual system, palette, or type commitment is recorded here.
+The Berkeley Omnium Volunteer Hub supports events on separate club domains. The Berkeley Omnium spans two days, with the Berkeley Hills Road Race on Saturday and the Berkeley Streets Criterium on Sunday. Club organizers publish homepage and welcome messages about the race and its support for East Bay youth cycling. This document leaves the palette and typography open.
 
 ## Evidence on Hand
 
