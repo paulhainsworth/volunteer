@@ -137,8 +137,10 @@ test('the homepage previews a few shifts per race and links to every shift', asy
   await expect(roadRace.locator('.role-card')).toHaveCount(6);
   await expect(roadRace.getByRole('button', { name: /Show all/ })).toHaveCount(0);
 
-  // The shift list itself is never previewed.
-  await page.goto('/#/volunteer');
+  // The team link opens the full list, including shifts outside the preview.
+  await page.getByRole('link', { name: 'Browse every shift by team' }).click();
+  await expect(page).toHaveURL('/#/volunteer');
+  await expect(page.getByRole('heading', { name: quiet.name })).toBeVisible();
   await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).locator('.role-card')).toHaveCount(6);
   await expect(page.getByRole('heading', { name: 'Browse by team' })).toBeVisible();
 });
@@ -586,6 +588,12 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
     '/contacts/',
   ]);
   expect(sources).not.toContain('/(.*)');
+  for (const source of ['/volunteer', '/volunteer/', '/volunteer/:path*']) {
+    expect(rewrites.find((rule) => rule.source === source).destination).toBe('/');
+  }
+  for (const source of ['/contacts', '/contacts/']) {
+    expect(rewrites.find((rule) => rule.source === source).destination).toBe('/index.html');
+  }
   expect(rewrites.find((rule) => rule.source === '/kids').destination).toBe('/kids.html');
   expect(rewrites.find((rule) => rule.source === '/board').destination).toBe('/board.html');
 });

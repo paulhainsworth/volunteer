@@ -5,6 +5,7 @@ const baseURL = 'http://127.0.0.1:4180';
 
 export default defineConfig({
   ...config,
+  testIgnore: '**/database/**',
   reporter: 'list',
   outputDir: 'node_modules/.cache/volunteer-tests/release',
   use: { ...config.use, baseURL },
