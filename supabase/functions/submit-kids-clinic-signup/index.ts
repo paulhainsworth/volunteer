@@ -16,6 +16,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
+const CLINIC_YEAR = 2027
 const WAIVER_VERSION = 'USAC-Base-2024-Rev-5-2024'
 
 const GENDERS = new Set(['girl', 'boy', 'non_binary', 'prefer_not_to_say'])
@@ -44,7 +45,7 @@ function buildConfirmationHtml(parentFirst: string, childName: string): string {
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:560px;width:100%;">
         <tr>
           <td style="background:#1a56b0;padding:24px 28px;text-align:center;">
-            <div style="color:#ffffff;font-size:18px;font-weight:700;">2027 Berkeley Omnium</div>
+            <div style="color:#ffffff;font-size:18px;font-weight:700;">${CLINIC_YEAR} Berkeley Omnium</div>
             <div style="color:#b4d4f0;font-size:13px;margin-top:4px;">Kids Clinic + Race</div>
           </td>
         </tr>
@@ -56,8 +57,8 @@ function buildConfirmationHtml(parentFirst: string, childName: string): string {
             </p>
             <p style="margin:0 0 8px;font-size:14px;font-weight:700;color:#111827;">Event</p>
             <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.5;">
-              <strong>2027 Berkeley Omnium Kids Clinic + Race</strong><br />
-              Sunday, April 18, 2027<br />
+              <strong>${CLINIC_YEAR} Berkeley Omnium Kids Clinic + Race</strong><br />
+              Sunday, April 18, ${CLINIC_YEAR}<br />
               Ohlone Park (McGee/Hearst), Berkeley
             </p>
             <p style="margin:0 0 8px;font-size:14px;font-weight:700;color:#111827;">Schedule</p>
@@ -150,7 +151,7 @@ serve(async (req) => {
     const { data: registration, error: insertError } = await supabase.rpc('reserve_clinic_registration', {
       p_registration: {
         parent_first_name, parent_last_name, parent_email, child_name,
-        child_gender, child_age, waiver_version: WAIVER_VERSION, waiver_consent,
+        child_gender, child_age, waiver_version: WAIVER_VERSION, waiver_consent, clinic_year: CLINIC_YEAR,
       },
     })
 
@@ -180,7 +181,7 @@ serve(async (req) => {
           body: JSON.stringify({
             from: RESEND_FROM,
             to: [parent_email],
-            subject: 'Kids Clinic signup confirmed — 2027 Berkeley Omnium',
+            subject: `Kids Clinic signup confirmed — ${CLINIC_YEAR} Berkeley Omnium`,
             html: buildConfirmationHtml(parent_first_name, child_name),
           }),
         })
