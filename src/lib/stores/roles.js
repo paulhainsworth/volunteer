@@ -1,4 +1,5 @@
 import { writable, derived } from 'svelte/store';
+import { BERKELEY_OMNIUM_EVENT_ID } from '../events';
 import { supabase } from '../supabaseClient';
 import { supabasePublic } from '../supabasePublic';
 import {
@@ -81,6 +82,7 @@ function createRolesStore() {
                 leader:profiles!leader_id(id, first_name, last_name)
               )
             `)
+            .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
             .order('event_date', { ascending: true, nullsFirst: false })
             .order('start_time', { ascending: true, nullsFirst: false });
 
@@ -127,6 +129,7 @@ function createRolesStore() {
         .from('volunteer_roles')
         .select(select)
         .eq('featured', true)
+        .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false })
         .limit(6);

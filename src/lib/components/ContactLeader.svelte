@@ -68,8 +68,10 @@
     overflow-wrap: anywhere;
   }
 
-  .contact-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .contact-link:hover {
+      text-decoration: underline;
+    }
   }
 
   .contact-link:focus-visible {

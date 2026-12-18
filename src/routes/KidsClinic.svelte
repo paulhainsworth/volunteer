@@ -95,9 +95,9 @@
   <header class="kids-header">
     <h1 class="title-main">Free Kids Skills Clinic and Race</h1>
     <p class="title-sub">
-      Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2026 Berkeley Omnium
+      Presented by Berkeley Bicycle Club and Cal Cycling as part of the 2027 Berkeley Omnium
     </p>
-    <p class="meta-line"><strong>Sunday April 19, 2026</strong></p>
+    <p class="meta-line"><strong>Sunday April 18, 2027</strong></p>
     <p class="meta-line location-line">
       <span class="pin" aria-hidden="true">📍</span>
       <strong>Ohlone Park (McGee/Hearst)</strong>
@@ -151,7 +151,7 @@
   <footer class="kids-footer">
     <div class="footer-logos">
       <div class="cal-cycling">Cal <span class="cal-script">Cycling</span></div>
-      <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="footer-bbc" />
+      <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="footer-bbc" width="189" height="56" />
     </div>
     <p class="footer-contact">
       <strong>Questions?</strong>
@@ -418,8 +418,10 @@
     box-shadow: 0 4px 14px rgba(26, 86, 176, 0.35);
   }
 
-  .btn-signup:hover {
-    filter: brightness(1.06);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-signup:hover {
+      filter: brightness(1.06);
+    }
   }
 
   .btn-signup:focus-visible {
@@ -464,6 +466,10 @@
   .footer-bbc {
     height: 56px;
     width: auto;
+  }
+
+  :global([data-theme='dark']) .footer-bbc {
+    filter: brightness(0) invert(1);
   }
 
   .footer-contact,
@@ -603,8 +609,10 @@
     cursor: pointer;
   }
 
-  .btn-submit:hover:not(:disabled) {
-    filter: brightness(1.05);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-submit:hover:not(:disabled) {
+      filter: brightness(1.05);
+    }
   }
 
   .btn-submit:disabled {

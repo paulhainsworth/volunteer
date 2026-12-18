@@ -1,5 +1,6 @@
 <script>
   import { modalDialog } from '../../../lib/actions/modalDialog';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../../lib/events';
   import { onDestroy } from 'svelte';
   import { affiliations } from '../../../lib/stores/affiliations';
   import { activeRosterYear, volunteers } from '../../../lib/stores/volunteers';
@@ -7,6 +8,7 @@
   import { supabase } from '../../../lib/supabaseClient';
   import { isArchivedShift } from '../../../lib/volunteerSeason';
   import { createVolunteerAsAdmin } from '../../../lib/adminVolunteerSignup';
+  import { assignVolunteerToShift, removeVolunteerFromShift } from '../../../lib/rosterWrites';
   import {
     formatRoleScheduleDate,
     formatTimeRange,
@@ -102,6 +104,7 @@
       const { data: rolesData, error: rolesError } = await supabase
         .from('volunteer_roles')
         .select('*')
+        .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
         .or(upcomingVolunteerRolesOrFilter())
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('completion_month', { ascending: true, nullsFirst: false })
@@ -175,17 +178,7 @@
     if (!editingUser) return;
 
     try {
-      const { data, error: signupError } = await supabase
-        .from('signups')
-        .insert({
-          role_id: roleId,
-          volunteer_id: editingUser.id,
-          status: 'confirmed',
-          phone: editingUser.phone || null
-        })
-        .select();
-
-      if (signupError) throw signupError;
+      await assignVolunteerToShift({ volunteerId: editingUser.id, roleId, phone: editingUser.phone });
 
       // Refresh signups
       await loadRolesAndSignups(editingUser.id);
@@ -209,12 +202,7 @@
     if (!confirmed) return;
 
     try {
-      const { error: deleteError } = await supabase
-        .from('signups')
-        .update({ status: 'cancelled' })
-        .eq('id', signupId);
-
-      if (deleteError) throw deleteError;
+      await removeVolunteerFromShift(signupId);
 
       // Refresh signups and volunteer list
       await loadRolesAndSignups(editingUser.id);
@@ -295,6 +283,7 @@
     const { data: rolesData, error: rolesError } = await supabase
       .from('volunteer_roles')
       .select('*')
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
       .or(upcomingVolunteerRolesOrFilter())
       .order('event_date', { ascending: true, nullsFirst: false })
       .order('completion_month', { ascending: true, nullsFirst: false })
@@ -886,8 +875,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   /* Modal Styles */
@@ -920,9 +911,11 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .modal-header {
@@ -1036,9 +1029,11 @@
     font-size: 0.9rem;
     text-align: left;
   }
-  .add-volunteer-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .add-volunteer-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
   .add-volunteer-suggestion-chip .name {
     font-weight: 600;
@@ -1071,8 +1066,10 @@
     cursor: pointer;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {

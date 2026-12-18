@@ -3,7 +3,7 @@
   import { replace } from 'svelte-spa-router';
   import { auth } from '../lib/stores/auth';
   import { supabase } from '../lib/supabaseClient';
-  import { isContactsFeatureAvailable } from '../lib/contactsAvailability';
+  import { CLUB_CONTACT_URL, isContactsFeatureAvailable } from '../lib/contactsAvailability';
 
   let allowed = false;
   let query = '';
@@ -72,12 +72,17 @@
 
   function redirectIfContactsExpired() {
     if (!isContactsFeatureAvailable()) {
-      replace('/');
+      window.location.replace(CLUB_CONTACT_URL);
     }
   }
 
   onMount(() => {
-    redirectIfContactsExpired();
+    // Stop here once the directory has closed. With the route loaded on demand, auth is often
+    // already ready, and the sign-in redirect below would otherwise override this one.
+    if (!isContactsFeatureAvailable()) {
+      window.location.replace(CLUB_CONTACT_URL);
+      return;
+    }
     let active = true;
     void auth.waitForReady().then(({ user, profile }) => {
       if (!active) return;
@@ -337,8 +342,10 @@
     word-break: break-all;
   }
 
-  .contact-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .contact-link:hover {
+      text-decoration: underline;
+    }
   }
 
   :global([data-theme='dark']) .contact-link {

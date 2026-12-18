@@ -6,68 +6,111 @@
   // Layout
   import Layout from './lib/components/Layout.svelte';
   import AppDialogs from './lib/components/AppDialogs.svelte';
+  import JobGuideUnavailable from './lib/components/JobGuideUnavailable.svelte';
   
   // Routes
   import Home from './routes/Home.svelte';
   import Login from './routes/auth/Login.svelte';
-  
-  // Volunteer routes
-  import BrowseRoles from './routes/volunteer/BrowseRoles.svelte';
-  import VolunteerSignup from './routes/volunteer/Signup.svelte';
-  import SignWaiver from './routes/volunteer/SignWaiver.svelte';
-  import MySignups from './routes/volunteer/MySignups.svelte';
-  import Handoff from './routes/volunteer/Handoff.svelte';
+  import { wrap } from 'svelte-spa-router/wrap';
   import { takePendingHandoff } from './lib/handoffs';
-  
-  // Admin routes
-  import AdminDashboard from './routes/admin/Dashboard.svelte';
-  import RolesList from './routes/admin/RolesList.svelte';
-  import VolunteersList from './routes/admin/VolunteersList.svelte';
-  import SeasonRollover from './routes/admin/SeasonRollover.svelte';
-  import Communications from './routes/admin/Communications.svelte';
-  import WebsiteMessages from './routes/admin/WebsiteMessages.svelte';
-  import Domains from './routes/admin/Domains.svelte';
-  
-  // Volunteer Leader routes
-  import LeaderDashboard from './routes/leader/Dashboard.svelte';
-  import DomainInvite from './routes/invite/Domain.svelte';
-  
-  // Profile
-  import Profile from './routes/Profile.svelte';
-  import Onboarding from './routes/Onboarding.svelte';
-  
-  // Board
-  import Board from './routes/Board.svelte';
-  import KidsClinic from './routes/KidsClinic.svelte';
-  import Contacts from './routes/Contacts.svelte';
+  import { pageTitle } from './lib/pageTitles';
+  import { get } from 'svelte/store';
+  import { resolveSiteEvent, siteEvent } from './lib/siteEvent';
 
-  const routes = {
+  const load = (loader) => wrap({ asyncComponent: loader });
+
+  const jobGuideReloadKey = 'job-guide-reload';
+
+  const jobGuideRoute = load(async () => {
+    const requestedUrl = window.location.href;
+    let guide;
+    try {
+      guide = await import('./routes/volunteer/RoleGuide.svelte');
+    } catch (error) {
+      console.error('Could not load the volunteer job guide:', error);
+      if (window.location.href === requestedUrl) {
+        // Reload the current document once so an older tab can pick up new assets.
+        try {
+          if (sessionStorage.getItem(jobGuideReloadKey) !== requestedUrl) {
+            sessionStorage.setItem(jobGuideReloadKey, requestedUrl);
+            window.location.reload();
+          }
+        } catch {
+          // The manual retry is still available when session storage is blocked.
+        }
+      }
+      return JobGuideUnavailable;
+    }
+
+    try {
+      if (sessionStorage.getItem(jobGuideReloadKey) === requestedUrl) {
+        sessionStorage.removeItem(jobGuideReloadKey);
+      }
+    } catch {
+      // Storage access is optional.
+    }
+    return guide;
+  });
+
+  const omniumRoutes = {
     '/': Home,
     '/auth/login': Login,
-    '/volunteer': BrowseRoles,
-    '/volunteer/waiver': SignWaiver,
-    '/signup/:id': VolunteerSignup,
-    '/signup/:id/*': VolunteerSignup,
-    '/my-signups': MySignups,
-    '/handoff/:id': Handoff,
-    '/profile': Profile,
-    '/onboarding': Onboarding,
-    '/leader': LeaderDashboard,
-    '/invite/:domainId': DomainInvite,
-    '/admin': AdminDashboard,
-    '/admin/roles': RolesList,
-    '/admin/roles/:id': RolesList,
-    '/admin/volunteers': VolunteersList,
-    '/admin/volunteers/season': SeasonRollover,
-    '/admin/domains': Domains,
-    '/admin/communications': Communications,
-    '/admin/communications/website-messages': WebsiteMessages,
-    '/board': Board,
-    '/kids': KidsClinic,
-    '/contacts': Contacts
+    '/volunteer': load(() => import('./routes/volunteer/BrowseRoles.svelte')),
+    '/volunteer/friends': load(() => import('./routes/volunteer/FriendShifts.svelte')),
+    '/roles': jobGuideRoute,
+    '/roles/:id': jobGuideRoute,
+    '/volunteer/waiver': load(() => import('./routes/volunteer/SignWaiver.svelte')),
+    '/signup/:id': load(() => import('./routes/volunteer/Signup.svelte')),
+    '/signup/:id/*': load(() => import('./routes/volunteer/Signup.svelte')),
+    '/my-signups': load(() => import('./routes/volunteer/MySignups.svelte')),
+    '/handoff/:id': load(() => import('./routes/volunteer/Handoff.svelte')),
+    '/profile': load(() => import('./routes/Profile.svelte')),
+    '/onboarding': load(() => import('./routes/Onboarding.svelte')),
+    '/leader': load(() => import('./routes/leader/Dashboard.svelte')),
+    '/invite/:domainId': load(() => import('./routes/invite/Domain.svelte')),
+    '/admin': load(() => import('./routes/admin/Dashboard.svelte')),
+    '/admin/roles': load(() => import('./routes/admin/RolesList.svelte')),
+    '/admin/roles/:id': load(() => import('./routes/admin/RolesList.svelte')),
+    '/admin/volunteers': load(() => import('./routes/admin/VolunteersList.svelte')),
+    '/admin/volunteers/season': load(() => import('./routes/admin/SeasonRollover.svelte')),
+    '/admin/domains': load(() => import('./routes/admin/Domains.svelte')),
+    '/admin/events': load(() => import('./routes/admin/Events.svelte')),
+    '/events': load(() => import('./routes/events/MyEvents.svelte')),
+    '/events/:id': load(() => import('./routes/events/ManageEvent.svelte')),
+    '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
+    '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
+    '/board': load(() => import('./routes/Board.svelte')),
+    '/privacy': load(() => import('./routes/Privacy.svelte')),
+    '/kids': load(() => import('./routes/KidsClinic.svelte')),
+    '/contacts': load(() => import('./routes/Contacts.svelte'))
   };
 
+  // An event's own domain gets its shift list and the volunteer pages, without Berkeley Omnium's
+  // home page, job guides, club pages or admin screens.
+  const eventShiftList = load(() => import('./routes/events/EventShiftList.svelte'));
+  const eventRoutes = {
+    '/': eventShiftList,
+    '/volunteer': eventShiftList,
+    '/auth/login': Login,
+    '/volunteer/waiver': omniumRoutes['/volunteer/waiver'],
+    '/signup/:id': omniumRoutes['/signup/:id'],
+    '/signup/:id/*': omniumRoutes['/signup/:id/*'],
+    '/my-signups': omniumRoutes['/my-signups'],
+    '/handoff/:id': omniumRoutes['/handoff/:id'],
+    '/profile': omniumRoutes['/profile'],
+    '/onboarding': omniumRoutes['/onboarding'],
+    '/leader': omniumRoutes['/leader'],
+    '/events': omniumRoutes['/events'],
+    '/events/:id': omniumRoutes['/events/:id'],
+    '*': eventShiftList,
+  };
+  // Whether this is Berkeley Omnium's site is fixed by the address, so the route table never changes.
+  const isOmniumSite = get(siteEvent).isOmnium;
+  const routes = isOmniumSite ? omniumRoutes : eventRoutes;
+  const siteTitle = () => (isOmniumSite ? undefined : `${get(siteEvent).name} Volunteers`);
+
   onMount(() => {
+    if (!isOmniumSite) void resolveSiteEvent();
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     const search = typeof window !== 'undefined' ? window.location.search : '';
     const signupRole = new URLSearchParams(search).get('signup_role');
@@ -95,6 +138,8 @@
             // clear localStorage right after magic-link tokens were written, leaving a ghost "signed in" UI.
             const { profile } = await auth.hydrateFromSession(session);
             const needsOnboarding = !profile?.emergency_contact_name;
+            // Admin screens are on Berkeley Omnium's site only.
+            const staffHome = (isOmniumSite ? { admin: '/admin', volunteer_leader: '/leader' } : { volunteer_leader: '/leader' })[profile?.role] ?? null;
             const fromMagicLink = hash.includes('type=magiclink') || hadPkceCode;
             const postLogin =
               typeof window !== 'undefined'
@@ -103,21 +148,22 @@
             // A hand-off link opened before sign-in takes priority over the default landing page.
             const pendingHandoff = takePendingHandoff();
             const handoffRoute = pendingHandoff ? `/handoff/${pendingHandoff}` : null;
-            if (needsOnboarding) {
-              if (signupRoute) {
-                sessionStorage.setItem('postOnboardingRoute', signupRoute);
-              } else if (handoffRoute) {
-                sessionStorage.setItem('postOnboardingRoute', handoffRoute);
-              } else if (postLogin === 'waiver') {
-                sessionStorage.setItem('postOnboardingRoute', '/volunteer/waiver');
-              }
-              await replace('/onboarding');
-            } else if (signupRoute) {
+            if (signupRoute) {
+              // The signup form asks for an emergency contact when the profile has none.
               await replace(signupRoute);
+            } else if (needsOnboarding && (handoffRoute || postLogin === 'waiver')) {
+              sessionStorage.setItem('postOnboardingRoute', handoffRoute ?? '/volunteer/waiver');
+              await replace('/onboarding');
             } else if (handoffRoute) {
               await replace(handoffRoute);
             } else if (postLogin === 'waiver') {
               await replace('/volunteer/waiver');
+            } else if (staffHome) {
+              // Staff sign in to work; they add an emergency contact if they take a shift themselves.
+              await replace(staffHome);
+            } else if (needsOnboarding) {
+              // Browse first; the emergency contact is asked for when taking a shift.
+              await replace('/volunteer');
             } else if (fromMagicLink) {
               await replace('/my-signups');
             } else {
@@ -133,7 +179,17 @@
 </script>
 
 <Layout>
-  <Router {routes} />
+  {#if $siteEvent.status === 'ready'}
+    <Router {routes} on:routeLoaded={(event) => (document.title = pageTitle(event.detail.route, event.detail.params, siteTitle()))} />
+  {:else if $siteEvent.status === 'loading'}
+    <p role="status">Loading…</p>
+  {:else if $siteEvent.status === 'missing'}
+    <h1>This event isn’t open yet</h1>
+    <p>There’s no live volunteer sign-up at this address. Check the link you were given, or try again later.</p>
+  {:else}
+    <p role="alert">Could not load this event. Check your connection and try again.</p>
+    <button type="button" on:click={resolveSiteEvent}>Retry</button>
+  {/if}
 </Layout>
 
 <AppDialogs />

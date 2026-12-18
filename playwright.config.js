@@ -31,6 +31,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1 --port 4179 --strictPort',
     env: {
+      VITE_VOLUNTEER_ANALYTICS: 'true',
       VITE_SUPABASE_URL: 'https://volunteer-test.invalid',
       VITE_SUPABASE_ANON_KEY: 'synthetic-anon-key',
     },

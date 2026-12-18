@@ -9,6 +9,7 @@
   import { formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { confirmAction, notify } from '../../lib/stores/notifications';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 
   let loading = true;
   let error = '';
@@ -390,7 +391,7 @@ onMount(() => {
     const { data } = await supabase
       .from('profiles')
       .select('id, first_name, last_name, email')
-      .eq('role', 'volunteer_leader')
+      .in('role', ['volunteer_leader', 'admin'])
       .order('last_name', { ascending: true });
     
     if (data) {
@@ -402,6 +403,7 @@ onMount(() => {
     let query = supabase
       .from('volunteer_roles')
       .select('id, name, event_date, completion_month, domain_id')
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
       .order('event_date', { ascending: true, nullsFirst: false })
       .order('completion_month', { ascending: true, nullsFirst: false })
       .order('name', { ascending: true });
@@ -757,33 +759,18 @@ onMount(() => {
       <table class="domains-table">
         <thead>
           <tr>
-            <th>Domain</th>
-            <th>Description</th>
-            <th>Leader</th>
-            <th>Contact</th>
-            <th>Roles</th>
-            <th class="actions-column">Actions</th>
+            <th scope="col">Domain</th>
+            <th scope="col">Leader</th>
+            <th scope="col">Contact</th>
+            <th scope="col">Roles</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
           {#each $domains as domain (domain.id)}
             <tr>
               <td class="domain-name-cell">
-                <div class="domain-name">
-                  <strong>{domain.name}</strong>
-                  {#if canManageDomain(domain)}
-                    <button
-                      class="btn btn-xs btn-info"
-                      type="button"
-                      on:click={() => showRoleAssignment(domain)}
-                    >
-                      📋 Manage Roles
-                    </button>
-                  {/if}
-                </div>
-              </td>
-              <td class="domain-desc">
-                {domain.description || '—'}
+                <strong class="domain-name">{domain.name}</strong>
               </td>
               <td>
                 {#if domain.leader}
@@ -811,6 +798,17 @@ onMount(() => {
               </td>
               <td class="action-buttons-cell">
                 <div class="action-buttons">
+                  {#if canManageDomain(domain)}
+                    <button
+                      class="btn btn-xs btn-secondary"
+                      type="button"
+                      on:click={() => showRoleAssignment(domain)}
+                      aria-label={`Manage roles for ${domain.name}`}
+                    >
+                      Manage roles
+                    </button>
+                  {/if}
+
                   {#if canEditDomain(domain)}
                     <button
                       class="btn btn-xs btn-secondary"
@@ -991,8 +989,10 @@ onMount(() => {
     line-height: 1;
   }
 
-  .leader-assign-success .btn-dismiss:hover {
-    color: var(--success-text);
+  @media (hover: hover) and (pointer: fine) {
+    .leader-assign-success .btn-dismiss:hover {
+      color: var(--success-text);
+    }
   }
 
   .leader-assign-success .email-failed {
@@ -1095,8 +1095,10 @@ onMount(() => {
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-secondary {
@@ -1105,8 +1107,10 @@ onMount(() => {
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-danger {
@@ -1115,9 +1119,11 @@ onMount(() => {
     border: 1px solid #dc3545;
   }
 
-  .btn-danger:hover {
-    background: #dc3545;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover {
+      background: #dc3545;
+      color: white;
+    }
   }
 
   .btn-info {
@@ -1126,9 +1132,11 @@ onMount(() => {
     border: 1px solid #17a2b8;
   }
 
-  .btn-info:hover {
-    background: #17a2b8;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-info:hover {
+      background: #17a2b8;
+      color: white;
+    }
   }
 
   .assign-roles-card {
@@ -1248,7 +1256,7 @@ onMount(() => {
     font-weight: 600;
     cursor: pointer;
     font-size: 0.85rem;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
     white-space: nowrap;
   }
 
@@ -1257,8 +1265,10 @@ onMount(() => {
     color: white;
   }
 
-  .btn-add:hover {
-    background: #218838;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-add:hover {
+      background: #218838;
+    }
   }
 
   .btn-remove {
@@ -1266,8 +1276,10 @@ onMount(() => {
     color: white;
   }
 
-  .btn-remove:hover {
-    background: #c82333;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-remove:hover {
+      background: #c82333;
+    }
   }
 
   .domains-table {
@@ -1294,18 +1306,9 @@ onMount(() => {
     color: var(--text-secondary);
   }
 
-  .domain-name {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .domain-desc {
-    color: var(--text-muted);
-  }
-
   .leader-name {
     font-weight: 600;
+    white-space: nowrap;
   }
 
   .leader-contact {
@@ -1320,8 +1323,10 @@ onMount(() => {
     text-decoration: none;
   }
 
-  .leader-contact a:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .leader-contact a:hover {
+      text-decoration: underline;
+    }
   }
 
   .leader-phone {
@@ -1340,17 +1345,12 @@ onMount(() => {
   }
 
   .action-buttons-cell {
-    min-width: 200px;
+    white-space: nowrap;
   }
 
   .action-buttons {
     display: flex;
     gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .actions-column {
-    width: 18%;
   }
 
   .modal-content {
@@ -1381,9 +1381,11 @@ onMount(() => {
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .add-leader-modal .modal-header {
@@ -1454,9 +1456,11 @@ onMount(() => {
     font-size: 0.9rem;
     text-align: left;
   }
-  .add-leader-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .add-leader-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
   .add-leader-suggestion-chip .name {
     font-weight: 600;

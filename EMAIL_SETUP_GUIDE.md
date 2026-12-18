@@ -67,6 +67,12 @@ supabase functions deploy send-email
 
 ---
 
+## Group announcements in Communications
+
+An admin can send one shared message with the selected volunteers in BCC. The hub’s sender address appears in To. Communications allows up to 49 BCC addresses per message and splits larger lists into batches. It skips accepted batches when you retry the same draft without leaving the page. Messages with merge fields, such as the waiver reminder’s personal sign-in link, still go out individually.
+
+Deploy the updated `send-email` function before promoting the frontend. Verify the group and personalized paths with test inboxes before emailing a volunteer list. [Resend email API](https://resend.com/docs/api-reference/emails/send-email)
+
 ## Option 2: Using a Custom Email Domain (Advanced)
 
 If you want to send emails from your own domain (e.g., `notifications@yourdomain.com`):

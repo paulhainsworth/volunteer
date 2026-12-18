@@ -1,6 +1,8 @@
 <script>
 import { onMount, tick } from 'svelte';
+import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 import { roles } from '../../lib/stores/roles';
+  import { saveRoleAdminNote } from '../../lib/roleAdminNotes';
 import { domains } from '../../lib/stores/domains';
 import { affiliations } from '../../lib/stores/affiliations';
 import { auth } from '../../lib/stores/auth';
@@ -251,8 +253,10 @@ import {
       end_time = flex.end_time;
     }
 
+    // The admin note is saved to its own admin-only table, never with the public shift.
+    const { admin_note: _adminNote, ...shiftFields } = formData;
     return {
-      ...formData,
+      ...shiftFields,
       event_date,
       completion_month,
       start_time,
@@ -278,17 +282,10 @@ import {
     error = '';
 
     try {
-      if (editingRole) {
-        await roles.updateRole(editingRole.id, {
-          ...formData,
-          created_by: $auth.user.id
-        });
-      } else {
-        await roles.createRole({
-          ...formData,
-          created_by: $auth.user.id
-        });
-      }
+      const saved = editingRole
+        ? await roles.updateRole(editingRole.id, { ...formData, created_by: $auth.user.id })
+        : await roles.createRole({ ...formData, created_by: $auth.user.id });
+      await saveRoleAdminNote(saved?.id ?? editingRole?.id, rawFormData.admin_note);
 
       navigateAfterForm();
     } catch (err) {
@@ -332,6 +329,7 @@ import {
                 .from('volunteer_leader_domains')
                 .select('id')
                 .eq('name', name)
+                .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
                 .maybeSingle();
 
               if (domainData) {
@@ -352,7 +350,7 @@ import {
               .from('profiles')
               .select('id')
               .eq('email', roleData.leader_email)
-              .eq('role', 'volunteer_leader')
+              .in('role', ['volunteer_leader', 'admin'])
               .single();
             
             if (leaderData) {
@@ -1680,8 +1678,10 @@ import {
     text-align: left;
   }
 
-  .leaders-table tbody tr:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .leaders-table tbody tr:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .leader-contact {
@@ -1718,9 +1718,11 @@ import {
     font-size: 0.85rem;
     text-align: left;
   }
-  .leader-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .leader-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
   .leader-suggestion-chip .name {
     font-weight: 600;
@@ -1769,8 +1771,10 @@ import {
     text-decoration: none;
   }
 
-  .leader-contact a:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .leader-contact a:hover {
+      text-decoration: underline;
+    }
   }
 
   .leader-phone {
@@ -1805,8 +1809,10 @@ import {
     padding: 0 0.25rem;
     opacity: 0.8;
   }
-  .leader-add-success-dismiss:hover {
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .leader-add-success-dismiss:hover {
+      opacity: 1;
+    }
   }
   .leader-add-success-banner--warn {
     background: var(--warning-surface);
@@ -1892,8 +1898,10 @@ import {
     border-bottom: 1px solid var(--border-color);
   }
 
-  tr:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    tr:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .role-desc {
@@ -1918,8 +1926,10 @@ import {
     user-select: none;
   }
 
-  .role-name-cell:hover {
-    opacity: 0.8;
+  @media (hover: hover) and (pointer: fine) {
+    .role-name-cell:hover {
+      opacity: 0.8;
+    }
   }
 
   .expand-arrow {
@@ -1997,8 +2007,10 @@ import {
     font-size: 0.85rem;
   }
 
-  .volunteer-email:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .volunteer-email:hover {
+      text-decoration: underline;
+    }
   }
 
   .volunteer-phone {
@@ -2070,8 +2082,10 @@ import {
     transition: color 0.15s;
   }
 
-  .featured-toggle:hover {
-    color: #ffc107;
+  @media (hover: hover) and (pointer: fine) {
+    .featured-toggle:hover {
+      color: #ffc107;
+    }
   }
 
   .featured-toggle.featured {
@@ -2154,8 +2168,10 @@ import {
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-secondary {
@@ -2164,8 +2180,10 @@ import {
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-info {
@@ -2173,8 +2191,10 @@ import {
     color: white;
   }
 
-  .btn-info:hover {
-    background: #065d6b;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-info:hover {
+      background: #065d6b;
+    }
   }
 
   .btn-danger {
@@ -2183,9 +2203,11 @@ import {
     border: 1px solid #dc3545;
   }
 
-  .btn-danger:hover {
-    background: #dc3545;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover {
+      background: #dc3545;
+      color: white;
+    }
   }
 
   .form-actions--edit-footer {

@@ -3,8 +3,8 @@
 Sends a daily email to each active [NICA coach](https://www.berkeleyomnium.com/#/admin/volunteers) (rows in `public.nica_coaches` with `email_end_date >= today` in Pacific).
 
 - **When:** Intended to run at **8:00 a.m. Pacific** once per calendar day.
-- **Auth:** Call with `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>` (same pattern as `send-daily-admin-summary`).
-- **Idempotency:** Inserts into `nica_coach_digest_runs` per `(coach_id, pacific_date)` so re-invocations the same day do not duplicate sends.
+- **Auth:** Call with `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>`, using the key configured on the target project.
+- **Scheduled delivery:** Requests for the same Supabase project, coach, and Pacific date share a [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Resend keeps the key for 24 hours. After Resend accepts the request, the function records the send in `nica_coach_digest_runs`.
 - **Payload:** `POST` body `{ "force": true }` skips the 8am Pacific hour check (for manual testing). `{ "force": true }` also re-sends even if a row already exists for today (still useful only with care).
 
 ## Deploy
@@ -37,3 +37,5 @@ Apply migration `20260411120000_nica_coaches.sql` (creates `nica_coaches` and `n
 ## Check scheduled delivery
 
 The GitHub Actions job displays the sent count or skip status. If the function reports delivery or configuration errors, the check fails and prints only the failure count. The repository owner should review failed runs and confirm which organizer monitors them. A separate freshness check is still needed to detect when the schedule itself does not run.
+
+If Resend returns HTTP 409 during a scheduled run, check whether another run recorded the send. Resend can return 409 while another request is in flight or when the roster changed after it already accepted a request for that day. Confirm delivery before using a manual resend.

@@ -1,5 +1,9 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { readEventName } from '../_shared/event-name.ts'
+import { BERKELEY_OMNIUM_EVENT_ID } from '../_shared/events.ts'
+
+import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL = Deno.env.get('DAILY_ADMIN_SUMMARY_SLACK_WEBHOOK_URL')
@@ -10,27 +14,6 @@ const PACIFIC_TZ = 'America/Los_Angeles'
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
-
-function decodeJwtPayload(token: string) {
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
-    return JSON.parse(atob(padded))
-  } catch (_) {
-    return null
-  }
-}
-
-function isAuthorizedServiceRoleToken(token: string) {
-  if (!token) return false
-  if (token === SUPABASE_SERVICE_ROLE_KEY) return true
-  const payload = decodeJwtPayload(token)
-  if (!payload) return false
-  const expectedRef = new URL(SUPABASE_URL).hostname.split('.')[0]
-  return payload.role === 'service_role' && payload.ref === expectedRef
 }
 
 type SummaryMetrics = {
@@ -135,7 +118,7 @@ function escapeHtml(value: string) {
     .replace(/'/g, '&#39;')
 }
 
-function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
+function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[], eventName: string) {
   const roleItems = roles.length
     ? roles
         .map((role) => {
@@ -163,7 +146,7 @@ function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
         <table width="620" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:620px;width:100%;">
           <tr>
             <td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-              <div style="color:#ffffff;font-size:20px;font-weight:700;">2026 Berkeley Omnium</div>
+              <div style="color:#ffffff;font-size:20px;font-weight:700;">${eventName}</div>
               <div style="color:#dbeafe;font-size:14px;margin-top:4px;">Daily volunteer summary</div>
             </td>
           </tr>
@@ -260,10 +243,7 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  const authHeader = req.headers.get('authorization') || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-
-  if (!isAuthorizedServiceRoleToken(token)) {
+  if (!hasSchedulerCredential(req.headers, SUPABASE_SERVICE_ROLE_KEY)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -378,6 +358,7 @@ serve(async (req) => {
     const { data: roles, error: rolesError } = await supabaseAdmin
       .from('volunteer_roles')
       .select('id, name, event_date, completion_month, positions_total, critical, critical_positions_required')
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
 
     if (rolesError) throw rolesError
 
@@ -405,14 +386,16 @@ serve(async (req) => {
         role_id,
         signed_up_at,
         status,
-        role:volunteer_roles!role_id(
+        role:volunteer_roles!role_id!inner(
           id,
+          event_id,
           critical,
           critical_positions_required,
           positions_total
         )
       `)
       .gte('signed_up_at', recentSince)
+      .eq('role.event_id', BERKELEY_OMNIUM_EVENT_ID)
 
     if (recentSignupsError) throw recentSignupsError
 
@@ -472,7 +455,7 @@ serve(async (req) => {
 
     const subjectDate = formatEventDate(summaryDate)
     const subject = `Daily volunteer summary for ${subjectDate}`
-    const html = buildEmailHtml(metrics, openCriticalRoles)
+    const html = buildEmailHtml(metrics, openCriticalRoles, await readEventName(supabaseAdmin))
 
     for (let index = 0; index < admins.length; index += 1) {
       const admin = admins[index]

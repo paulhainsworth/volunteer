@@ -1,0 +1,376 @@
+import { test, expect, signInFixture, signInLanding } from '../helpers/browser.js';
+
+const omniumId = 'b0000000-0000-4000-8000-000000000001';
+const club = {
+  id: '00000000-0000-4000-8000-0000000000f1',
+  name: 'Club Crit 2027',
+  status: 'draft',
+  volunteer_roles: [{ count: 89 }],
+  volunteer_leader_domains: [{ count: 24 }],
+};
+
+test('an event owner opens their event from My Events and saves its waiver as a new version', async ({ page, backend }) => {
+  let savedVersion = 0;
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.get('id') === `eq.${club.id}`) return { body: [club] };
+    expect(url.searchParams.get('event_owners.profile_id')).toMatch(/^eq\./);
+    return { body: [{ id: club.id, name: club.name, status: club.status }] };
+  });
+  backend.handle('POST', '/rest/v1/rpc/can_manage_event', (request) => {
+    expect(request.postDataJSON()).toEqual({ p_event: club.id });
+    return { body: true };
+  });
+  backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: [] };
+  });
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.handle('POST', '/rest/v1/rpc/save_event_waiver', (request) => {
+    savedVersion += 1;
+    if (savedVersion === 1) return { body: { code: 'XX000', message: 'boom' }, status: 500 };
+    expect(request.postDataJSON()).toEqual({ p_event_id: club.id, p_waiver_text: 'I accept the risks of marshalling.' });
+    return { body: 1 };
+  });
+
+  await page.getByRole('link', { name: 'My Events' }).click();
+  await expect(page).toHaveTitle(/^My events ·/);
+  await page.getByRole('link', { name: 'Club Crit 2027' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Club Crit 2027', level: 1 })).toBeVisible();
+  await expect(page.getByText('0 shifts · 0 teams')).toBeVisible();
+  await expect(page.getByText('Draft events are not shown to volunteers yet.')).toBeVisible();
+  await expect(page.getByText('No waiver saved yet.')).toBeVisible();
+
+  const save = page.getByRole('button', { name: 'Save waiver' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Waiver text').fill('I accept the risks of marshalling.');
+  await save.click();
+  await expect(page.getByRole('alert')).toHaveText('Could not save the waiver. Try again.');
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText('Waiver saved as version 1.');
+  await expect(page.getByText('Current version: 1')).toBeVisible();
+  await expect(save).toBeDisabled();
+});
+
+test('someone who does not manage an event sees no event data and no My Events link', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', false);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  await expect(page.getByRole('link', { name: 'My Signups' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'My Events' })).toHaveCount(0);
+  await page.goto(`/#/events/${club.id}`);
+  await expect(page.getByRole('heading', { name: 'Event not available' })).toBeVisible();
+  expect(backend.calls('GET', '/rest/v1/events')).toBe(0);
+  expect(backend.calls('GET', '/rest/v1/waiver_settings')).toBe(0);
+});
+
+test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(signInLanding.admin);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [{ ...club, id: omniumId, name: 'Berkeley Omnium', status: 'live' }]);
+  backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Omnium waiver', version: 3 }]);
+
+  await page.goto(`/#/events/${omniumId}`);
+  await expect(page.getByRole('heading', { name: 'Berkeley Omnium', level: 1 })).toBeVisible();
+  await expect(page.getByText('Berkeley Omnium’s waiver is managed separately and isn’t changed here.')).toBeVisible();
+  await expect(page.getByLabel('Waiver text')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Roles' }).last()).toHaveAttribute('href', '#/admin/roles');
+  await expect(page.getByLabel('Shift name')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Domain' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Replies to volunteer email' })).toHaveCount(0);
+  expect(backend.calls('GET', '/rest/v1/event_mail_settings')).toBe(0);
+});
+
+test('an owner adds, edits and deletes their event’s teams and shifts, and a shift with signups stays', async ({ page, backend }) => {
+  let teams = [{ id: 'team-course', name: 'Course', description: 'Marshals' }];
+  let shifts = [{
+    id: 'shift-booked', name: 'Booked marshal', description: null, event_date: '2027-06-05', completion_month: null,
+    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: 'team-course', signups: [{ id: 'signup-1', status: 'confirmed', volunteer: { id: 'vol-1', first_name: 'Riley', last_name: 'Rider', email: 'riley@example.invalid', phone: '510-555-0100' } }],
+  }];
+  const writes = [];
+  const forEvent = (url) => expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_request, url) => { forEvent(url); return { body: teams }; });
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => { forEvent(url); return { body: shifts }; });
+  backend.handle('POST', '/rest/v1/volunteer_leader_domains', (request) => {
+    const team = request.postDataJSON();
+    writes.push(['add team', team]);
+    if (team.name === 'Course') return { body: { code: '23505', message: 'duplicate' }, status: 409 };
+    teams = [...teams, { id: 'team-start', ...team }];
+    return { body: null, status: 201 };
+  });
+  backend.handle('DELETE', '/rest/v1/volunteer_leader_domains', (_request, url) => {
+    forEvent(url);
+    writes.push(['delete team', url.searchParams.get('id')]);
+    teams = teams.filter((team) => `eq.${team.id}` !== url.searchParams.get('id'));
+    // Mirrors ON DELETE SET NULL on volunteer_roles.domain_id.
+    shifts = shifts.map((shift) => (`eq.${shift.domain_id}` === url.searchParams.get('id') ? { ...shift, domain_id: null } : shift));
+    return { body: null, status: 204 };
+  });
+  backend.handle('POST', '/rest/v1/volunteer_roles', (request) => {
+    const shift = request.postDataJSON();
+    writes.push(['add shift', shift]);
+    shifts = [...shifts, { id: 'shift-new', completion_month: null, signups: [], ...shift }];
+    return { body: null, status: 201 };
+  });
+  backend.handle('PATCH', '/rest/v1/volunteer_roles', (request, url) => {
+    forEvent(url);
+    const changes = request.postDataJSON();
+    writes.push(['edit shift', changes]);
+    shifts = shifts.map((shift) => (`eq.${shift.id}` === url.searchParams.get('id') ? { ...shift, ...changes } : shift));
+    return { body: null, status: 204 };
+  });
+  backend.handle('DELETE', '/rest/v1/volunteer_roles', (_request, url) => {
+    forEvent(url);
+    writes.push(['delete shift', url.searchParams.get('id')]);
+    shifts = shifts.filter((shift) => `eq.${shift.id}` !== url.searchParams.get('id'));
+    return { body: null, status: 204 };
+  });
+
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  await page.goto(`/#/events/${club.id}`);
+  await expect(page.getByText('1 shifts · 1 teams')).toBeVisible();
+  const shiftList = page.getByRole('region', { name: 'Shifts' });
+  const teamList = page.getByRole('region', { name: 'Teams' });
+  await expect(shiftList.locator('strong', { hasText: 'Booked marshal' })).toBeVisible();
+  await expect(shiftList.getByText(/2 spots · Course · 1 signup/)).toBeVisible();
+  await expect(shiftList.getByRole('button', { name: 'Delete Booked marshal' })).toHaveCount(0);
+
+  await teamList.getByLabel('Team name').fill('Course');
+  await teamList.getByRole('button', { name: 'Add team' }).click();
+  await expect(teamList.getByRole('alert')).toHaveText('Another team in this event already has that name.');
+  await teamList.getByLabel('Team name').fill('Start line');
+  await teamList.getByRole('button', { name: 'Add team' }).click();
+  await expect(teamList.getByRole('status')).toHaveText('Start line was added.');
+  await expect(page.getByText('1 shifts · 2 teams')).toBeVisible();
+
+  await shiftList.getByLabel('Shift name').fill('Start marshal');
+  await shiftList.getByLabel('Date (optional)').fill('2027-06-05');
+  await shiftList.getByLabel('Start time').fill('09:00');
+  await shiftList.getByLabel('End time').fill('08:00');
+  await shiftList.getByLabel('Spots').fill('3');
+  await shiftList.getByLabel('Team').selectOption({ label: 'Start line' });
+  await shiftList.getByRole('button', { name: 'Add shift' }).click();
+  await expect(shiftList.getByRole('alert')).toHaveText('The end time must be after the start time.');
+  await shiftList.getByLabel('End time').fill('11:00');
+  await shiftList.getByRole('button', { name: 'Add shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was added.');
+  await expect(shiftList.getByText(/9:00 AM – 11:00 AM · 3 spots · Start line/)).toBeVisible();
+
+  await shiftList.getByRole('button', { name: 'Edit Start marshal' }).click();
+  await expect(shiftList.getByLabel('Start time')).toHaveValue('09:00');
+  await shiftList.getByLabel('Spots').fill('4');
+  await shiftList.getByRole('button', { name: 'Save shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
+  await expect(shiftList.getByText(/4 spots · Start line/)).toBeVisible();
+
+  await teamList.getByRole('button', { name: 'Delete Start line' }).click();
+  await teamList.getByRole('button', { name: 'Keep Start line' }).click();
+  await shiftList.getByRole('button', { name: 'Edit Start marshal' }).click();
+  await expect(shiftList.getByLabel('Team')).toHaveValue('team-start');
+  await teamList.getByRole('button', { name: 'Delete Start line' }).click();
+  await teamList.getByRole('button', { name: 'Confirm delete Start line' }).click();
+  await expect(teamList.getByRole('status')).toHaveText('Start line was deleted. Its shifts no longer have a team.');
+  await expect(shiftList.getByLabel('Team')).toHaveValue('');
+  await shiftList.getByRole('button', { name: 'Save shift' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
+
+  await shiftList.getByRole('button', { name: 'Delete Start marshal' }).click();
+  await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
+  await expect(shiftList.getByRole('status')).toHaveText('Start marshal was deleted.');
+  await expect(page.getByText('1 shifts · 1 teams')).toBeVisible();
+
+  expect(writes).toEqual([
+    ['add team', { name: 'Course', description: null, event_id: club.id }],
+    ['add team', { name: 'Start line', description: null, event_id: club.id }],
+    ['add shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 3, domain_id: 'team-start', description: null, event_id: club.id,
+    }],
+    ['edit shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 4, domain_id: 'team-start', description: null,
+    }],
+    ['delete team', 'eq.team-start'],
+    ['edit shift', {
+      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      positions_total: 4, domain_id: null, description: null,
+    }],
+    ['delete shift', 'eq.shift-new'],
+  ]);
+});
+
+test('an owner sees who is confirmed for each shift and downloads the list safely', async ({ page, backend }) => {
+  const person = (id, first_name, last_name, email, phone) => ({ id, first_name, last_name, email, phone });
+  const shifts = [
+    {
+      id: 'shift-a', name: 'Start marshal', description: null, event_date: '2027-06-05', completion_month: null,
+      start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 3, domain_id: null,
+      signups: [
+        { id: 's1', status: 'confirmed', volunteer: person('v1', 'Riley', 'Rider', 'riley@example.invalid', '510-555-0100') },
+        { id: 's2', status: 'cancelled', volunteer: person('v2', 'Casey', 'Cancelled', 'casey@example.invalid', null) },
+        { id: 's3', status: 'confirmed', volunteer: person('v3', '=HYPERLINK("x")', 'Quote"d', 'q@example.invalid', null) },
+      ],
+    },
+    {
+      id: 'shift-b', name: 'Finish marshal', description: null, event_date: '2027-06-05', completion_month: null,
+      start_time: '10:00:00', end_time: '12:00:00', location: null, positions_total: 2, domain_id: null, signups: [],
+    },
+  ];
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+
+  await page.goto(`/#/events/${club.id}`);
+  const roster = page.getByRole('region', { name: 'Volunteers' });
+  await expect(roster.getByText('2 of 5 spots filled.')).toBeVisible();
+  await expect(roster.getByRole('heading', { name: /Start marshal · .* · 2 of 3/ })).toBeVisible();
+  await expect(roster.getByText('Riley Rider')).toBeVisible();
+  await expect(roster.getByRole('link', { name: 'riley@example.invalid' })).toHaveAttribute('href', 'mailto:riley@example.invalid');
+  await expect(roster.getByRole('link', { name: '510-555-0100' })).toHaveAttribute('href', 'tel:510-555-0100');
+  await expect(roster.getByText('Casey Cancelled')).toHaveCount(0);
+  await expect(roster.getByRole('heading', { name: /Finish marshal · .* · 0 of 2/ })).toBeVisible();
+  await expect(roster.getByText('No one yet.')).toBeVisible();
+  // The cancelled signup still blocks deleting its shift.
+  await expect(page.getByRole('region', { name: 'Shifts' }).getByRole('button', { name: 'Delete Start marshal' })).toHaveCount(0);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    roster.getByRole('button', { name: 'Download volunteer list (CSV)' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('club-crit-2027-volunteers.csv');
+  const csv = await download.createReadStream().then(async (stream) => {
+    let text = '';
+    for await (const chunk of stream) text += chunk;
+    return text;
+  });
+  expect(csv.split('\r\n')).toEqual([
+    '"Shift","Date","Time","First name","Last name","Email","Phone"',
+    expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","Riley","Rider","riley@example.invalid","510-555-0100"$/),
+    expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","'=HYPERLINK\(""x""\)","Quote""d","q@example.invalid",""$/),
+  ]);
+});
+
+test('an owner connects a domain, sees the DNS records to set, checks it and disconnects it', async ({ page, backend }) => {
+  const records = [
+    { type: 'CNAME', name: 'volunteer', value: 'abc.vercel-dns-017.com' },
+    { type: 'TXT', name: '_vercel', value: 'vc-domain-verify=abc' },
+  ];
+  const requests = [];
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [{ ...club, domain: null, domain_status: 'none', domain_dns: [] }]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.handle('POST', '/functions/v1/manage-event-domain', (request) => {
+    const body = request.postDataJSON();
+    requests.push(body);
+    if (body.domain === 'volunteer.berkeleyomnium.com') {
+      return { status: 400, body: { error: 'That domain belongs to Berkeley Omnium or our hosting. Use your club’s own domain.' } };
+    }
+    if (body.action === 'connect') return { body: { domain: 'volunteer.club.example', status: 'pending', records } };
+    if (body.action === 'check') return { body: { domain: 'volunteer.club.example', status: 'connected', records: records.slice(0, 1) } };
+    return { body: { domain: null, status: 'none', records: [] } };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const section = page.getByRole('region', { name: 'Domain' });
+  await section.getByLabel('Your domain').fill('volunteer.berkeleyomnium.com');
+  await section.getByRole('button', { name: 'Connect domain' }).click();
+  await expect(section.getByRole('alert')).toHaveText('That domain belongs to Berkeley Omnium or our hosting. Use your club’s own domain.');
+
+  await section.getByLabel('Your domain').fill('https://Volunteer.Club.Example/');
+  await section.getByRole('button', { name: 'Connect domain' }).click();
+  await expect(section.getByRole('status')).toHaveText('volunteer.club.example isn’t pointing at the site yet. Set the records below, then check again.');
+  await expect(section.getByText('Waiting for DNS')).toBeVisible();
+  const rows = section.getByRole('row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toHaveText(/CNAME\s*volunteer\s*abc\.vercel-dns-017\.com/);
+  await expect(rows.nth(2)).toHaveText(/TXT\s*_vercel\s*vc-domain-verify=abc/);
+
+  await section.getByRole('button', { name: 'Check again' }).click();
+  await expect(section.getByRole('status')).toHaveText('volunteer.club.example is connected.');
+  await expect(section.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(section.getByRole('table')).toHaveCount(0);
+
+  await section.getByRole('button', { name: 'Disconnect' }).click();
+  await section.getByRole('button', { name: 'Keep domain' }).click();
+  await section.getByRole('button', { name: 'Disconnect' }).click();
+  await section.getByRole('button', { name: 'Confirm disconnect volunteer.club.example' }).click();
+  await expect(section.getByRole('status')).toHaveText('The domain was disconnected.');
+  await expect(section.getByLabel('Your domain')).toHaveValue('');
+
+  expect(requests).toEqual([
+    { eventId: club.id, action: 'connect', domain: 'volunteer.berkeleyomnium.com' },
+    { eventId: club.id, action: 'connect', domain: 'https://Volunteer.Club.Example/' },
+    { eventId: club.id, action: 'check' },
+    { eventId: club.id, action: 'disconnect' },
+  ]);
+});
+
+test('an owner sends replies to their club’s address, and clearing it sends them to the owner again', async ({ page, backend }) => {
+  const saves = [];
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  backend.handle('GET', '/rest/v1/event_mail_settings', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: [] };
+  });
+  backend.handle('POST', '/rest/v1/rpc/save_event_reply_to', (request) => {
+    const body = request.postDataJSON();
+    saves.push(body);
+    if (body.p_email === 'nobody@nowhere') return { body: { code: '22023', message: 'Enter one email address' }, status: 400 };
+    return { body: body.p_email.trim() || null };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const section = page.getByRole('region', { name: 'Replies to volunteer email' });
+  await expect(section.getByText('Leave it blank to send replies to the event owner.')).toBeVisible();
+  const address = section.getByLabel('Reply address');
+  const save = section.getByRole('button', { name: 'Save reply address' });
+  await expect(address).toHaveValue('');
+  await expect(save).toBeDisabled();
+
+  await address.fill('nobody@nowhere');
+  await save.click();
+  await expect(section.getByRole('alert')).toHaveText('Enter one email address, such as volunteers@yourclub.org.');
+
+  await address.fill('volunteers@club.example');
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText('Replies now go to volunteers@club.example.');
+  await expect(save).toBeDisabled();
+
+  await address.fill('');
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText('Replies now go to the event owner.');
+  expect(saves).toEqual([
+    { p_event_id: club.id, p_email: 'nobody@nowhere' },
+    { p_event_id: club.id, p_email: 'volunteers@club.example' },
+    { p_event_id: club.id, p_email: '' },
+  ]);
+});

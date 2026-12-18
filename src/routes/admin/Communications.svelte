@@ -6,6 +6,7 @@
   import { readVolunteerSeason } from '../../lib/volunteerSeason';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { supabase } from '../../lib/supabaseClient';
+  import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { push } from 'svelte-spa-router';
   import { friendlyEmailDigestSettingsError } from '../../lib/utils/emailDigestSettingsError';
   import { formatRoleScheduleDate, getRoleScheduleGroupKey } from '../../lib/utils/timeDisplay';
@@ -29,13 +30,18 @@
   let selectedWaiverVolunteerId = '';
   let sending = false;
   let currentWaiverVersion = null;
+  let bccAttempt;
+  const SEND_DELAY_MS = 300;
+  // Leave one address for the hub in the visible To field.
+  const BCC_BATCH_SIZE = 49;
 
-  const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for 2026 Berkeley Omnium';
+  // {event} becomes the event name with the year set on Website messages.
+  const WAIVER_REMINDER_SUBJECT = 'Action required: Sign the volunteer waiver for the {event}';
   /** Placeholder replaced after HTML escape with <a href="...">link</a> (no giant URL in body). */
   const MAGIC_LINK_ANCHOR_TOKEN = '__COMM_MAGIC_LINK_ANCHOR__';
   const WAIVER_REMINDER_BODY = `Hi {volunteer_name},
 
-You're signed up to volunteer at the 2026 Berkeley Omnium — thank you! We need you to sign our liability waiver before the event.
+You're signed up to volunteer at the {event} — thank you! We need you to sign our liability waiver before the event.
 
 Click this {magic_link_word} to sign in (no password). We'll ask for your emergency contact if we don't have it yet, then take you to the waiver.
 
@@ -119,6 +125,7 @@ Berkeley Omnium Volunteer Team`;
   }
 
   function insertMergeField(field) {
+    if (sending) return;
     const textarea = document.getElementById('body');
     if (textarea instanceof HTMLTextAreaElement) {
       const start = textarea.selectionStart;
@@ -138,15 +145,31 @@ Berkeley Omnium Volunteer Team`;
     return (volunteer?.signups || []).some((signup) => signup.status === 'confirmed');
   }
 
-  function hasSignedCurrentWaiver(volunteer, waiverVersion) {
-    const today = new Date().toISOString().slice(0, 10);
-    // Match the standalone waiver policy used by the sign-in link destination.
+  function localIsoDate() {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  // Mirrors public.has_applicable_waiver: an adult declaration covers events on or after its assessment date.
+  function hasApplicableWaiver(volunteer, waiverVersion, assessmentDate) {
     return (volunteer.waivers || []).some((waiver) =>
       waiver.waiver_version === waiverVersion && waiver.age_assessment_date && (
         (waiver.declared_minor === true && waiver.parent_signed_at) ||
-        (waiver.declared_minor === false && waiver.age_assessment_date <= today)
+        (waiver.declared_minor === false && waiver.age_assessment_date <= assessmentDate)
       )
     );
+  }
+
+  // The database checks each confirmed signup against its event date (or today when the role has none).
+  // Past shifts use today, matching the standalone waiver page the reminder link opens.
+  function hasSignedCurrentWaiver(volunteer, waiverVersion) {
+    const today = localIsoDate();
+    return (volunteer.signups || [])
+      .filter((signup) => signup.status === 'confirmed')
+      .every((signup) => {
+        const eventDate = signup.role?.event_date;
+        return hasApplicableWaiver(volunteer, waiverVersion, eventDate && eventDate > today ? eventDate : today);
+      });
   }
 
   function sleep(ms) {
@@ -231,7 +254,7 @@ Berkeley Omnium Volunteer Team`;
         data,
         'Failed to invoke send-email'
       );
-      const retryable =
+      const retryable = invokeError?.context?.status === 429 ||
         message.toLowerCase().includes('429') || message.toLowerCase().includes('rate limit');
 
       if (!retryable || attempt === MAX_ATTEMPTS) {
@@ -266,10 +289,11 @@ Berkeley Omnium Volunteer Team`;
     return data.action_link;
   }
 
-  function fillWaiverReminderTemplate() {
+  async function fillWaiverReminderTemplate() {
     recipientType = 'waiver_unsigned';
-    subject = WAIVER_REMINDER_SUBJECT;
-    body = WAIVER_REMINDER_BODY;
+    const eventName = eventNameFor((await loadPublishedWebsiteMessages()).event_year);
+    subject = WAIVER_REMINDER_SUBJECT.replace('{event}', eventName);
+    body = WAIVER_REMINDER_BODY.replace('{event}', eventName);
   }
 
   function copySendDiagnostics() {
@@ -279,6 +303,107 @@ Berkeley Omnium Volunteer Team`;
         'Compare profile email to auth.users for the profile id. Supabase Dashboard → Authentication → Users, or SQL Editor. Edge Function logs: send-magic-link.'
     };
     void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
+  }
+
+  function renderEmail(emailSubject, bodyHtml) {
+    return `
+      <h2>${escapeHtml(emailSubject)}</h2>
+      ${bodyHtml}
+      <hr style="margin: 2rem 0; border: none; border-top: 1px solid #dee2e6;">
+      <p style="color: #6c757d; font-size: 0.9rem;">Sent via Berkeley Omnium Volunteer Hub</p>
+    `;
+  }
+
+  async function sendBccMessages(recipientsToSend) {
+    const successes = [];
+    const failureRecords = [];
+    const addresses = recipientsToSend.map(({ email }) => email.trim().toLowerCase());
+    const draft = JSON.stringify([subject, body, addresses]);
+    if (bccAttempt?.draft !== draft) bccAttempt = { draft, id: crypto.randomUUID(), sent: new Set() };
+    const html = renderEmail(subject, formatEmailBodyHtml(body));
+
+    for (let start = 0; start < addresses.length; start += BCC_BATCH_SIZE) {
+      const bcc = addresses.slice(start, start + BCC_BATCH_SIZE);
+      if (bccAttempt.sent.has(start)) {
+        successes.push(...bcc);
+        continue;
+      }
+      try {
+        await sendEmailWithRetry({
+          bcc, subject, html,
+          idempotencyKey: `communications/${bccAttempt.id}/${start / BCC_BATCH_SIZE}`,
+        }, 'BCC message');
+        bccAttempt.sent.add(start);
+        successes.push(...bcc);
+      } catch (sendError) {
+        for (const { id, email } of recipientsToSend.slice(start, start + BCC_BATCH_SIZE)) {
+          failureRecords.push({ profileId: id, profileEmail: email, step: 'send_email', detail: sendError.message });
+        }
+      }
+      if (start + BCC_BATCH_SIZE < addresses.length) await sleep(SEND_DELAY_MS);
+    }
+
+    return { successes, failureRecords };
+  }
+
+  async function sendIndividualMessages(recipientsToSend) {
+    const successes = [];
+    const failureRecords = [];
+    const needsMagicLink = body.includes('{magic_link}') || body.includes('{magic_link_word}');
+
+    for (let i = 0; i < recipientsToSend.length; i++) {
+      const volunteer = recipientsToSend[i];
+      const name = [volunteer.first_name, volunteer.last_name].filter(Boolean).join(' ').trim() || 'there';
+      let textBody = body.replace(/\{volunteer_name\}/g, name);
+      let actionLinkForAnchor = null;
+
+      if (needsMagicLink) {
+        try {
+          const actionLink = await resolveMagicLinkForEmail(volunteer.email);
+          actionLinkForAnchor = actionLink;
+          textBody = textBody.replace(/\{magic_link\}/g, actionLink);
+          textBody = textBody.replace(/\{magic_link_word\}/g, MAGIC_LINK_ANCHOR_TOKEN);
+        } catch (mlErr) {
+          const row = {
+            profileId: volunteer.id,
+            profileEmail: volunteer.email,
+            step: 'generate_magic_link',
+            detail: mlErr?.message || String(mlErr)
+          };
+          failureRecords.push(row);
+          console.error('[Communications] magic link generation failed', row);
+          if (i < recipientsToSend.length - 1) await sleep(SEND_DELAY_MS);
+          continue;
+        }
+      }
+
+      try {
+        let bodyHtml = formatEmailBodyHtml(textBody);
+        if (actionLinkForAnchor && bodyHtml.includes(MAGIC_LINK_ANCHOR_TOKEN)) {
+          const href = escapeHtml(actionLinkForAnchor);
+          bodyHtml = bodyHtml.split(MAGIC_LINK_ANCHOR_TOKEN).join(
+            `<a href="${href}" target="_blank" rel="noopener noreferrer">link</a>`
+          );
+        }
+        await sendEmailWithRetry({ to: volunteer.email, subject, html: renderEmail(subject, bodyHtml) }, volunteer.email);
+        successes.push(volunteer.email);
+      } catch (sendError) {
+        const row = {
+          profileId: volunteer.id,
+          profileEmail: volunteer.email,
+          step: 'send_email',
+          detail: sendError?.message || String(sendError)
+        };
+        failureRecords.push(row);
+        console.error('[Communications] send-email failed', row);
+      }
+
+      if (i < recipientsToSend.length - 1) {
+        await sleep(SEND_DELAY_MS);
+      }
+    }
+
+    return { successes, failureRecords };
   }
 
   async function handleSend() {
@@ -292,7 +417,8 @@ Berkeley Omnium Volunteer Team`;
       return;
     }
 
-    const recipientsToSend = recipients;
+    const recipientsToSend = deliveryRecipients;
+    const sendAsGroup = useBcc;
     const recipientRosterYear = $activeRosterYear;
     if (recipientsToSend.length === 0) {
       error = 'No recipients selected.';
@@ -316,71 +442,9 @@ Berkeley Omnium Volunteer Team`;
         throw new Error(sessionErr?.message || 'Your session expired. Sign in again, then retry.');
       }
 
-      const SEND_DELAY_MS = 300;
-      const successes = [];
-      const failureRecords = [];
-
-      const needsMagicLink = body.includes('{magic_link}') || body.includes('{magic_link_word}');
-
-      for (let i = 0; i < recipientsToSend.length; i++) {
-        const volunteer = recipientsToSend[i];
-        const name = [volunteer.first_name, volunteer.last_name].filter(Boolean).join(' ').trim() || 'there';
-        let textBody = body.replace(/\{volunteer_name\}/g, name);
-        let actionLinkForAnchor = null;
-
-        if (needsMagicLink) {
-          try {
-            const actionLink = await resolveMagicLinkForEmail(volunteer.email);
-            actionLinkForAnchor = actionLink;
-            textBody = textBody.replace(/\{magic_link\}/g, actionLink);
-            textBody = textBody.replace(/\{magic_link_word\}/g, MAGIC_LINK_ANCHOR_TOKEN);
-          } catch (mlErr) {
-            const row = {
-              profileId: volunteer.id,
-              profileEmail: volunteer.email,
-              step: 'generate_magic_link',
-              detail: mlErr?.message || String(mlErr)
-            };
-            failureRecords.push(row);
-            console.error('[Communications] magic link generation failed', row);
-            if (i < recipientsToSend.length - 1) await sleep(SEND_DELAY_MS);
-            continue;
-          }
-        }
-
-        try {
-          let bodyHtml = formatEmailBodyHtml(textBody);
-          if (actionLinkForAnchor && bodyHtml.includes(MAGIC_LINK_ANCHOR_TOKEN)) {
-            const href = escapeHtml(actionLinkForAnchor);
-            bodyHtml = bodyHtml.split(MAGIC_LINK_ANCHOR_TOKEN).join(
-              `<a href="${href}" target="_blank" rel="noopener noreferrer">link</a>`
-            );
-          }
-          const html = `
-          <h2>${subject}</h2>
-          ${bodyHtml}
-          <hr style="margin: 2rem 0; border: none; border-top: 1px solid #dee2e6;">
-          <p style="color: #6c757d; font-size: 0.9rem;">
-            Sent via Berkeley Omnium Volunteer Hub
-          </p>
-        `;
-          await sendEmailWithRetry({ to: volunteer.email, subject, html }, volunteer.email);
-          successes.push(volunteer.email);
-        } catch (sendError) {
-          const row = {
-            profileId: volunteer.id,
-            profileEmail: volunteer.email,
-            step: 'send_email',
-            detail: sendError?.message || String(sendError)
-          };
-          failureRecords.push(row);
-          console.error('[Communications] send-email failed', row);
-        }
-
-        if (i < recipientsToSend.length - 1) {
-          await sleep(SEND_DELAY_MS);
-        }
-      }
+      const { successes, failureRecords } = sendAsGroup
+        ? await sendBccMessages(recipientsToSend)
+        : await sendIndividualMessages(recipientsToSend);
 
       const total = recipientsToSend.length;
       const failCount = failureRecords.length;
@@ -390,7 +454,9 @@ Berkeley Omnium Volunteer Team`;
         if (successes.length > 0) {
           success = `Sent ${successes.length} of ${total}. ${failCount} failed — see diagnostics below.`;
         }
-        error = `Failed for ${failCount} of ${total} recipient${total === 1 ? '' : 's'}. Details below (profile email vs Auth).`;
+        error = sendAsGroup
+          ? `Couldn’t send to ${failCount} of ${total} recipients. You can retry this draft.`
+          : `Failed for ${failCount} of ${total} recipient${total === 1 ? '' : 's'}. Details below (profile email vs Auth).`;
         console.error('[Communications] batch summary', {
           failed: failCount,
           succeeded: successes.length,
@@ -401,6 +467,7 @@ Berkeley Omnium Volunteer Team`;
 
       success = `Email sent to ${successes.length} recipient${successes.length === 1 ? '' : 's'}.`;
       sendFailureRows = [];
+      bccAttempt = undefined;
 
       subject = '';
       body = '';
@@ -441,7 +508,11 @@ Berkeley Omnium Volunteer Team`;
     }
     return [];
   })();
-  $: recipientCount = recipients.length;
+  $: useBcc = recipients.length > 1 && !/\{\w+\}/.test(`${body}\n${subject}`);
+  $: deliveryRecipients = useBcc
+    ? [...new Map(recipients.map((recipient) => [recipient.email.trim().toLowerCase(), recipient])).values()]
+    : recipients;
+  $: recipientCount = deliveryRecipients.length;
   $: scheduleKeys = [...new Set($roles.map(getRoleScheduleGroupKey))].sort((a, b) => {
     if (a === 'flexible') return 1;
     if (b === 'flexible') return -1;
@@ -683,6 +754,12 @@ Berkeley Omnium Volunteer Team`;
             disabled={sending}
           ></textarea>
         </div>
+
+        {#if recipientCount > 1}
+          <p class="delivery-note">
+            {useBcc ? 'Recipients are blind-copied.' : 'Messages with merge fields are sent individually.'}
+          </p>
+        {/if}
 
         <div class="form-actions">
           <button
@@ -966,13 +1043,15 @@ Berkeley Omnium Volunteer Team`;
     border-radius: 4px;
     font-size: 0.875rem;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
-  .btn-merge:hover {
-    background: var(--primary-button-bg);
-    color: white;
-    border-color: var(--primary-color);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-merge:hover {
+      background: var(--primary-button-bg);
+      color: white;
+      border-color: var(--primary-color);
+    }
   }
 
   input[type="text"],
@@ -990,6 +1069,12 @@ Berkeley Omnium Volunteer Team`;
     outline: none;
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+  }
+
+  .delivery-note {
+    margin: 0.75rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
   }
 
   .form-actions {
@@ -1010,8 +1095,10 @@ Berkeley Omnium Volunteer Team`;
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
@@ -1025,8 +1112,10 @@ Berkeley Omnium Volunteer Team`;
     margin-top: 0.5rem;
   }
 
-  .btn-secondary:hover {
-    background: #5a6268;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: #5a6268;
+    }
   }
 
   .btn-template {

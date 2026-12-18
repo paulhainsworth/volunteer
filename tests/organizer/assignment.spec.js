@@ -107,12 +107,13 @@ for (const outcome of ['sent', 'delivery failed', 'assignment rejected', 'reacti
     const existing = outcome === 'reactivated'
       ? [{ ...profile, email: emailAddress, team_club_affiliation_id: 'fixture-team' }]
       : [];
+    // Leaders land on the dashboard, which caches the team list, so the fixture team goes in first.
+    backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
     await signInFixture(page, backend, 'volunteer_leader');
     backend.handle('GET', '/rest/v1/profiles', (_, url) => ({
       body: url.searchParams.has('id') ? [{ ...profile, role: 'volunteer_leader' }] : existing,
     }));
     backend.reply('GET', contacts, []);
-    backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
     backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
     backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
     backend.reply('GET', signups, [{ id: 'fixture-signup', status: 'cancelled' }]);

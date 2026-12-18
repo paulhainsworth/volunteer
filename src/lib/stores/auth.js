@@ -319,8 +319,9 @@ function createAuthStore() {
       return s;
     },
 
-    signInWithMagicLink: async (email) => {
-      const redirectTo = typeof window !== 'undefined' ? window.location.origin + '/' : '';
+    signInWithMagicLink: async (email, signupRole = null) => {
+      const redirectTo = new URL('/', window.location.origin);
+      if (signupRole) redirectTo.searchParams.set('signup_role', signupRole);
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
       const INVOKE_TIMEOUT_MS = 45000;
@@ -338,7 +339,7 @@ function createAuthStore() {
             Authorization: `Bearer ${anonKey}`,
             apikey: anonKey,
           },
-          body: JSON.stringify({ to: email, redirectTo }),
+          body: JSON.stringify({ to: email, redirectTo: redirectTo.href }),
           signal: controller.signal,
         });
         const data = await res.json().catch(() => ({}));

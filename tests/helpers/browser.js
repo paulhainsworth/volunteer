@@ -31,11 +31,76 @@ export const emergencyContacts = '/rest/v1/rpc/get_volunteer_emergency_contacts'
 
 export const waiver = { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' };
 
+function bartFixture(url) {
+  const cmd = url.searchParams.get('cmd');
+  if (cmd === 'stninfo') {
+    return {
+      root: {
+        stations: {
+          station: {
+            name: 'Orinda', abbr: 'ORIN', address: '11 Camino Pablo', city: 'Orinda', state: 'CA', zipcode: '94563',
+          },
+        },
+      },
+    };
+  }
+  if (cmd === 'stns') {
+    return {
+      root: {
+        stations: {
+          station: [
+            { abbr: 'DBRK', name: 'Downtown Berkeley' },
+            { abbr: 'MCAR', name: 'MacArthur' },
+            { abbr: 'ORIN', name: 'Orinda' },
+          ],
+        },
+      },
+    };
+  }
+  return {
+    root: {
+      schedule: {
+        request: {
+          trip: [
+            {
+              '@origTimeMin': '6:18 AM',
+              '@destTimeMin': '6:26 AM',
+              '@tripTime': '8',
+              leg: {
+                '@origin': 'MCAR', '@destination': 'ORIN', '@origTimeMin': '6:18 AM', '@destTimeMin': '6:26 AM',
+                '@trainHeadStation': 'Antioch', '@bikeflag': '1',
+              },
+            },
+            {
+              '@origTimeMin': '6:38 AM',
+              '@destTimeMin': '6:46 AM',
+              '@tripTime': '8',
+              leg: {
+                '@origin': 'MCAR', '@destination': 'ORIN', '@origTimeMin': '6:38 AM', '@destTimeMin': '6:46 AM',
+                '@trainHeadStation': 'Antioch', '@bikeflag': '1',
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
 export const test = base.extend({
   backend: async ({ context, baseURL }, use) => {
     const handlers = new Map([
       ['GET /rest/v1/website_messages', () => ({ body: null })],
+      ['POST /rest/v1/rpc/get_public_shift_names', () => ({ body: [] })],
+      ['POST /rest/v1/rpc/get_public_shift_leaders', () => ({ body: [] })],
+      ['POST /rest/v1/rpc/get_staff_shift_roster', () => ({ body: [] })],
+      ['POST /rest/v1/rpc/get_my_shift_name_sharing', () => ({ body: [] })],
+      ['POST /rest/v1/rpc/get_my_teammate_shifts', () => ({ body: [] })],
       ['GET /rest/v1/volunteer_season', () => ({ body: [{ active_year: null }] })],
+      // The navigation shows My Events to people who own an event.
+      ['GET /rest/v1/event_owners', () => ({ body: [] })],
+      // An empty table means the site shows its default race-day meeting points.
+      ['GET /rest/v1/race_meeting_points', () => ({ body: [] })],
     ]);
     const requests = [];
     const unexpected = [];
@@ -44,6 +109,7 @@ export const test = base.extend({
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === browserOrigin) return route.continue();
+      if (url.hostname === 'api.bart.gov') return route.fulfill({ json: bartFixture(url) });
       const key = `${request.method()} ${url.pathname}`;
       if (url.hostname === 'volunteer-test.invalid' && handlers.has(key)) {
         requests.push(key);
@@ -88,12 +154,34 @@ export function fixtureSession() {
   };
 }
 
-export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '' } = {}) {
+// Where a magic-link sign-in lands: staff open their dashboard, volunteers their signups.
+export const signInLanding = {
+  volunteer: /#\/my-signups$/,
+  volunteer_leader: /#\/leader$/,
+  admin: /#\/admin$/,
+};
+
+// My Signups on an event site asks whether that event's waiver is current.
+export function replyEventWaiverCurrent(backend, eventId, current = true) {
+  const path = '/rest/v1/rpc/event_waiver_is_current';
+  if (eventId == null) {
+    backend.reply('POST', path, current);
+    return;
+  }
+  backend.handle('POST', path, (request) => {
+    expect(request.postDataJSON()).toEqual({ p_event_id: eventId });
+    return { body: current };
+  });
+}
+
+export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '', eventId = null } = {}) {
   // The home route may render before the magic-link callback reaches My Signups.
   backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));
   backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
   // My Signups loads the volunteer's pending shift hand-offs.
   backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
+  // The shift list shows how many volunteers from your team have signed up.
+  backend.handleDefault('POST', '/rest/v1/rpc/get_my_team_volunteer_count', () => ({ body: [] }));
   if (role === 'volunteer_leader') {
     backend.handleDefault('GET', '/rest/v1/team_club_affiliations', () => ({ body: [] }));
     backend.handleDefault('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
@@ -104,6 +192,7 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   backend.reply('GET', '/auth/v1/user', user);
   backend.reply('GET', '/rest/v1/waiver_settings', waiver);
   backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  replyEventWaiverCurrent(backend, eventId);
   backend.reply('POST', ownProfile, { ...profile, ...profileFields, role });
   backend.reply('POST', emergencyContacts, []);
   backend.reply('GET', '/rest/v1/signups', signups);

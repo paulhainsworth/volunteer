@@ -10,6 +10,10 @@ Add each concrete redirect URL to **Supabase Dashboard → Authentication → UR
 - `http://localhost:5173/?post_login=waiver`
 - Preview deploys: `https://your-preview.vercel.app/?post_login=waiver`
 
+A live event with a connected domain is also accepted as the return address, at `https://` that hostname, without adding the hostname to `AUTH_MAIL_ALLOWED_ORIGINS`, and only while Vercel still reports that hostname verified and pointed at this project. The Auth redirect list is updated when the domain is marked connected.
+
+Returning volunteers can open sign-in from a shift signup. Public login requests accept the app root with a single `signup_role` query parameter containing the shift UUID. The app uses that parameter to reopen the shift after sign-in or after required emergency contact onboarding. Verify that the hosted Auth redirect allowlist accepts the same shift-specific callback used for new-volunteer email verification.
+
 ## JWT verification (important)
 
 This repo sets **`verify_jwt = false`** for `send-magic-link` in `supabase/config.toml` so the **Edge gateway** does not return **401** before your code runs (anon login requests and admin `{magic_link}` generation both hit this function). **Authorization is still enforced in code** for `sendEmail: false` (admin + profile check). Redeploy after changing `config.toml` so the setting applies.

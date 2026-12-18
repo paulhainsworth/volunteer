@@ -8,8 +8,12 @@ const routes = [
   { path: '/', ready: role.name },
   { path: '/auth/login', ready: 'Sign In' },
   { path: '/volunteer', ready: role.name },
+  { path: '/volunteer/friends', ready: 'Search by volunteer name' },
   { path: '/signup/:id', ready: role.name },
+  { path: '/roles/course-marshal', ready: 'Duties' },
+  { path: '/roles/follow-car', ready: 'Duties' },
   { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
+  { path: '/privacy', ready: 'Only the people running the event see your details' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },
   { path: '/profile', account: 'volunteer', ready: 'Emergency Contact Name' },
   { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
@@ -18,6 +22,9 @@ const routes = [
   { path: '/admin/roles', account: 'admin', ready: role.name },
   { path: '/admin/volunteers', account: 'admin', ready: profile.email },
   { path: '/admin/domains', account: 'admin', ready: 'No domains yet' },
+  { path: '/admin/events', account: 'admin', ready: 'Create an event' },
+  { path: '/events', account: 'admin', ready: 'Berkeley Omnium' },
+  { path: '/events/:id', account: 'admin', ready: 'Waiver text' },
   { path: '/admin/communications', account: 'admin', ready: 'Communications' },
 ];
 
@@ -29,14 +36,37 @@ for (const theme of ['light', 'dark']) {
         body: url.searchParams.has('id') ? role : [role],
       }));
       backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+      if (path === '/volunteer/friends') {
+        await page.setViewportSize({ width: 390, height: 844 });
+        backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+        backend.reply('POST', '/rest/v1/rpc/get_public_shift_names', [{ role_id: role.id, display_name: 'Jamie R.' }]);
+      }
+      if (path === '/my-signups') {
+        backend.reply('POST', '/rest/v1/rpc/get_my_teammate_shifts', [{
+          team_name: 'Fixture Cycling', shifts: [{ ...role, names: ['Jamie R.'] }],
+        }]);
+      }
       backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
       backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
       backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: false });
       backend.reply('GET', '/rest/v1/waiver_settings', waiver);
+      backend.reply('GET', '/rest/v1/events', [{
+        id: 'b0000000-0000-4000-8000-000000000001', slug: 'berkeley-omnium', name: 'Berkeley Omnium', status: 'live',
+        event_owners: [{ profile_id: 'fixture-owner', profiles: { first_name: 'Olive', last_name: 'Owner', email: 'olive@example.invalid' } }],
+      }]);
+
+      if (path === '/events/:id') {
+        backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+        backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'draft', volunteer_roles: [{ count: 2 }], volunteer_leader_domains: [{ count: 1 }] }]);
+        backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1 }]);
+        backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, signups: [{ id: 'fixture-signup', status: 'confirmed',
+          volunteer: { id: 'fixture-volunteer', first_name: 'Jamie', last_name: 'Rider', email: 'jamie@example.invalid', phone: '510-555-0100' } }] }]);
+      }
 
       if (account) {
         await signInFixture(page, backend, account);
-        await expect(page).toHaveURL(/#\/my-signups$/);
+        const landing = { admin: '/admin', volunteer_leader: '/leader' }[account] ?? '/my-signups';
+        await expect(page).toHaveURL(`/#${landing}`);
         backend.handle('GET', '/rest/v1/profiles', (_request, url) => ({
           body: url.searchParams.has('id') ? [{ ...profile, role: account }] : [profile],
         }));
@@ -52,6 +82,16 @@ for (const theme of ['light', 'dark']) {
       const main = page.getByRole('main');
       await expect(main.getByText(ready, { exact: true }).first()).toBeVisible();
       await expect(main.locator('.loading')).toHaveCount(0);
+      if (path === '/my-signups') {
+        await expect(main.getByRole('region', { name: 'Teammate shifts' }).getByText('Jamie R.')).toBeVisible();
+      }
+      if (path === '/admin') {
+        // Dashboard tiles use the shared line icons, not emoji.
+        await expect(main.locator('.stat-icon svg, .action-icon svg').first()).toBeVisible();
+        const iconText = (await main.locator('.stat-icon, .action-icon').allTextContents()).join('');
+        expect(iconText).not.toMatch(/\p{Extended_Pictographic}/u);
+      }
+
       // Hover and theme transitions change colors briefly. Without this, contrast checks
       // sometimes read a header mid-transition and miss a known finding.
       await page.evaluate(() => Promise.all(document.getAnimations()

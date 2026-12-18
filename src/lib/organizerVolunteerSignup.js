@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { assignVolunteerToShift } from './rosterWrites';
 
 export async function createOrganizerSignup(body, headers) {
   const { data, error } = await supabase.functions.invoke('create-volunteer-and-signup', {
@@ -42,41 +43,7 @@ export async function assignVolunteerAsLeader({ roleId, email, firstName, lastNa
       if (updateProfileError) throw updateProfileError;
     }
 
-    const { data: existingSignup, error: existingSignupError } = await supabase
-      .from('signups')
-      .select('id, status')
-      .eq('volunteer_id', volunteerId)
-      .eq('role_id', roleId)
-      .maybeSingle();
-
-    if (existingSignupError) throw existingSignupError;
-
-    if (existingSignup) {
-      if (existingSignup.status === 'cancelled') {
-        const { error: reactivateError } = await supabase
-          .from('signups')
-          .update({
-            status: 'confirmed',
-            phone: phone || null,
-            waiver_signed: false
-          })
-          .eq('id', existingSignup.id);
-
-        if (reactivateError) throw reactivateError;
-      } else {
-        throw new Error('This volunteer is already signed up for this role.');
-      }
-    } else {
-      const { error: signupError } = await supabase.from('signups').insert({
-        role_id: roleId,
-        volunteer_id: volunteerId,
-        status: 'confirmed',
-        phone: phone || null,
-        waiver_signed: false
-      });
-
-      if (signupError) throw signupError;
-    }
+    await assignVolunteerToShift({ volunteerId, roleId, phone });
     return;
   }
 

@@ -1,6 +1,10 @@
 <script>
+  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
   import { auth } from '../../lib/stores/auth';
-  import { push } from 'svelte-spa-router';
+  import { querystring } from 'svelte-spa-router';
+
+  $: roleId = new URLSearchParams($querystring).get('signup_role');
+  $: signupRole = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(roleId ?? '') ? roleId : null;
 
   let email = '';
   let error = '';
@@ -14,7 +18,7 @@
     loading = true;
 
     try {
-      await auth.signInWithMagicLink(email);
+      await auth.signInWithMagicLink(email, signupRole);
       emailSent = true;
     } catch (err) {
       error = err.message || 'Failed to send sign-in link';
@@ -27,17 +31,22 @@
 <div class="auth-page">
   <div class="auth-card">
     <h1>Sign In</h1>
-    <p class="subtitle">Enter your email and we'll send you a verification link. No password needed.</p>
+    {#if signupRole}
+      <p class="subtitle">Use the email you volunteered with before. We’ll send you a sign-in link that takes you back to your shift.</p>
+    {:else}
+      <p class="subtitle">Enter your email and we'll send you a verification link. No password needed.</p>
+    {/if}
 
     {#if emailSent}
-      <div class="success-message">
+      <div class="success-message" role="status">
         <p><strong>Check your email</strong></p>
         <p>If an account exists for <strong>{email}</strong>, you'll receive a sign-in link.</p>
-        <p class="hint">Didn't receive it? Check your spam folder or <button type="button" class="btn-link" on:click={() => (emailSent = false)}>try again</button>.</p>
+        <OpenMailButton {email} />
+        <p class="hint">Didn't receive it? Check your spam folder or <span class="keep-together"><button type="button" class="btn-link" on:click={() => (emailSent = false)}>try again</button>.</span></p>
       </div>
     {:else}
       {#if error}
-        <div class="alert alert-error">
+        <div class="alert alert-error" role="alert">
           {error}
         </div>
       {/if}
@@ -49,6 +58,7 @@
             type="email"
             id="email"
             bind:value={email}
+            autocomplete="email"
             required
             placeholder="you@example.com"
             disabled={loading}
@@ -59,6 +69,9 @@
           {loading ? 'Sending link...' : 'Send sign-in link'}
         </button>
       </form>
+    {/if}
+    {#if signupRole}
+      <a class="btn-link back-link" href="#/signup/{signupRole}">Back to shift signup</a>
     {/if}
   </div>
 </div>
@@ -79,6 +92,19 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
     width: 100%;
     max-width: 450px;
+  }
+
+  /* On a phone the form sits near the top, where the keyboard leaves it visible. */
+  @media (max-width: 640px) {
+    .auth-page {
+      min-height: 0;
+      align-items: flex-start;
+      padding: 1.5rem 1rem;
+    }
+
+    .auth-card {
+      padding: 1.75rem 1.25rem;
+    }
   }
 
   h1 {
@@ -148,8 +174,10 @@
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
@@ -173,6 +201,17 @@
   .success-message .hint {
     color: var(--text-secondary);
     font-size: 0.9rem;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 0.5rem;
+  }
+
+  .keep-together {
+    white-space: nowrap;
   }
 
   .btn-link {

@@ -1,8 +1,10 @@
 <script>
+  import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import { activeShiftQuery, readVolunteerSeason } from '../../lib/volunteerSeason';
   import { onMount, onDestroy } from 'svelte';
   import { auth } from '../../lib/stores/auth';
   import { assignVolunteerAsLeader } from '../../lib/organizerVolunteerSignup';
+  import { removeVolunteerFromShift } from '../../lib/rosterWrites';
   import { fetchEmergencyContacts } from '../../lib/profileAccess';
   import { affiliations } from '../../lib/stores/affiliations';
   import { supabase } from '../../lib/supabaseClient';
@@ -73,13 +75,9 @@ const shareTimers = {};
   onMount(async () => {
     const authState = await waitForAuthReady();
 
-    const isLeader = authState.profile?.role === 'volunteer_leader';
-    if (!authState.user || !isLeader) {
-      if (authState.profile?.role === 'admin') {
-        push('/admin/roles');
-      } else {
-        push('/volunteer');
-      }
+    const canLead = authState.isAdmin || authState.profile?.role === 'volunteer_leader';
+    if (!authState.user || !canLead) {
+      push('/volunteer');
       return;
     }
 
@@ -718,12 +716,7 @@ const shareTimers = {};
     };
 
     try {
-      const { error: deleteError } = await supabase
-        .from('signups')
-        .delete()
-        .eq('id', signup.id);
-
-      if (deleteError) throw deleteError;
+      await removeVolunteerFromShift(signup.id);
 
       await fetchMyRoles();
       addStates = {
@@ -988,6 +981,19 @@ const shareTimers = {};
   $: totalVolunteers = new Set(
     myRoles.flatMap(r => r.confirmedSignups.map(s => s.volunteer.id))
   ).size;
+
+  $: roleStats = (() => {
+    const capped = myRoles.filter(r => Number.isFinite(r.positions_total) && r.positions_total > 0);
+    const total = capped.reduce((sum, r) => sum + r.positions_total, 0);
+    const filled = capped.reduce((sum, r) => sum + Math.min(r.positions_filled, r.positions_total), 0);
+    return {
+      roles: myRoles.length,
+      filled: myRoles.reduce((sum, r) => sum + r.positions_filled, 0),
+      total,
+      open: total - filled,
+      fillRate: total > 0 ? Math.round((filled / total) * 100) : null
+    };
+  })();
 </script>
 
 <div class="leader-dashboard">
@@ -1083,6 +1089,29 @@ Examples:
       <p>Contact an administrator to get assigned roles.</p>
     </div>
   {:else}
+    <section class="stats-grid" aria-label="My role stats">
+      <div class="stat-card">
+        <div class="stat-value">{roleStats.roles}</div>
+        <div class="stat-label">Role{roleStats.roles === 1 ? '' : 's'}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{roleStats.filled}{roleStats.total ? ` / ${roleStats.total}` : ''}</div>
+        <div class="stat-label">Positions filled</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{roleStats.fillRate === null ? '—' : `${roleStats.fillRate}%`}</div>
+        <div class="stat-label">Fill rate</div>
+      </div>
+      <div class="stat-card" class:attention={roleStats.open > 0}>
+        <div class="stat-value">{roleStats.open}</div>
+        <div class="stat-label">Open spot{roleStats.open === 1 ? '' : 's'}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{totalVolunteers}</div>
+        <div class="stat-label">Volunteer{totalVolunteers === 1 ? '' : 's'}</div>
+      </div>
+    </section>
+
     <div class="roles-container">
       {#if refreshing}
         <div class="refreshing">Refreshing assignments…</div>
@@ -1352,6 +1381,7 @@ Examples:
       {/each}
     </div>
   {/if}
+  <MeetingPointsEditor />
 </div>
 
 <style>
@@ -1378,6 +1408,44 @@ Examples:
   .header p {
     color: var(--text-secondary);
     margin: 0;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .stat-card {
+    background: var(--bg-primary);
+    padding: 1rem 1.25rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .stat-card.attention {
+    border: 2px solid var(--danger-color);
+    background: var(--danger-surface);
+  }
+
+  .stat-card.attention .stat-value,
+  .stat-card.attention .stat-label {
+    color: var(--danger-text);
+  }
+
+  .stat-value {
+    font-size: 1.75rem;
+    font-weight: bold;
+    color: var(--text-primary);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-label {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
   }
 
   .email-form-card {
@@ -1523,10 +1591,12 @@ Examples:
     transition: background 0.2s, box-shadow 0.2s, transform 0.2s;
   }
 
-  .share-link-btn:hover:not(:disabled) {
-    background: var(--info-surface);
-    box-shadow: 0 10px 20px -12px rgba(13, 110, 253, 0.45);
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .share-link-btn:hover:not(:disabled) {
+      background: var(--info-surface);
+      box-shadow: 0 10px 20px -12px rgba(13, 110, 253, 0.45);
+      transform: translateY(-1px);
+    }
   }
 
   .share-link-btn:disabled {
@@ -1635,10 +1705,16 @@ Examples:
     transition: background 0.2s, transform 0.2s;
   }
 
-  .icon-button:hover,
   .icon-button[aria-expanded="true"] {
     background: var(--info-surface);
     transform: translateY(-1px);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .icon-button:hover {
+      background: var(--info-surface);
+      transform: translateY(-1px);
+    }
   }
 
   .actions-menu-wrapper {
@@ -1672,9 +1748,11 @@ Examples:
     transition: background 0.2s, color 0.2s;
   }
 
-  .actions-menu button:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .actions-menu button:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .actions-menu button.danger {
@@ -1771,10 +1849,12 @@ Examples:
     transition: border 0.2s, box-shadow 0.2s, transform 0.2s;
   }
 
-  .suggestion-chip:hover {
-    border-color: var(--primary-color);
-    box-shadow: 0 4px 12px rgba(13, 110, 253, 0.12);
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .suggestion-chip:hover {
+      border-color: var(--primary-color);
+      box-shadow: 0 4px 12px rgba(13, 110, 253, 0.12);
+      transform: translateY(-1px);
+    }
   }
 
   .suggestion-chip .name {
@@ -1858,9 +1938,11 @@ Examples:
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 20px rgba(0, 123, 255, 0.18);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(0, 123, 255, 0.18);
+    }
   }
 
   .btn-secondary {
@@ -1869,8 +1951,10 @@ Examples:
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover:not(:disabled) {
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--info-surface);
+    }
   }
 
   .volunteer-row td {
@@ -1899,8 +1983,10 @@ Examples:
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary.btn-sm:hover {
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary.btn-sm:hover {
+      background: var(--info-surface);
+    }
   }
 
   .btn-danger {
@@ -1909,9 +1995,11 @@ Examples:
     border: 1px solid #dc3545;
   }
 
-  .btn-danger:hover:not(:disabled) {
-    background: #c82333;
-    border-color: #bd2130;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover:not(:disabled) {
+      background: #c82333;
+      border-color: #bd2130;
+    }
   }
 
   .refreshing {

@@ -1,4 +1,5 @@
-import { test, expect, role } from '../helpers/browser.js';
+import { readFileSync } from 'node:fs';
+import { test, expect, role, signInFixture, signInLanding } from '../helpers/browser.js';
 
 test('loads fill counts, filters roles, and opens signup', async ({ page, backend }) => {
   let finish;
@@ -8,7 +9,7 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
   await expect(page.getByText('Loading shifts…')).toBeVisible();
-  for (const name of ['Sort by', 'Event day', 'Availability', 'Duration']) {
+  for (const name of ['Sort by', 'Event day', 'Duration']) {
     await expect(page.getByRole('combobox', { name, exact: true })).toBeVisible();
   }
   finish({ body: [role, { ...role, id: 'other-role', name: 'Registration Desk' }] });
@@ -20,21 +21,146 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await expect(page.getByRole('heading', { name: `Sign up for ${role.name}` })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue signup' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('link', { name: 'Sign in to use your saved details' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to shift signup' })).toHaveAttribute('href', `#/signup/${role.id}`);
+
 });
 
-test('phone filters keep search and availability visible and retain selections', async ({ page, backend }) => {
+test('both shift listings thank volunteers and link to five club stories', async ({ page, backend }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  const news = 'https://berkeleybikeclub.org/news';
+  const slugs = [
+    'berkeley-omnium-volunteer-appreciation-night',
+    'the-backbone-of-berkeley-omnium-thank-you-volunteers',
+    'thank-you-for-showing-up-berkeley-hills-road-race',
+    'thank-you-for-showing-up-berkeley-streets-race',
+    'looking-ahead-to-berkeley-omnium-2027',
+  ];
+
+  for (const route of ['/', '/#/volunteer']) {
+    await page.goto(route);
+    const stories = page.getByRole('region', { name: 'Thank you to our volunteers' });
+    await expect(stories).toHaveCount(1);
+    const links = stories.getByRole('link');
+    await expect(links).toHaveCount(slugs.length);
+    expect(await links.evaluateAll((elements) => elements.map((link) => link.href)))
+      .toEqual(slugs.map((slug) => news + '/' + slug));
+
+    const jobs = page.getByRole('link', { name: 'Duties, time commitment, and required checks' });
+    await jobs.focus();
+    await page.keyboard.press('Tab');
+    if (route === '/') {
+      await expect(page.getByRole('button', { name: 'Browse volunteer shifts' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toBeFocused();
+      await page.keyboard.press('Tab');
+    }
+    await expect(links.first()).toBeFocused();
+    expect(await stories.evaluate((section) => section.scrollWidth <= section.clientWidth)).toBe(true);
+  }
+});
+
+for (const { width, height, theme, motion } of [
+  { width: 390, height: 844, theme: 'dark', motion: 'reduce' },
+  { width: 1280, height: 900, theme: 'light', motion: 'no-preference' },
+]) {
+  test(`homepage impact traces a shift to youth cycling in ${theme} mode`, async ({ page, backend }) => {
+    backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+    await page.goto('/#/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const shifts = page.getByRole('heading', { level: 2, name: 'Volunteer shifts' });
+    const impact = page.getByRole('region', { name: 'What your shift makes possible' });
+    const stories = page.getByRole('region', { name: 'Thank you to our volunteers' });
+    const steps = impact.getByRole('list');
+    await expect(steps.getByRole('heading')).toHaveText(['Take a shift', 'Help run race weekend', 'Support local riders']);
+    expect((await shifts.boundingBox()).y).toBeLessThan((await impact.boundingBox()).y);
+    expect((await impact.boundingBox()).y).toBeLessThan((await stories.boundingBox()).y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+    await expect(steps).not.toHaveClass(/in-view/);
+    await steps.scrollIntoViewIfNeeded();
+    await expect(steps).toHaveClass(/in-view/);
+    const first = steps.getByRole('listitem').first();
+    const last = steps.getByRole('listitem').last();
+    const firstBox = await first.boundingBox();
+    const lastBox = await last.boundingBox();
+    if (width < 640) expect(lastBox.y).toBeGreaterThan(firstBox.y);
+    else expect(lastBox.x).toBeGreaterThan(firstBox.x);
+    expect(await first.evaluate((step) => getComputedStyle(step, '::before').animationName))
+      .toEqual(motion === 'reduce' ? 'none' : expect.stringContaining('trace-step'));
+    const photos = impact.getByRole('img');
+    await expect(photos).toHaveCount(3);
+    for (const photo of await photos.all()) {
+      await expect.poll(() => photo.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
+    }
+
+    await impact.getByRole('button', { name: 'Browse volunteer shifts' }).press('Enter');
+    await expect(shifts).toBeFocused();
+    await expect(shifts).toBeInViewport();
+    await expect(page).toHaveURL('/#/');
+
+    await page.goto('/#/volunteer');
+    await expect(page.getByRole('heading', { level: 1, name: 'Volunteer shifts' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'What your shift makes possible' })).toHaveCount(0);
+  });
+}
+
+test('the homepage previews a few shifts per race and links to every shift', async ({ page, backend }) => {
+  const shift = (n) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000008${String(n).padStart(2, '0')}`, name: `Road race job ${n}`,
+    event_date: '2027-04-17', critical_positions_required: 1,
+  });
+  const quiet = { ...role, id: '00000000-0000-4000-8000-000000000899', name: 'Quiet team job', event_date: '2027-04-17' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [1, 2, 3, 4, 5, 6].map(shift).concat(quiet));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/');
+
+  const roadRace = page.getByRole('region', { name: 'BHRR · Hills Road Race' });
+  await expect(roadRace.locator('.role-card')).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'Browse every shift by team' })).toHaveAttribute('href', '#/volunteer');
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
+
+  // A search shows everything it matches, including shifts outside the preview.
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('Quiet');
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Quiet team job' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('');
+
+  await roadRace.getByRole('button', { name: 'Show all 6 BHRR · Hills Road Race shifts' }).click();
+  await expect(roadRace.locator('.role-card')).toHaveCount(6);
+  await expect(roadRace.getByRole('button', { name: /Show all/ })).toHaveCount(0);
+
+  // The shift list itself is never previewed.
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).locator('.role-card')).toHaveCount(6);
+  await expect(page.getByRole('heading', { name: 'Browse by team' })).toBeVisible();
+});
+
+test('phone filters keep search and the availability picks visible and retain selections', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Finish line' }]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   await page.goto('/#/volunteer');
 
   await expect(page.getByRole('searchbox', { name: 'Search shifts' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Availability' })).toBeVisible();
+  const quick = page.getByRole('group', { name: 'Quick filters' });
+  await expect(quick.getByRole('button', { name: 'Open spots' })).toBeVisible();
+  await expect(quick.getByRole('button', { name: 'Most needed' })).toBeVisible();
+  // The picks replace the Availability menu, so there is only one control for it.
+  await expect(page.getByRole('combobox', { name: 'Availability' })).toHaveCount(0);
   const filters = page.getByRole('button', { name: /^Filters/ });
   const duration = page.getByRole('combobox', { name: 'Duration', exact: true });
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(duration).toBeHidden();
-  await expect(page.getByText(role.name, { exact: true })).toBeInViewport();
+  // The quick filter row sits above the list, so the opened shift can start just below the fold.
+  await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   await expect(page.getByText('Finish line', { exact: true })).toBeVisible();
   await expect(page.getByText('3 of 3 spots open', { exact: true })).toBeVisible();
 
@@ -78,46 +204,594 @@ test('the signup dialog affiliation select matches the full-width form fields in
   await expect(affiliation).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });
 
+test('splits shifts that need people into Hills Road Race and Streets Criterium', async ({ page, backend }) => {
+  const bhrr = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000011',
+    name: 'BHRR Course Marshal',
+    event_date: '2026-04-18',
+    start_time: '07:00:00',
+    critical_positions_required: 2,
+  };
+  const bsc = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000012',
+    name: 'BSC Course Marshal',
+    event_date: '2026-04-19',
+    start_time: '09:00:00',
+    critical_positions_required: 1,
+  };
+  const earlier = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000013',
+    name: 'Packet Pickup',
+    event_date: '2026-04-17',
+    critical_positions_required: 1,
+  };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [bsc, earlier, bhrr]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+
+  const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
+  const hills = spotlight.getByRole('region', { name: /Hills Road Race/ });
+  const streets = spotlight.getByRole('region', { name: /Streets Criterium/ });
+  await expect(hills.getByRole('heading', { name: 'BHRR Course Marshal' })).toBeVisible();
+  await expect(streets.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+  await expect(spotlight.getByRole('region', { name: 'Other days' }).getByRole('heading', { name: 'Packet Pickup' })).toBeVisible();
+  expect((await hills.boundingBox()).y).toBeLessThan((await streets.boundingBox()).y);
+
+  await page.getByRole('combobox', { name: 'Event day', exact: true }).selectOption('bsc');
+  await expect(streets.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+  await expect(spotlight.getByRole('region', { name: /Hills Road Race/ })).toHaveCount(0);
+  await expect(spotlight.getByRole('heading', { name: 'Packet Pickup' })).toHaveCount(0);
+
+  await page.getByRole('combobox', { name: 'Event day', exact: true }).selectOption('all');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(hills.getByRole('heading', { name: 'BHRR Course Marshal' })).toBeVisible();
+  await expect(streets.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('race buttons switch between BHRR and BSC and stay pinned while scrolling', async ({ page, backend }) => {
+  const shift = (i, name, eventDate, team) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000007${String(i).padStart(2, '0')}`, name, event_date: eventDate,
+    critical_positions_required: 1, positions_filled: 0, domain_id: `t${i}`, domain: { id: `t${i}`, name: team },
+  });
+  const roles = [];
+  for (let i = 0; i < 10; i += 1) {
+    roles.push(i % 2
+      ? shift(i, `Corner marshal ${i}`, '2027-04-18', 'BSC Course Marshals')
+      : shift(i, `Registration desk ${i}`, '2027-04-17', 'BHRR Registration'));
+  }
+  backend.reply('GET', '/rest/v1/volunteer_roles', roles);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/#/volunteer');
+
+  const races = page.getByRole('group', { name: 'Show shifts for' });
+  const all = races.getByRole('button', { name: /All shifts/ });
+  const bhrr = races.getByRole('button', { name: /BHRR/ });
+  const bsc = races.getByRole('button', { name: /BSC/ });
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+
+  await bhrr.click();
+  await expect(bhrr).toHaveAttribute('aria-pressed', 'true');
+  await expect(all).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: 'Registration desk 0' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Corner marshal 1' })).toHaveCount(0);
+  await expect(page.getByLabel('Event day')).toHaveValue('bhrr');
+
+  // Pinned to the top while the list scrolls, so switching never needs a scroll back up.
+  await page.mouse.wheel(0, 900);
+  await expect.poll(() => races.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  await bsc.click();
+  await expect(bsc).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Corner marshal 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registration desk 0' })).toHaveCount(0);
+
+  // The menu still offers pre- and post-race; then no race button is pressed.
+  await page.getByLabel('Event day').selectOption('pre-race');
+  for (const button of [all, bhrr, bsc]) await expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('cards name their race, and a season with no published dates uses its shifts', async ({ page, backend }) => {
+  // 2031 has no published race weekend, so the dates come from shifts that name their race.
+  const shift = (id, name, eventDate, team) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000005${id}`, name, event_date: eventDate,
+    critical_positions_required: 1, positions_filled: 0,
+    ...(team ? { domain_id: `team-${id}`, domain: { id: `team-${id}`, name: team } } : {}),
+  });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    shift('01', 'Course marshal', '2031-04-12', 'BHRR Course Marshals'),
+    shift('02', 'Registration Table', '2031-04-12'),
+    shift('03', 'Course setup', '2031-04-13', 'BSC Course Setup'),
+    shift('04', 'Hay bales', '2031-04-05'),
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+  // Named only by its date: Saturday of race weekend is the road race. The race section's heading
+  // names the race, so its cards skip the race line; "Other days" cards still need it.
+  await expect(page.getByRole('region', { name: 'BSC · Streets Criterium' }).getByRole('heading', { name: 'Course setup' })).toBeVisible();
+  await expect(card('Registration Table').locator('.race-line')).toHaveCount(0);
+  await expect(card('Hay bales').locator('.race-line')).toContainText('Before race weekend');
+  await expect(card('Registration Table').getByText('BHRR · ', { exact: false })).toHaveCount(0);
+
+  await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).getByRole('heading', { name: 'Registration Table' })).toBeVisible();
+  await page.getByLabel('Event day').selectOption('bhrr');
+  await expect(card('Registration Table')).toBeVisible();
+  await expect(card('Course setup')).toHaveCount(0);
+});
+
+test('signed-in volunteers can switch races on a phone after a season rollover', async ({ page, backend }) => {
+  await signInFixture(page, backend);
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  const hills = { ...role, name: 'Road crossing', domain: { id: 'hills', name: 'BHRR Course' }, domain_id: 'hills' };
+  const streets = { ...role, id: '00000000-0000-4000-8000-000000000029', name: 'BSC Corner Marshal' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [hills, streets]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+
+  const race = page.getByRole('combobox', { name: 'Event day' });
+  await expect(race).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await race.selectOption('bhrr');
+  await expect(page.getByText('BSC Corner Marshal', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Road crossing', { exact: true })).toBeVisible();
+  await expect(page.locator('.race-line').last()).toContainText('Berkeley Hills Road Race');
+
+  await race.selectOption('bsc');
+  await expect(page.getByRole('button', { name: /BHRR Course/ })).toHaveCount(0);
+  await expect(page.getByText('BSC Corner Marshal', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('homepage event day filters use the published 2027 race weekend', async ({ page, backend }) => {
+  const shifts = [
+    ['pre-race', 'Packet pickup', '2027-04-16'],
+    ['bhrr', 'Course marshal', '2027-04-17'],
+    ['bsc', 'Corner marshal', '2027-04-18'],
+    ['post-race', 'Equipment return', '2027-04-19'],
+    ['all', 'Supply inventory', null],
+  ];
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts.map(([, name, event_date], index) => ({
+    ...role,
+    id: `00000000-0000-4000-8000-00000000009${index}`,
+    name,
+    event_date,
+    critical_positions_required: 1,
+  })));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/');
+
+  const eventDay = page.getByRole('combobox', { name: 'Event day', exact: true });
+  const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
+  await expect(eventDay).toHaveValue('all');
+  await expect(spotlight.getByRole('region', { name: 'Other days' })).toBeVisible();
+  await expect(spotlight.getByRole('heading', { name: 'Supply inventory', exact: true })).toBeVisible();
+
+  const groupTitle = {
+    'pre-race': 'Pre-race',
+    bhrr: 'BHRR · Hills Road Race',
+    bsc: 'BSC · Streets Criterium',
+    'post-race': 'Post-race',
+  };
+  for (const [filter, name] of shifts.slice(0, -1)) {
+    await eventDay.selectOption(filter);
+    await expect(spotlight.getByRole('region', { name: groupTitle[filter] }).getByRole('heading', { name, exact: true })).toBeVisible();
+    for (const [, otherName] of shifts.filter(([, candidate]) => candidate !== name)) {
+      await expect(spotlight.getByRole('heading', { name: otherName, exact: true })).toHaveCount(0);
+    }
+  }
+});
+
 test('homepage leads to volunteer shifts and shows open spots', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 2 }]);
   await page.goto('/#/');
-  await expect(page.getByRole('heading', { name: 'Find a volunteer shift' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Course Marshal.*1 spot open/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Browse volunteer shifts' }).click();
-  await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
+  await expect(page.getByText(/help six East Bay high school mountain bike teams/)).toBeVisible();
+  // The full shift list is on the homepage, so no extra click to another page is needed.
+  await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByLabel('Search shifts')).toBeVisible();
+  await expect(page.getByText(role.name, { exact: true })).toBeVisible();
+  await expect(page.getByText('1 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/$/);
+});
+
+test('each shift links to its job page, falling back to the job list', async ({ page, backend }) => {
+  const haybales = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Hay bales' };
+  const sag = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'Sag vehicle' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, haybales, sag]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+
+  const marshal = page.getByRole('link', { name: 'What this job involves: Course marshal', exact: true });
+  await expect(marshal).toHaveAttribute('href', '#/roles/course-marshal');
+  await expect(marshal).not.toHaveAttribute('target', '_blank');
+  const directory = 'https://berkeleyomnium.com/volunteer/roles';
+  const fallbacks = page.getByRole('link', { name: 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab' });
+  await expect(fallbacks).toHaveCount(2);
+  for (const link of await fallbacks.all()) {
+    await expect(link).toHaveAttribute('href', directory);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener');
+  }
+
+  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  await expect(details.getByRole('link', { name: 'What this job involves: Course marshal', exact: true }))
+    .toHaveAttribute('href', '#/roles/course-marshal');
+});
+
+test('signed-in volunteers see the link to the jobs at each race', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('link', { name: 'See the jobs at each race on berkeleyomnium.com' }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
+});
+
+test('signed-in volunteers see a greeting, their shift count, their team count, and their shifts marked', async ({ page, backend }) => {
+  const other = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Feed zone' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role, other]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 4 }]);
+  await page.goto('/#/volunteer');
+  const welcome = page.getByRole('region', { name: 'Your volunteering' });
+  await expect(welcome).toContainText('Hi Test!');
+  await expect(welcome).toContainText('You have 1 upcoming shift.');
+  await expect(welcome).toContainText('4 volunteers from Fixture Club have signed up this season.');
+  const mine = page.locator('.role-card').filter({ hasText: role.name });
+  await expect(mine.getByText("You're signed up")).toBeVisible();
+  await expect(mine.getByRole('link', { name: `Your shift: ${role.name}` })).toHaveAttribute('href', `#/signup/${role.id}`);
+  const open = page.locator('.role-card').filter({ hasText: 'Feed zone' });
+  await expect(open.getByRole('button', { name: 'Sign Up' })).toBeVisible();
+
+  // After a reload, sign-in finishes after the page mounts; the summary still loads.
+  await page.reload();
+  await expect(welcome).toContainText('You have 1 upcoming shift.');
+  await expect(mine.getByText("You're signed up")).toBeVisible();
+});
+
+test('a signed-in volunteer without shifts is invited to pick one and be first from their team', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', [{ team_name: 'Fixture Club', volunteer_count: 0 }]);
+  await page.goto('/#/volunteer');
+  const welcome = page.getByRole('region', { name: 'Your volunteering' });
+  await expect(welcome).toContainText("You haven't picked a shift yet. Choose one below. Shifts with critical spots need people most.");
+  await expect(welcome).toContainText('No one from Fixture Club has signed up yet this season. Be the first.');
+});
+
+test('homepage shows captioned volunteer photos, one on phones', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/');
+  const photos = page.getByRole('list', { name: 'Volunteers at past races' }).getByRole('img');
+  await expect(photos).toHaveCount(3);
+  const leadPhoto = photos.nth(0);
+  expect((await leadPhoto.boundingBox()).width).toBeGreaterThan((await photos.nth(1).boundingBox()).width);
+  for (const caption of ['Hand up bottles at the feed zone', 'Check riders in at registration', 'Help run the race on course']) {
+    await expect(page.getByText(caption, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' })).toBeVisible();
+  for (const img of await photos.all()) {
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('Hand up bottles at the feed zone', { exact: true })).toBeVisible();
+  await expect(page.getByText('Check riders in at registration', { exact: true })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('homepage states how proceeds are used and serves a favicon', async ({ page, backend }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   backend.reply('GET', '/rest/v1/volunteer_roles', []);
   await page.goto('/#/');
-  await expect(page.getByRole('status')).toHaveText('No open shifts right now.');
-  await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(2);
-  const support = page.getByText('Proceeds from the Berkeley Omnium support East Bay youth cycling.');
+  await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+  const support = page.getByText('Proceeds go to East Bay high school teams in NICA, the National Interscholastic Cycling Association.');
   await expect(support).toBeVisible();
   await expect(page.getByRole('link', { name: 'Where the proceeds go' })).toHaveAttribute('href', 'https://berkeleyomnium.com/impact');
+  await expect(page.getByRole('link', { name: 'See the jobs at each race on berkeleyomnium.com' }))
+    .toHaveAttribute('href', 'https://berkeleyomnium.com/volunteer');
   await expect(page.getByText('$28,610')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
+  await expect(page.locator('.nav-brand-link')).toHaveAttribute('href', '#/');
   await expect(page).toHaveTitle('Berkeley Omnium Volunteer Hub');
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling.');
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/apple-touch-icon.png');
   const favicon = await page.request.get('/favicon.svg');
   expect(favicon.ok()).toBe(true);
   expect(favicon.headers()['content-type']).toContain('image/svg+xml');
+  const touchIcon = await page.request.get('/apple-touch-icon.png');
+  expect(touchIcon.ok()).toBe(true);
+  expect(touchIcon.headers()['content-type']).toContain('image/png');
+
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://volunteer.berkeleyomnium.com/og-image.jpg');
+  const shareImage = await page.request.get('/og-image.jpg');
+  expect(shareImage.ok()).toBe(true);
+  expect(shareImage.headers()['content-type']).toContain('image/jpeg');
+  const { '@graph': graph } = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  const byType = (type) => graph.filter((entity) => entity['@type'] === type);
+  const [pageSchema] = byType('WebPage');
+  expect(pageSchema.url).toBe('https://volunteer.berkeleyomnium.com/');
+  const [club] = byType('SportsOrganization');
+  expect(club.name).toBe('Berkeley Bicycle Club');
+  expect(pageSchema.publisher['@id']).toBe(club['@id']);
+  expect(club.sameAs).toContain('https://www.instagram.com/berkeleybike/');
+  // Both race days are described as events and match the dates in the crawler text.
+  expect(byType('SportsEvent').map((event) => event.startDate)).toEqual(['2027-04-17', '2027-04-18']);
+  expect(pageSchema.about.map((event) => event['@id'])).toEqual(byType('SportsEvent').map((event) => event['@id']));
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toHaveCount(1);
+
+  const robots = await page.request.get('/robots.txt');
+  expect(robots.ok()).toBe(true);
+  expect(robots.headers()['content-type']).toContain('text/plain');
+  const robotsText = await robots.text();
+  expect(robotsText).toContain('Sitemap: https://volunteer.berkeleyomnium.com/sitemap.xml');
+  expect(robotsText).not.toContain('<html');
+
+  const sitemap = await page.request.get('/sitemap.xml');
+  expect(sitemap.ok()).toBe(true);
+  expect(sitemap.headers()['content-type']).toContain('xml');
+  const sitemapText = await sitemap.text();
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/</loc>');
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/kids</loc>');
+  expect(sitemapText).toContain('<loc>https://volunteer.berkeleyomnium.com/board</loc>');
+  expect(sitemapText).not.toContain('<html');
+
+  const rewrites = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).rewrites;
+  const sources = rewrites.map((rule) => rule.source);
+  expect(sources).toEqual([
+    '/volunteer',
+    '/volunteer/',
+    '/volunteer/:path*',
+    '/kids',
+    '/kids/',
+    '/board',
+    '/board/',
+    '/privacy',
+    '/privacy/',
+    '/contacts',
+    '/contacts/',
+  ]);
+  expect(sources).not.toContain('/(.*)');
+  expect(rewrites.find((rule) => rule.source === '/kids').destination).toBe('/kids.html');
+  expect(rewrites.find((rule) => rule.source === '/board').destination).toBe('/board.html');
 });
 
-for (const [status, response, message] of [
-  [200, [], 'No shifts match these filters.'],
-  [503, { message: 'Fixture roles unavailable' }, 'Fixture roles unavailable'],
+test('crawlers get current text, each page gets its own title, and the footer links the club pages', async ({ page, backend }) => {
+  // What a crawler that runs no JavaScript reads.
+  const html = await (await page.request.get('/')).text();
+  expect(html).toContain('<h1>Help grow East Bay youth cycling</h1>');
+  expect(html).toContain('Saturday, April 17');
+  expect(html).toContain('You add an emergency contact when you take your first shift.');
+  expect(html).not.toContain('Your first visit asks for an emergency contact');
+  const kids = await (await page.request.get('/kids.html')).text();
+  expect(kids).toContain('Sunday April 18, 2027');
+  expect(kids).not.toContain('2026');
+  const kidsSchema = JSON.parse(kids.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const clinic = kidsSchema['@graph'].find((entity) => entity['@type'] === 'SportsEvent');
+  expect(clinic.startDate).toBe('2027-04-18T11:00:00-07:00');
+  expect(clinic.location.name).toBe('Ohlone Park');
+  expect(clinic.isAccessibleForFree).toBe(true);
+
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  await expect(page).toHaveTitle('Volunteer shifts · Berkeley Omnium Volunteer Hub');
+  await page.goto('/#/roles');
+  await expect(page).toHaveTitle('Volunteer jobs · Berkeley Omnium Volunteer Hub');
+  await page.goto('/#/roles/course-marshal');
+  await expect(page).toHaveTitle('Course marshal · Volunteer jobs · Berkeley Omnium Volunteer Hub');
+  await page.goto('/#/');
+  await expect(page).toHaveTitle('Berkeley Omnium Volunteer Hub');
+
+  const footer = page.getByRole('navigation', { name: 'More from the club' });
+  await expect(footer.getByRole('link', { name: 'Kids skills clinic and race' })).toHaveAttribute('href', '/kids');
+  await expect(footer.getByRole('link', { name: 'Board of Directors' })).toHaveAttribute('href', '/board');
+  await expect(footer.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/privacy');
+});
+
+test('the privacy notice opens from its own address and names who sees volunteer details', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page).toHaveURL(/#\/privacy$/);
+  await expect(page).toHaveTitle('Privacy notice · Berkeley Omnium Volunteer Hub');
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy notice' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Only the people running the event see your details' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Google Analytics is optional and off until you allow it' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'contact the Berkeley Bicycle Club' }))
+    .toHaveAttribute('href', 'https://berkeleybikeclub.org/contact');
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('kids and board pages keep their own canonical URL', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  await page.goto('/kids.html');
+  await expect(page).toHaveURL(/\/kids\.html#\/kids$/);
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Free Kids Skills Clinic and Race' })).toHaveCount(1);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/kids');
+
+  await page.route('https://images.squarespace-cdn.com/**', (request) => request.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>',
+  }));
+  await page.goto('/board.html');
+  await expect(page).toHaveURL(/\/board\.html#\/board$/);
+  await expect(page.locator('#crawl-summary')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Board of Directors' })).toHaveCount(1);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/board');
+  await expect(page.locator('.nav-brand-link')).toHaveAttribute('href', '/#/');
+  await expect(page.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/#/auth/login');
+  await page.locator('.nav-brand-link').click();
+  await expect(page).toHaveURL(/\/#\/$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://volunteer.berkeleyomnium.com/');
+  await expect(page.getByRole('heading', { name: 'Help grow East Bay youth cycling' })).toBeVisible();
+});
+
+for (const [status, response, message, raw] of [
+  [200, [], 'No shifts match these filters.', null],
+  [503, { message: 'Fixture roles unavailable' }, 'Shifts could not load. Check your connection and try again.', 'Fixture roles unavailable'],
 ]) {
   test(`distinguishes a roles response with status ${status}`, async ({ page, backend }) => {
     backend.reply('GET', '/rest/v1/volunteer_roles', response, status);
     await page.goto('/#/volunteer');
     await expect(page.getByText(message)).toBeVisible();
+    if (raw) {
+      await expect(page.getByText(raw)).toHaveCount(0);
+      await expect(page.getByText('TypeError')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    }
   });
 }
 
+test('a failed shift list loads when tried again', async ({ page, backend }) => {
+  const open = { ...role, critical_positions_required: 1, positions_filled: 0 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', { message: 'Fixture roles unavailable' }, 503);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('alert')).toContainText('Shifts could not load');
+  backend.reply('GET', '/rest/v1/volunteer_roles', [open]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: open.name })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('search ignores spaces around the words', async ({ page, backend }) => {
+  const sag = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000061',
+    name: 'Sag vehicle',
+    description: 'Drive the van.',
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  const other = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000062',
+    name: 'Registration Table',
+    description: 'Check people in.',
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [sag, other]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  await page.getByLabel('Search shifts').fill(' sag');
+  await expect(page.getByRole('heading', { name: 'Sag vehicle' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registration Table' })).toHaveCount(0);
+  await page.getByLabel('Search shifts').fill('sag vehicle');
+  await expect(page.getByRole('heading', { name: 'Sag vehicle' })).toBeVisible();
+});
+
+test('a shift card shows one length', async ({ page, backend }) => {
+  const estimated = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000071',
+    name: 'Course marshal - early morning',
+    start_time: '07:00:00',
+    end_time: '10:45:00',
+    estimate_duration_hours: 3.5,
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  const clockOnly = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000072',
+    name: 'Course setup',
+    estimate_duration_hours: null,
+    critical_positions_required: 1,
+    positions_filled: 0,
+  };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [estimated, clockOnly]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+  await expect(card('Course marshal - early morning')).toContainText('Est. 3.5h');
+  await expect(card('Course marshal - early morning')).not.toContainText('(~3.75h)');
+  await expect(card('Course setup')).toContainText('(~2h)');
+  await expect(card('Course setup')).not.toContainText('Est.');
+
+  await card('Course marshal - early morning').getByRole('button', { name: 'Details' }).click();
+  const details = page.getByRole('dialog', { name: 'Course marshal - early morning' });
+  await expect(details.getByText('Est. duration')).toBeVisible();
+  await expect(details.getByText('3.5h')).toBeVisible();
+  await expect(details.getByText('(3.75h)')).toHaveCount(0);
+  await details.getByRole('button', { name: 'Close' }).click();
+
+  await card('Course setup').getByRole('button', { name: 'Details' }).click();
+  const setup = page.getByRole('dialog', { name: 'Course setup' });
+  await expect(setup.getByText('(2h)')).toBeVisible();
+  await expect(setup.getByText('Est. duration')).toHaveCount(0);
+});
+
+
+test('each team shows a photo of its job, and shift info describes it', async ({ page, backend }) => {
+  const feedZone = { ...role, domain_id: 'fixture-feed', domain: { id: 'fixture-feed', name: 'BHRR Feed Zone' } };
+  const lunch = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Lunch', domain_id: 'fixture-lunch',
+    domain: { id: 'fixture-lunch', name: 'BHRR Lunch' } };
+  const committee = { ...role, id: '00000000-0000-4000-8000-000000000032', name: 'Chief ref main POC', domain_id: 'fixture-committee',
+    domain: { id: 'fixture-committee', name: 'BHRR Committee' } };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [feedZone, lunch, committee]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+
+  const rowPhoto = (team) => page.locator('.domain-section', { hasText: team }).locator('.team-photo img');
+  // Row photos are decorative because the team name already labels the row.
+  await expect(rowPhoto('BHRR Feed Zone')).toHaveAttribute('alt', '');
+  await expect(rowPhoto('BHRR Feed Zone')).toHaveAttribute('src', '/images/volunteers/volunteers-01.jpg');
+  // A team with no photo of its own job gets its race's photo.
+  await expect(rowPhoto('BHRR Lunch')).toHaveAttribute('src', '/images/teams/road-race-pack.jpg');
+  // The race committee, formerly the promoter team, keeps the race official photo.
+  await expect(rowPhoto('BHRR Committee')).toHaveAttribute('src', '/images/teams/promoter.jpg');
+  for (const team of ['BHRR Feed Zone', 'BHRR Lunch']) {
+    await expect.poll(() => rowPhoto(team).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+
+  const feedCard = page.locator('.role-card', { has: page.getByRole('heading', { name: feedZone.name, exact: true }) });
+  await feedCard.getByRole('button', { name: 'Details' }).click();
+  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  const infoPhoto = details.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' });
+  await expect(infoPhoto).toBeVisible();
+  await expect.poll(() => infoPhoto.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+});
 
 test.describe('phone dialog dismissal', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -127,7 +801,7 @@ test.describe('phone dialog dismissal', () => {
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     backend.reply('GET', '/rest/v1/team_club_affiliations', []);
     await page.goto('/#/');
-    await page.getByRole('link', { name: new RegExp(role.name) }).click();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
     const details = page.getByRole('dialog', { name: role.name, exact: true });
     await expect(details).toBeVisible();
     await page.touchscreen.tap(1, 1);
@@ -154,6 +828,151 @@ test.describe('phone dialog dismissal', () => {
   });
 });
 
+for (const staffRole of ['admin', 'volunteer_leader']) {
+  test(`${staffRole} can browse shifts from the homepage and start a signup`, async ({ page, backend }) => {
+    await signInFixture(page, backend, staffRole);
+    await expect(page).toHaveURL(signInLanding[staffRole]);
+    backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    await page.locator('.nav-brand-link').click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sign Up', exact: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+    await page.getByRole('link', { name: 'Browse Roles', exact: true }).click();
+    await expect(page).toHaveURL(/#\/volunteer$/);
+  });
+}
+
+test('quick filters narrow the list in one tap and stay in sync with the Duration menu', async ({ page, backend }) => {
+  const short = { ...role, id: '00000000-0000-4000-8000-000000000081', name: 'Water table', start_time: '08:00:00', end_time: '08:45:00', critical_positions_required: 1, positions_filled: 0 };
+  const long = { ...role, id: '00000000-0000-4000-8000-000000000082', name: 'Course setup', start_time: '06:00:00', end_time: '12:00:00', critical_positions_required: 1, positions_filled: 0 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [short, long]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  const quick = page.getByRole('group', { name: 'Quick filters' });
+  const shortPick = quick.getByRole('button', { name: '1 hr or less' });
+  await expect(page.getByRole('heading', { name: 'Course setup' })).toBeVisible();
+
+  await shortPick.click();
+  await expect(shortPick).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Water table' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Course setup' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
+  await shortPick.click();
+  await expect(shortPick).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: 'Course setup' })).toBeVisible();
+
+  // Open spots and Most needed are one choice, so picking one releases the other.
+  const openPick = quick.getByRole('button', { name: 'Open spots' });
+  const neededPick = quick.getByRole('button', { name: 'Most needed' });
+  await openPick.click();
+  await expect(openPick).toHaveAttribute('aria-pressed', 'true');
+  await neededPick.click();
+  await expect(openPick).toHaveAttribute('aria-pressed', 'false');
+  await expect(neededPick).toHaveAttribute('aria-pressed', 'true');
+  await neededPick.click();
+  await expect(neededPick).toHaveAttribute('aria-pressed', 'false');
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('combobox', { name: 'Duration', exact: true }).selectOption('1-or-less');
+  await expect(shortPick).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('most needed is course marshal, follow car, and follow leadout car', async ({ page, backend }) => {
+  const shift = (id, name, extra = {}) => ({
+    ...role,
+    id,
+    name,
+    event_date: '2099-04-18',
+    critical_positions_required: 1,
+    positions_total: 3,
+    ...extra,
+  });
+  const course = shift('00000000-0000-4000-8000-000000000091', 'Course Marshal');
+  const cornerPost = shift('00000000-0000-4000-8000-000000000092', 'Course Marshal - Corner 1');
+  const follow = shift('00000000-0000-4000-8000-000000000093', 'Follow car - full race');
+  const leadout = shift('00000000-0000-4000-8000-000000000094', 'Follow car - leadout');
+  const full = shift('00000000-0000-4000-8000-000000000095', 'BSC Course Marshal', { positions_total: 2 });
+  const signage = shift('00000000-0000-4000-8000-000000000096', 'Signage for follow cars');
+  const sag = shift('00000000-0000-4000-8000-000000000097', 'Sag vehicle', { event_date: '2026-12-10' });
+  const corner = shift('00000000-0000-4000-8000-000000000098', 'Corner marshal', { event_date: '2026-12-10' });
+  const water = shift('00000000-0000-4000-8000-000000000099', 'Water table', { event_date: '2026-12-10' });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [course, cornerPost, follow, leadout, full, signage, sag, corner, water]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: full.id, cnt: 2 }]);
+  await page.goto('/#/volunteer');
+  await expect(page.getByRole('heading', { name: 'Water table' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Most needed' }).click();
+  for (const name of ['Course Marshal', 'Course Marshal - Corner 1', 'Follow car - full race', 'Follow car - leadout']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  }
+  for (const name of ['BSC Course Marshal', 'Signage for follow cars', 'Sag vehicle', 'Corner marshal', 'Water table']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
+  }
+});
+
+test('the shift leader and roster stay on the card for a visitor', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [{ role_id: role.id, display_name: 'Robin Cho' }]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+  await expect(page.locator('.role-card').getByText('Leader: Robin Cho')).toBeVisible();
+  await expect(page.getByText('Signed up:')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  await expect(details.getByText('Leader: Robin Cho')).toBeVisible();
+  await expect(details.getByText('Signed up:')).toHaveCount(0);
+});
+
+test('the shift leader and roster include confirmed names for an admin', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(signInLanding.admin);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+  backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [{ role_id: role.id, display_name: 'Robin Cho' }]);
+  backend.reply('POST', '/rest/v1/rpc/get_staff_shift_roster', [{ role_id: role.id, display_name: 'Ada Lovelace' }]);
+  await page.goto('/#/volunteer');
+  await expect(page.locator('.role-card').getByText('Leader: Robin Cho')).toBeVisible();
+  await expect(page.getByText('Signed up: Ada Lovelace').first()).toBeVisible();
+});
+
+test('shift cards show only what tells shifts apart and line up their buttons', async ({ page, backend }) => {
+  const shift = (id, extra) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000006${id}`, event_date: '2027-04-17',
+    critical_positions_required: 1, ...extra,
+  });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    // The meeting point already names this place, so the card shows it once.
+    shift('01', { name: 'Registration Table', location: 'Orinda BART parking lot' }),
+    shift('02', { name: 'Course marshal at the far corner of the descent', location: 'Corner 3',
+      positions_total: 4, critical_positions_required: 3, description: 'A longer card.' }),
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: '00000000-0000-4000-8000-000000000602', cnt: 2 }]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/volunteer');
+
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+  const registration = card('Registration Table');
+  const marshal = card('Course marshal at the far corner of the descent');
+  await expect(registration).toContainText('Meet at: Registration, Orinda BART parking lot');
+  await expect(registration.getByText('Orinda BART parking lot', { exact: true })).toHaveCount(0);
+  await expect(marshal.getByText('Corner 3', { exact: true })).toBeVisible();
+
+  // An open shift needs no badge; one filling up keeps it. No leader means no leader line.
+  await expect(registration.locator('.status-badge')).toHaveCount(0);
+  await expect(marshal.locator('.status-badge')).toHaveText('Filling Up');
+  await expect(registration).not.toContainText('Leader:');
+  await expect(registration.locator('svg.icon').first()).toBeVisible();
+  await expect(registration).not.toContainText(/[📅🕐📍🚩👥⏱🏁]/u);
+
+  const buttonTop = async (c) => (await c.getByRole('button', { name: 'Details' }).boundingBox()).y;
+  expect(Math.abs(await buttonTop(registration) - await buttonTop(marshal))).toBeLessThan(2);
+});
+
 test('teams start open and remember keyboard collapse across filtering', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
@@ -161,6 +980,8 @@ test('teams start open and remember keyboard collapse across filtering', async (
   const team = page.getByRole('button', { name: /General Opportunities/ });
   const title = page.getByRole('heading', { name: role.name });
   await expect(title).toBeVisible();
+  await expect(page.locator('.role-card svg[aria-hidden="true"]').first()).toBeVisible();
+  await expect(page.locator('.role-card')).not.toContainText('Est.');
   await expect(page.locator('.toggle-icon')).toHaveCSS('transition-property', 'transform');
   await team.press('Space');
   await expect(title).toBeHidden();
@@ -174,29 +995,6 @@ test('teams start open and remember keyboard collapse across filtering', async (
   await expect(team).toBeFocused();
 });
 
-test('spotlight and team cards show one duration when known and use decorative line icons', async ({ page, backend }) => {
-  backend.reply('GET', '/rest/v1/volunteer_roles', [
-    role,
-    { ...role, id: 'urgent', name: 'Setup', critical: true, estimate_duration_hours: 1.5 },
-    { ...role, id: 'flex', name: 'Runner', start_time: null, end_time: null },
-  ]);
-  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
-  await page.goto('/#/volunteer');
-  const cards = page.locator('.role-card');
-  await expect(cards).toHaveCount(3);
-  await expect(page.locator('.critical-spotlight .role-card')).toContainText('(est. 1h 30m)');
-  await expect(cards.filter({ hasText: role.name })).toContainText('(2h)');
-  await expect(cards.filter({ hasText: 'Runner' }).getByText('Flexible', { exact: true })).toBeVisible();
-  for (const card of await cards.all()) {
-    await expect(card).not.toContainText(/Est\. —|📅|🕐|⏱|👥/);
-    await expect(card.locator('svg[aria-hidden="true"]').first()).toBeVisible();
-  }
-  await cards.filter({ hasText: 'Setup' }).getByRole('button', { name: 'Info' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('(est. 1h 30m)');
-  await expect(dialog).not.toContainText(/Est\. duration|\(2h\)/);
-});
-
 test('enlarged phone text keeps filters separate and shift actions on screen', async ({ page, backend }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -206,8 +1004,8 @@ test('enlarged phone text keeps filters separate and shift actions on screen', a
   await page.addStyleTag({ content: 'html { font-size: 32px !important }' });
   await expect(page.getByRole('button', { name: 'Sign Up', exact: true })).toBeVisible();
   const filters = page.getByRole('button', { name: 'Filters' });
-  const availability = await page.getByRole('combobox', { name: 'Availability' }).boundingBox();
-  expect((await filters.boundingBox()).y).toBeGreaterThanOrEqual(availability.y + availability.height);
+  const search = await page.getByRole('searchbox', { name: 'Search shifts' }).boundingBox();
+  expect((await filters.boundingBox()).y).toBeGreaterThanOrEqual(search.y + search.height);
   await filters.press('Enter');
   await expect(page.locator('.toggle-icon')).toHaveCSS('transition-duration', '0s');
   const brand = await page.locator('.nav-title').boundingBox();

@@ -105,7 +105,7 @@ function sanitizeFilenamePart(label) {
  * @param {Array<Record<string, unknown>>} volunteersList
  * @returns {Blob}
  */
-export function generateNicaTeamVolunteerPdfBlob(beneficiary, affiliationsList, volunteersList) {
+export function generateNicaTeamVolunteerPdfBlob(beneficiary, affiliationsList, volunteersList, eventName = 'Berkeley Omnium') {
   const { rows, summary } = buildNicaTeamExport(beneficiary, affiliationsList, volunteersList);
 
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
@@ -117,7 +117,7 @@ export function generateNicaTeamVolunteerPdfBlob(beneficiary, affiliationsList, 
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text(`2026 Berkeley Omnium — ${beneficiary.label} Volunteers`, pageW / 2, 42, { align: 'center' });
+  doc.text(`${eventName} — ${beneficiary.label} Volunteers`, pageW / 2, 42, { align: 'center' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(80, 86, 94);
@@ -238,6 +238,6 @@ export function generateNicaTeamVolunteerPdfBlob(beneficiary, affiliationsList, 
   return doc.output('blob');
 }
 
-export function nicaTeamPdfFilename(beneficiary) {
-  return `2026-Omnium-${sanitizeFilenamePart(beneficiary.label)}-Volunteers.pdf`;
+export function nicaTeamPdfFilename(beneficiary, eventName = 'Berkeley Omnium') {
+  return `${eventName.replaceAll(' ', '-')}-${sanitizeFilenamePart(beneficiary.label)}-Volunteers.pdf`;
 }

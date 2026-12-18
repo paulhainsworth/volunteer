@@ -4,7 +4,9 @@ Use the [production readiness roadmap](../PRODUCTION_READINESS_ROADMAP.md) for r
 
 ## Start a new volunteer roster year
 
-As an administrator, open **Users → Season rollover**, enter the first active roster year, and select **Preview rollover**. Review the shift, volunteer, and staff counts. Confirm and start the new roster when you are ready. For 2027, shifts scheduled before January 1, 2027 move to history. Fully undated shifts stay available and can be scheduled separately.
+To reuse last year's shifts, first open **Users → Season rollover**, enter the year in **Copy shifts from**, and select **Load shifts**. Each event day defaults to the same weekday about a year later, such as Saturday, June 13, 2026 to Saturday, June 12, 2027. Change any date if the event moves. Month-only shifts keep their month. Review the count and list, confirm, and select **Copy**. The shifts are created together in one locked database transaction, with the same domain, leader, times, location, and spots, and without signups. A shift already present in the new year with the same name, date, and start time is skipped, so copying twice, or two admins copying at once, adds nothing. Admin notes on shifts are not copied; add them again on the new shifts if they still apply.
+
+Then start the new roster. On the same page, enter the first active roster year, and select **Preview rollover**. Review the shift, volunteer, and staff counts. Confirm and start the new roster when you are ready. For 2027, shifts scheduled before January 1, 2027 move to history. Fully undated shifts stay available and can be scheduled separately.
 
 Volunteers with only prior confirmed shifts move to **Users → View archived volunteers** and are excluded from the default mailing lists. A confirmed active-season signup brings them back. Admins and volunteer leaders keep their roles and team assignments. Accounts, signups, and waivers stay on file. The roster year and the year in website messages are set independently.
 
@@ -16,18 +18,30 @@ In **Users**, select an **Assigned shift** to find everyone with a confirmed sig
 
 Sign in as an administrator and open **Communications → Edit website messages**. Set the event year, edit the welcome and thank-you copy, and select **Publish messages**. Use `{year}` in a message to insert the saved event year. Clear the Volunteer Opportunities banner or homepage thank-you to hide it. The Opportunities banner appears to signed-out visitors when open critical shifts match their filters.
 
-Publishing changes the website copy. The fundraising figures on the homepage describe the 2026 event. Update race dates, shift schedules, and automated email copy separately as part of the season rollover.
+Publishing changes the website copy. The event year also names the event in sign-in, welcome, daily summary and NICA digest emails, the NICA PDF export and the waiver reminder template, such as "2027 Berkeley Omnium"; with no year set they say "Berkeley Omnium". The fundraising figures on the homepage describe the 2026 event. Add the published race weekend to `raceDatesByYear` in [raceDays.js](../src/lib/raceDays.js) when preparing a new season, and mirror the dates in `raceByDate` in [meeting-point.ts](../supabase/functions/_shared/meeting-point.ts) for emails, then redeploy `send-email` and `send-shift-reminders`; a test fails until the two match. Leaders and admins set each race day's meeting place and street address under **Race-day meeting points** on their dashboards; shift pages, calendar files and volunteer emails use it right away. Three other places carry the year and race dates as fixed text: the crawler summary and the race events in the structured data (`application/ld+json`) in [index.html](../index.html), the kids clinic date and its structured-data event in [kids.html](../kids.html) and [KidsClinic.svelte](../src/routes/KidsClinic.svelte), and the kids clinic confirmation email in [submit-kids-clinic-signup](../supabase/functions/submit-kids-clinic-signup/index.ts), which needs a function deploy. The staff contacts directory at `/contacts` stays open until the end of the last race day, set in [contactsAvailability.js](../src/lib/contactsAvailability.js) and [route-boot.js](../public/route-boot.js); move both to the new race weekend. Until a season's dates are added, the shift list works them out from shifts whose name or team says BHRR or BSC (see `deriveRaceDatesByYear` in the same file), and each shift card names its race on its own line. Update shift schedules and automated email copy separately.
+
+## Add a team or club to the volunteer list
+
+Volunteers pick a team or club when they sign up, from `team_club_affiliations`. There is no admin screen for this list. Add a team with a migration like [the Grizzly Peak and San Jose migration](../supabase/migrations/20261207120000_add_grizzly_peak_and_san_jose_clubs.sql): it inserts the names and renumbers `sort_order` so Berkeley Bicycle Club and Cal Cycling stay first and the rest follow alphabetically. Apply it to staging, then production, with `supabase db push`.
 
 ## Sign-in mail rollout
 
-Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600_limit_auth_email_requests.sql) before deploying the two sign-in mail functions. The default mail destination is `https://volunteer.berkeleyomnium.com`. For a separately approved environment, set `AUTH_MAIL_ALLOWED_ORIGINS` to the comma-separated origins approved for that Supabase environment and mirror those destinations in Supabase Auth redirect settings. Production should use HTTPS origins. The organizer waiver link also needs the approved root URL with `?post_login=waiver`. Deploy both functions together. The limit allows three requests per recipient and 120 per channel per 15-minute window. Rehearse public login, self-signup welcome mail, and organizer invitations.
+Apply the [auth mail rate limit migration](../supabase/migrations/20261118000600_limit_auth_email_requests.sql) before deploying the two sign-in mail functions. The default mail destination is `https://volunteer.berkeleyomnium.com`. For a separately approved environment, set `AUTH_MAIL_ALLOWED_ORIGINS` to the comma-separated origins approved for that Supabase environment and mirror those destinations in Supabase Auth redirect settings. A live event whose domain is connected is also accepted at `https://` that hostname (root, or `signup_role` on a public sign-in link) without adding it to `AUTH_MAIL_ALLOWED_ORIGINS`. Connecting the domain already adds it to the Supabase Auth redirect list. A sign-in or welcome link is sent there only while Vercel still reports the hostname verified and pointed at this project. Pointing it somewhere else stops new links. Disconnecting the domain removes it from the Auth redirect list. Production should use HTTPS origins. The organizer waiver link also needs the approved root URL with `?post_login=waiver`. Deploy both functions together. The limit allows three requests per recipient and 120 per channel per 15-minute window. Rehearse public login, self-signup welcome mail, and organizer invitations.
 
 ## Race-day workflow checks
 
 | Role | Rehearsal |
 | --- | --- |
 | Organizer | Import a representative roles CSV, review the public list and fill counts, assign a leader to a domain, and verify the intended notification arrives. See the [CSV format](../CSV_FORMAT.md) and [domain guide](../DOMAINS_USAGE_GUIDE.md). |
-| Volunteer | Open the volunteer list, request a magic link, complete emergency-contact and waiver steps when prompted, sign up, reload My Signups, and cancel a test assignment. Check both roster and capacity after cancellation. |
+| Volunteer | Open the volunteer list, request a magic link, and sign up with an emergency contact and the waiver on the signup form. Check that the confirmation offers a calendar file for a dated shift. Open My Signups, reload, and cancel a test assignment. Check both roster and capacity after cancellation. |
+| Returning volunteer | Open a shift while signed out and request a sign-in link using a test account with a saved profile. Follow the email link, check that the same shift opens with the saved phone number, and confirm the signup. |
+| Administrator who leads a team | Publish the updated `create-leader` function and frontend together. On staging, assign a test administrator to a team, verify its shifts under My Roles, and reopen the admin dashboard. |
+| Event owner invites | Deploy `add-event-owner` with the frontend. On staging, create a draft test event under **Events**, add a test account as its owner without the invitation, check the owner appears, then remove it. |
+| Event template copy | Apply `20261211100000_add_event_template_copy.sql` before the frontend. On staging, create a draft test event with the copy option ticked, check its shift and team counts match Berkeley Omnium's current season, check the public shift list count is unchanged, then delete the test event's shifts, teams and event. |
+| Event waiver editor | Apply `20261211110000_add_save_event_waiver.sql` before the frontend. On staging, open a draft test event from **Events → Manage**, save a waiver twice with different text, check the version rises to 2, and check Berkeley Omnium's event page shows its waiver as read-only. |
+| Event shifts and teams | Frontend only. On staging, open a draft test event from **Events → Manage**, add a team and a shift in it, edit the shift, delete both, and check Berkeley Omnium's event page links to Roles and Domains with no editor. |
+| Event domains | Apply `20261211120000_add_event_domains.sql`, set the `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` and `AUTH_MANAGEMENT_TOKEN` (a Supabase personal access token; Supabase refuses secret names starting with `SUPABASE_`) secrets, then deploy `manage-event-domain`. Connecting adds the domain to the Vercel project; a check marks it connected once Vercel has verified it and its DNS points at Vercel, and only then adds `https://<domain>/**` to Supabase Auth's redirect list. Disconnecting removes both. The function never edits other redirect entries. To rehearse without a real domain, call it with `check` on a test event; to undo by hand, remove the domain in Vercel → Project → Domains and the entry in Supabase → Auth → URL Configuration. |
+| Event volunteer roster | Frontend only. On staging, sign in as a test event's owner, check the Volunteers section lists only confirmed signups for that event, and open the downloaded CSV. |
 | Volunteer leader | Open My Roles, verify the expected roster, and exercise an approved test assignment. Confirm that records outside the leader’s scope are inaccessible. |
 | Clinic and NICA organizer | Submit a clinic fixture with guardian consent, check registration and delivery status, and generate a team roster PDF. Confirm the intended NICA digest configuration with its owner. |
 
@@ -44,6 +58,8 @@ Automatic Vercel Git deployments are paused for `main` and preview branches in [
 3. For database or function changes, record the migration baseline, affected functions and policy changes, and recovery plan. Apply and verify them in an approved test environment first.
 4. Confirm the intended Auth redirects, mail and Slack settings, and active scheduler. Record configuration names and deployment versions in the release notes. Keep credential values in the designated secret store.
 5. After promotion, verify the approved release targets with an authorized smoke check and record the outcome. Use the previous frontend deployment for frontend recovery. For database and function changes, follow the separately reviewed recovery plan.
+
+Apply the [team count migration](../supabase/migrations/20261208000000_add_my_team_volunteer_count.sql) before promoting the shift list that shows it. Without it, the greeting still loads and only the team line is missing.
 
 Apply the [optional assent migration](../supabase/migrations/20261118000200_allow_optional_minor_assent.sql) before promoting its frontend. The updated role form can submit a blank minor signature when guardian consent is complete.
 
@@ -67,6 +83,20 @@ See [Vercel rewrites](../vercel.json), [Supabase function configuration](../supa
 
 The disposable [database rehearsal](../tests/database/migrations.spec.js) verifies schema checkpoints and preservation of a legacy signup and waiver. Run it with `npm test -- tests/database/migrations.spec.js`.
 
+## Public shift name rollout
+
+Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shift_name_sharing.sql) before deploying the frontend. Existing signups start private. An adult can share their first name and last initial for an individual confirmed upcoming shift. After deploying to a test environment, opt in from a synthetic adult signup, check the signed-out shift card and details, and remove the name from My Signups. Verify that a synthetic minor signup offers no sharing control and that cancelling a shared shift removes its name.
+
+## Volunteer analytics rollout
+
+GA4 stream `G-ZYDWGPB1SB` is on in production (since 2026-12-09): the Vercel production environment sets `VITE_VOLUNTEER_ANALYTICS=true`. To turn it off, remove the variable and redeploy (`vercel env rm` needs `--confirm-name`). A first rollout that day was reverted because the stream still had Enhanced Measurement on; it is now off. The Google tag still sends one extra first `page_view` titled "Berkeley Omnium Volunteer Hub" beside the app's "Volunteer Hub" page view. With it on, the site can load the Google tag after opt-in for anonymous visits to the home and shift-browse pages on `https://volunteer.berkeleyomnium.com`. The app sends fixed page URLs and titles without visitor URLs, referrers, or signup details. It stores the visitor’s choice in this browser. Analytics settings lets visitors withdraw consent. Withdrawal deletes the two GA cookies on this host and its parent domains, then reloads the page so the Google tag stops running. [Google consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode) · [Google policy on personally identifiable information](https://support.google.com/analytics/answer/6366371)
+
+Before enabling the production build:
+
+1. In GA4, confirm the measurement ID belongs to this site. Turn off Enhanced Measurement on the stream, including form interactions and history-based page views. Verify Google Signals, advertising personalization, and advertising destinations are off. Confirm the [privacy notice](../src/routes/Privacy.svelte) at `/privacy` still matches these settings, including the data retention period and review how the operator will document and retain consent where required. [Enhanced Measurement](https://support.google.com/analytics/answer/9216061) · [Google EU user consent policy](https://www.google.com/about/company/user-consent-policy/)
+2. Run the [offline analytics checks](../TEST_PLAN.md#volunteer-analytics). In an isolated browser after deployment, inspect the Network panel and cookies before consent, after refusal, after opt-in, and after withdrawal. Verify that the loaded tag sends only intended data, including while navigating into sign-in, signup, and clinic routes. Any `scroll` event, or a `page_view` titled "Berkeley Omnium Volunteer Hub" instead of "Volunteer Hub", means Enhanced Measurement is still on. Use synthetic URLs and inputs.
+3. Confirm the intended page views in the property and verify Global Privacy Control blocks the tag. If the live check fails, remove the enable flag and rebuild.
+
 ## Triage by symptom
 
 | Symptom | First checks |
@@ -78,22 +108,57 @@ The disposable [database rehearsal](../tests/database/migrations.spec.js) verifi
 
 When escalating, include the environment, release commit, affected flow, timestamp with time zone, and a redacted description of the observed outcome.
 
+Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intended frontend origin and that Supabase Auth allows the full callback URL. A live event with a connected domain does not need an entry in that setting. New links to it are sent only while Vercel still reports the hostname pointed at this project. Open that frontend before rehearsing sign-in. A successful email request or generated link can still point to a deployment that no longer serves the app.
+
 ## Notification monitoring
 
-Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded.
+Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
 
-Assign the NICA scheduler alert to a repository maintainer who receives failed workflow notifications. The scheduled job flags gaps longer than 45 minutes on the next run and keeps delivery results separate from scheduler freshness. Confirm notification routing using an approved environment. Run this check from a separate scheduler with read access to the repository's Actions metadata. Route a nonzero exit to the maintainer. The check also works from an authenticated terminal.
+Run the NICA status check from an authenticated terminal or a scheduler separate from GitHub Actions. It needs GitHub read access and uses workflow metadata to check when the last scheduled run started and whether the digest request step passed.
 
 ```sh
-set -o pipefail
-gh run list --repo paulhainsworth/volunteer --workflow nica-coach-digest-cron.yml \
-  --branch main --event schedule --limit 1 --json databaseId,createdAt \
-  | python3 scripts/check-nica-schedule.py --latest
+python3 scripts/check-nica-schedule.py --monitor paulhainsworth/volunteer
 ```
 
-The check fails when scheduled history is missing or the most recent run is more than 45 minutes old. Use it during periods when the digest is expected to run.
+Route a nonzero exit to the repository maintainer. The check reports missing history, runs more than 45 minutes old, and completed runs whose digest request step failed or was skipped. A recent pending run reports its status. A successful request step can include an intentional no-send outside the delivery window. Use the workflow's redacted delivery counts to confirm sends.
 
-Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history. For clinic receipts, use the [24-hour confirmation count](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) in the approved database and correlate unrecorded confirmations with the function's redacted delivery errors. The query excludes the latest five minutes while delivery may still be in progress. Review counts and timestamps in any escalation.
+### Identify the active schedulers
+
+Before changing the NICA schedule, connect to the approved Supabase database with a database role that can see all pg_cron jobs. Run the read-only [scheduler inventory](../scripts/sql/CHECK_NOTIFICATION_SCHEDULERS.sql) in the authenticated `psql` session.
+
+```sql
+\i scripts/sql/CHECK_NOTIFICATION_SCHEDULERS.sql
+```
+
+The report shows installed and active job counts for the NICA digest, daily admin summary, and shift reminders. It reports the last start and success and failure counts from the past 48 hours when run history is available. If a job has no row in the history section, it has no visible runs in that window. A successful database job can mean that it queued an HTTP request. Confirm the digest result from the redacted delivery counts, and use the GitHub metadata check above to verify the other scheduler.
+
+If you select database cron for NICA, confirm `pg_cron`, `pg_net`, and Supabase Vault are available before running the [alternate setup](../scripts/sql/SETUP_NICA_COACH_DIGEST_CRON.sql). The setup checks for exactly one nonblank Vault entry for the project URL and one for the service-role key before registering the job. Re-run the inventory after registration to verify that one database job is active.
+
+The NICA digest, daily admin summary, and shift reminders require the project’s configured `SUPABASE_SERVICE_ROLE_KEY` in the Authorization Bearer header. Before deploying these functions, confirm that each active scheduler uses the matching key. During rollout, verify an authorized run with test recipients and confirm that a request with no credentials returns HTTP 401.
+
+### Run the monitor locally on macOS
+
+Sign in to the GitHub CLI on the Mac, then install the LaunchAgent from the repository root. Use the same install command to update it. The check runs at login and every 15 minutes while the Mac is awake.
+
+```sh
+python3 scripts/setup-nica-monitor-local.py install
+python3 scripts/setup-nica-monitor-local.py status
+python3 scripts/setup-nica-monitor-local.py stop
+```
+
+Run `status` to confirm the Mac monitor is still checking GitHub. The command exits successfully when launchd has loaded the monitor and the last check is at most 30 minutes old. Read the printed `OK` or `ALERT` for the result of that check, including any GitHub schedule delay or digest request failure.
+
+[The local runner](../scripts/run-nica-monitor-local.sh) saves the latest check and alert under `~/Library/Application Support/Volunteer Hub/NICA Monitor`. It requests a desktop notification when a schedule delay, digest request failure, or GitHub metadata problem first appears. Repeated checks of the same problem stay quiet until that problem clears. Stopping and updating the monitor preserve the records. The first check after upgrading from an older version can repeat an existing alert.
+
+Assign delivery follow-up to the event's communications owner. Check NICA workflow delivery counts and the admin summary job history.
+
+Run `python3 scripts/check-clinic-confirmations.py` with a `psql` connection configured for the approved database. The [read-only report](../scripts/sql/CHECK_CLINIC_CONFIRMATION_DELIVERY.sql) counts registrations in the last 24 hours and gives the most recent five minutes for delivery to finish. The check exits 0 when every registration in that window has a recorded confirmation, 1 when any confirmation is unrecorded, or 2 when counts cannot be verified. Route nonzero results to the communications owner. Correlate unrecorded confirmations with the function's redacted delivery errors before resending.
+
+## Delivery alerts
+
+An hourly check emails the operator when hosted mail goes missing. It reports a daily admin summary or NICA digest not sent by 10 a.m. Pacific, kids clinic registrations without a confirmation email after 30 minutes, and a missing, paused or failing scheduler job for any scheduled email that is switched on in Communications. Each problem is emailed once per Pacific day while it lasts. Messages carry counts and dates only, never volunteer addresses or links.
+
+To roll it out, apply migration `20261208170000`, set the `ALERT_EMAIL` secret on the Supabase project (comma-separated addresses; keep them out of the repository), deploy `send-delivery-alerts`, then run [SETUP_DELIVERY_ALERT_CRON.sql](../scripts/sql/SETUP_DELIVERY_ALERT_CRON.sql). To confirm delivery, call the function with `{"test": true}` using the service role; it emails what is open now without marking anything as reported. The check runs on the same pg_cron as the jobs it watches, so a stop of pg_cron itself also stops the alerts; the [NICA status check](#notification-monitoring) covers the GitHub-scheduled digest separately.
 
 ## Shift reminder rollout
 
@@ -102,6 +167,10 @@ Apply the [shift reminder migration](../supabase/migrations/20261130000000_add_s
 ## Shift hand-off rollout
 
 Apply the [shift hand-off migration](../supabase/migrations/20261130000100_add_shift_handoffs.sql) after the shift reminder migration. It adds `shift_handoffs`, the create, cancel, look-up, and accept functions, and the `handoff_invite` and `handoff_accepted` branches of `claim_volunteer_mail`. Redeploy `send-email` for the new templates, then promote the frontend with the `/handoff/:id` route. Acceptance cancels the giver's signup and confirms the recipient in one transaction, and requires the recipient to sign in with the invited address and hold a waiver that covers the shift date. To rehearse, offer a test shift from one fixture account to another, accept it after signing the waiver, and confirm the roster and both emails.
+
+## Cancellation notice recipients
+
+When a volunteer cancels, the role's leader gets one email with every account that has the admin role blind-copied, so the leader doesn't see their addresses. A role with no leader sends it to the admins directly. Apply migration `20261208140000` and redeploy `send-email` together.
 
 ## Generic email rollout
 

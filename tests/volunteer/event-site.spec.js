@@ -1,0 +1,404 @@
+// @covers src/App.svelte
+// @covers src/lib/siteEvent.js
+// @covers src/lib/stores/waiver.js
+// @covers src/lib/utils/downloadRoleCalendar.js
+// @covers src/routes/volunteer/MySignups.svelte
+// @covers src/routes/volunteer/SignWaiver.svelte
+// @covers src/routes/events/EventShiftList.svelte
+// @covers src/routes/volunteer/Signup.svelte
+import { readFile } from 'node:fs/promises';
+import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
+
+// An event's own domain, simulated with the development-only address override.
+const clubHost = 'volunteer.club.example';
+const club = { id: '00000000-0000-4000-8000-0000000000c6', name: 'Club Crit 2027', status: 'live' };
+const shifts = [
+  { id: '00000000-0000-4000-8000-0000000000a1', name: 'Start marshal', description: 'Hold the start line.', event_date: '2027-06-05', completion_month: null, start_time: '08:00:00', end_time: '10:00:00', location: 'Start line', positions_total: 3 },
+  { id: '00000000-0000-4000-8000-0000000000a2', name: 'Finish judge', description: null, event_date: '2027-06-05', completion_month: null, start_time: '10:00:00', end_time: '12:00:00', location: null, positions_total: 1 },
+];
+
+async function openAs(page, host, path = '/') {
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), host);
+  await page.goto(path);
+}
+
+function handleClubEvent(backend, status) {
+  const seen = { domain: 0, id: 0 };
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      expect(url.searchParams.get('select')).toContain('status');
+      seen.domain += 1;
+      return { body: [{ ...club, status }] };
+    }
+    expect(seen.domain, 'a status lookup follows the domain lookup').toBeGreaterThan(0);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    seen.id += 1;
+    return { body: [{ ...club, status }] };
+  });
+  return {
+    expectLookups() {
+      expect(seen.domain, 'the page resolves the event by its domain').toBeGreaterThan(0);
+      expect(seen.id, 'the page reads the event status by id').toBeGreaterThan(0);
+    },
+  };
+}
+
+test('an event’s own domain shows its name, its shifts with open spots, and no Berkeley Omnium pages', async ({ page, backend }) => {
+  const clubEvent = handleClubEvent(backend, 'live');
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: shifts };
+  });
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', (request) => {
+    expect(request.postDataJSON()).toEqual({ role_ids: shifts.map((shift) => shift.id) });
+    return { body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }] };
+  });
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle('Club Crit 2027 Volunteers');
+  await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
+
+  const start = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Start marshal' }) });
+  await expect(start.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(start.getByText('Hold the start line.')).toBeVisible();
+  await expect(start.getByRole('link', { name: 'Sign up for Start marshal' })).toHaveAttribute('href', `#/signup/${shifts[0].id}`);
+  clubEvent.expectLookups();
+  const finish = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Finish judge' }) });
+  await expect(finish.getByText('Full')).toBeVisible();
+  await expect(finish.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  await expect(page.getByRole('img', { name: 'Berkeley Bicycle Club' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Board of Directors' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Sign In' })).toBeVisible();
+
+  // Berkeley Omnium's pages aren't served here: the job guides and admin fall back to the shift list.
+  for (const path of ['/#/roles', '/#/admin', '/#/kids']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
+  }
+});
+
+test('a draft event lists its shifts without a signup link', async ({ page, backend }) => {
+  const clubEvent = handleClubEvent(backend, 'draft');
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: shifts };
+  });
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
+  const start = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Start marshal' }) });
+  await expect(start.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+  clubEvent.expectLookups();
+});
+
+test('coming back to the shift list follows a status change', async ({ page, backend }) => {
+  let published = 'live';
+  let resolvedDomain = false;
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      resolvedDomain = true;
+      return { body: [{ ...club, status: published }] };
+    }
+    expect(resolvedDomain, 'a status lookup follows the domain lookup').toBe(true);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    return { body: [{ ...club, status: published }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+
+  published = 'draft';
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  published = 'live';
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+});
+
+test('a failed status refresh hides signup', async ({ page, backend }) => {
+  let statusFails = false;
+  let resolvedDomain = false;
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      resolvedDomain = true;
+      return { body: [{ ...club, status: 'live' }] };
+    }
+    expect(resolvedDomain, 'a status lookup follows the domain lookup').toBe(true);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    if (statusFails) return { status: 500, body: { message: 'The status read failed.' } };
+    return { body: [{ ...club, status: 'live' }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+
+  statusFails = true;
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  statusFails = false;
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+});
+
+test('an older status read does not cover a newer one', async ({ page, backend }) => {
+  let published = 'live';
+  let resolvedDomain = false;
+  let idReads = 0;
+  let heldStatus = null;
+  let releaseOlderRead = () => {};
+  const olderRead = new Promise((resolve) => { releaseOlderRead = resolve; });
+  backend.handle('GET', '/rest/v1/events', async (_request, url) => {
+    if (url.searchParams.has('domain')) {
+      expect(url.searchParams.get('domain')).toBe(`eq.${clubHost}`);
+      resolvedDomain = true;
+      return { body: [{ ...club, status: 'live' }] };
+    }
+    expect(resolvedDomain, 'a status lookup follows the domain lookup').toBe(true);
+    expect(url.searchParams.get('id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.get('select')).toContain('status');
+    idReads += 1;
+    // The first return's status read stays in flight. A later read can finish first.
+    if (idReads === 2) {
+      const mine = published;
+      await olderRead;
+      heldStatus = mine;
+      return { body: [{ ...club, status: mine }] };
+    }
+    return { body: [{ ...club, status: published }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({
+    body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }],
+  }));
+
+  await openAs(page, clubHost);
+  await expect(page.getByRole('link', { name: 'Sign up for Start marshal' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack({ waitUntil: 'commit' });
+  await expect.poll(() => idReads).toBe(2);
+  published = 'draft';
+
+  await page.getByRole('link', { name: 'Sign In' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In', level: 1 })).toBeVisible();
+  await page.goBack({ waitUntil: 'commit' });
+  await expect(page.getByText('2 of 3 spots open')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+
+  const staleResponse = page.waitForResponse((response) => (
+    response.url().includes('/rest/v1/events') && response.request().method() === 'GET'
+  ));
+  releaseOlderRead();
+  await staleResponse;
+  expect(heldStatus).toBe('live');
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  await expect(page.getByRole('link', { name: /Sign up/ })).toHaveCount(0);
+});
+
+test('an address with no live event says so and loads no shifts', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/events', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+  await openAs(page, 'volunteer.unknown.example');
+  await expect(page.getByRole('heading', { name: 'This event isn’t open yet' })).toBeVisible();
+  expect(backend.calls('GET', '/rest/v1/volunteer_roles')).toBe(0);
+});
+
+// A copied Berkeley Omnium race-day shift: the date is a published Omnium race day, so
+// Berkeley Omnium's site would add its check-in, BART place and the other race day.
+const copiedMarshal = {
+  ...role,
+  id: '00000000-0000-4000-8000-0000000000b1',
+  name: 'Course marshal',
+  description: 'Stand at the corner.',
+  event_date: '2027-04-17',
+  location: 'Corner 3',
+};
+const copiedRegistration = {
+  ...role,
+  id: '00000000-0000-4000-8000-0000000000b2',
+  name: 'Registration',
+  description: 'Hand out packets.',
+  event_date: '2027-04-17',
+  location: 'Packet pickup',
+};
+
+function copiedShifts(backend) {
+  const shifts = [copiedMarshal, copiedRegistration];
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.has('id')
+      ? shifts.find((shift) => url.searchParams.get('id') === `eq.${shift.id}`)
+      : shifts,
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('GET', '/rest/v1/waiver_settings', { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' });
+}
+
+test('an event’s signup page and My Signups leave out Berkeley Omnium race days, BART and meeting points @smoke', async ({ page, backend }) => {
+  // The copied shift is a 2027 race day. Freeze before that day so My Signups keeps it upcoming.
+  await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
+  copiedShifts(backend);
+  await openAs(page, clubHost, `/#/signup/${copiedMarshal.id}`);
+  await expect(page.getByRole('heading', { name: 'Course marshal', level: 2 })).toBeVisible();
+  await expect(page.getByText('Corner 3')).toBeVisible();
+  await expect(page.getByText('Stand at the corner.')).toBeVisible();
+  await expect(page.getByText(/Orinda|BART|Three Bears|Check in|Where to meet|Berkeley Streets/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Duties, time commitment, and required checks' })).toHaveCount(0);
+  expect(backend.calls('GET', '/rest/v1/race_meeting_points')).toBe(0);
+
+  await page.goto(`/#/signup/${copiedRegistration.id}`);
+  await expect(page.getByRole('heading', { name: 'Registration', level: 2 })).toBeVisible();
+  await expect(page.getByText('Packet pickup')).toBeVisible();
+  await expect(page.getByText(/Orinda|BART|East Lot/)).toHaveCount(0);
+
+  // A stored session: this clock is frozen in 2027, which would expire a magic-link token
+  // built outside the page. The magic-link return is covered below. Set the session before
+  // a reload so the app reads it on startup. A hash-only goto would not.
+  backend.reply('GET', '/auth/v1/user', user);
+  backend.reply('POST', ownProfile, profile);
+  backend.reply('POST', emergencyContacts, []);
+  backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  replyEventWaiverCurrent(backend, club.id);
+  backend.reply('GET', '/rest/v1/signups', [
+    { id: 'copied-signup', role_id: copiedMarshal.id, status: 'confirmed', role: copiedMarshal },
+  ]);
+  backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
+  await page.evaluate((person) => {
+    // Build the expiry from the frozen page clock, or the session looks expired and a refresh starts.
+    const expiry = Math.floor(Date.now() / 1000) + 3600;
+    const claims = btoa(JSON.stringify({ sub: person.id, exp: expiry }))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '');
+    localStorage.setItem('sb-volunteer-test-auth-token', JSON.stringify({
+      access_token: `eyJhbGciOiJIUzI1NiJ9.${claims}.c3ludGhldGlj`,
+      refresh_token: 'fixture-refresh-token',
+      expires_at: expiry,
+      expires_in: 3600,
+      token_type: 'bearer',
+      user: person,
+    }));
+  }, user);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+  await page.goto('/#/my-signups');
+  await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
+  const card = page.locator('.signup-card', { has: page.getByRole('heading', { name: 'Course marshal' }) });
+  await expect(card.getByText('Stand at the corner.')).toBeVisible();
+  await expect(card.getByRole('link', { name: /What this job involves/ })).toHaveCount(0);
+  await expect(card.getByText(/Orinda|BART|Meet at|Where to meet|Berkeley/)).toHaveCount(0);
+
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Add to Calendar' }).click();
+  const ics = await readFile(await (await download).path(), 'utf8');
+  expect(ics).toContain('LOCATION:Corner 3');
+  expect(ics).not.toContain('Meet at');
+  expect(ics).not.toMatch(/Orinda|BART/);
+
+  await page.goto(`/#/signup/${copiedMarshal.id}`);
+  await expect(page.getByRole('heading', { name: "You're signed up!" })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Berkeley Streets Criterium|other race day/ })).toHaveCount(0);
+  await expect(page.getByText(/Orinda|BART|Check in/)).toHaveCount(0);
+});
+
+test('Berkeley Omnium’s own address never looks up an event by domain', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/events', []);
+  backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));
+  backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
+  await page.goto('/');
+  await expect(page.getByRole('img', { name: 'Berkeley Bicycle Club' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Board of Directors' })).toBeVisible();
+  expect(backend.calls('GET', '/rest/v1/events')).toBe(0);
+});
+
+test('a volunteer on an event domain signs that event’s waiver', async ({ page, backend }) => {
+  const signEventWaiver = '/rest/v1/rpc/sign_event_waiver';
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+
+  replyEventWaiverCurrent(backend, club.id, false);
+  backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    expect(url.searchParams.has('id')).toBe(false);
+    return { body: { waiver_text: 'Club Crit waiver for marshals.', version: 4 } };
+  });
+  backend.handle('POST', signEventWaiver, (request) => {
+    expect(request.postDataJSON()).toEqual({
+      p_event_id: club.id,
+      p_consent: { version: 4, is_minor: false, signature_name: 'Test Volunteer' },
+    });
+    replyEventWaiverCurrent(backend, club.id, true);
+    return { body: '00000000-0000-4000-8000-0000000000e1' };
+  });
+
+  await page.goto('/#/volunteer/waiver?return=%2Fmy-signups');
+  await expect(page.getByRole('heading', { name: 'Sign the volunteer waiver' })).toBeVisible();
+  await expect(page.getByText('You need to sign the Club Crit 2027 waiver before taking a shift.')).toBeVisible();
+  await expect(page.getByText('Club Crit waiver for marshals.')).toBeVisible();
+  await expect(page.getByText('Synthetic waiver terms')).toHaveCount(0);
+  await page.getByLabel('I am 18 or older today').check();
+  await page.getByRole('checkbox', { name: /I have read/i }).check();
+  await page.getByRole('button', { name: 'Sign waiver', exact: true }).click();
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  expect(backend.calls('POST', signEventWaiver)).toBe(1);
+  expect(backend.calls('POST', '/rest/v1/rpc/sign_volunteer_waiver')).toBe(0);
+});
+
+test('a magic-link sign-in on an event domain opens My shifts', async ({ page, backend }) => {
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
+});
+
+test('a magic-link sign-in for a shift on an event domain opens that shift', async ({ page, backend }) => {
+  const shift = shifts[0];
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.has('id') ? shift : [shift],
+  }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { search: `?signup_role=${shift.id}`, eventId: club.id });
+  await expect(page).toHaveURL(new RegExp(`#/signup/${shift.id}$`));
+  await expect(page.getByRole('heading', { name: shift.name })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
+});

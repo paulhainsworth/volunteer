@@ -282,11 +282,13 @@
     color: var(--primary-color);
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
-  .share-btn:hover {
-    background: rgba(0, 123, 255, 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    .share-btn:hover {
+      background: rgba(0, 123, 255, 0.08);
+    }
   }
 
   .view-all {
@@ -430,8 +432,10 @@
     color: white;
   }
 
-  .btn-primary:hover {
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      transform: translateY(-1px);
+    }
   }
 
   .btn-secondary {

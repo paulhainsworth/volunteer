@@ -110,6 +110,8 @@
 
 {#if $pendingConfirmation}
   {@const request = $pendingConfirmation}
+  <!-- A new request mounts a new dialog, which opens itself; reusing a closed one would stay hidden. -->
+  {#key request}
   <dialog
     class="confirm-dialog"
     aria-labelledby="confirm-dialog-title"
@@ -126,6 +128,7 @@
       <button value="confirm" class="confirm-ok" class:destructive={request.destructive}>{request.confirmLabel}</button>
     </form>
   </dialog>
+  {/key}
 {/if}
 
 <style>
@@ -180,8 +183,10 @@
     line-height: 1;
   }
 
-  .toast-close:hover {
-    background: rgb(0 0 0 / 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    .toast-close:hover {
+      background: rgb(0 0 0 / 0.08);
+    }
   }
 
   .toast-close:focus-visible,

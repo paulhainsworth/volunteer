@@ -33,6 +33,19 @@ for (const emailSent of [true, false]) {
   });
 }
 
+test('the club logo stays readable in both themes', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  await page.goto('/#/kids');
+  const logo = page.locator('.footer-bbc');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveCSS('filter', 'brightness(0) invert(1)');
+
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(logo).toHaveCSS('filter', 'none');
+});
+
 test('keeps registration available for retry after a rejected submission', async ({ page, backend }) => {
   backend.reply('POST', endpoint, { error: 'Fixture registration unavailable' }, 503);
   await fillRegistration(page);

@@ -1,32 +1,68 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
+  import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
+  import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
+  import { tick } from 'svelte';
+  import { get } from 'svelte/store';
+  import { siteEvent } from '../../lib/siteEvent';
   import { roles } from '../../lib/stores/roles';
   import { signups } from '../../lib/stores/signups';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
+  import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
+  import OpenShiftList from '../../lib/components/OpenShiftList.svelte';
+  import SignupNextSteps from '../../lib/components/SignupNextSteps.svelte';
+  import { deriveRaceDatesByYear, raceEventDay } from '../../lib/raceDays';
+  import { loadMeetingPoints, meetingPointFor, meetingPointLabel, meetingPoints } from '../../lib/meetingPoints';
+  import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
+  import { descriptionParagraphs } from '../../lib/descriptionText';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { formatTimeRange, calculateDuration, formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
+  import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
+  import { supabasePublic } from '../../lib/supabasePublic';
+  import { supabase } from '../../lib/supabaseClient';
+  import { jobGuide } from '../../lib/jobGuides';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
+  import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
+
+  // Race-day meeting points belong to Berkeley Omnium. Another event's site leaves them out.
+  if (get(siteEvent).isOmnium) loadMeetingPoints();
 
   export let params = {};
 
   let loading = true;
   let error = '';
   let role = null;
+  let publicNames = [];
+  let leaderName = '';
+  let staffNames = [];
+  let staffKey = '';
   let phone = '';
   let waiverText = '';
+  let waiverVersion = null;
   let waiverAgreed = false;
   let signatureName = '';
   let minorAssent = '';
   let submitting = false;
-  let success = false;
+  let confirmedSignupId = null;
   let needsWaiver = false;
   let isAuthenticated = false;
   let hasLoadedUserData = false;
   let loadingUserData = false;
   let alreadySignedUp = false;
+  let existingSignupId = null;
+  let otherShifts = [];
+  let otherShiftsLoaded = false;
+  // Every shift in the list, used to work out race dates for a season without published ones.
+  let allShifts = [];
+  // Shifts the signed-in volunteer already holds stay out of the open shift list.
+  let heldRoleIds = new Set();
+  let shiftLoad = 0;
+  const OTHER_SHIFT_LIMIT = 8;
 
   // Guest signup (same flow as Volunteer Hub “Sign Up” → PII modal)
   let guestForm = {
@@ -43,6 +79,15 @@
   let guestInvalidField = '';
   let awaitingVerification = false;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  // Emergency contact for a signed-in volunteer whose profile has none yet.
+  let emergencyName = '';
+  let emergencyPhone = '';
+  let emergencyRelationship = '';
+  // A profile that hasn't loaded is not treated as missing a contact, so a saved one is never overwritten.
+  // Matches the server rule: a self-signup needs both a contact name and phone.
+  $: needsEmergencyContact = isAuthenticated && !!$auth.profile &&
+    !($auth.profile.emergency_contact_name?.trim() && $auth.profile.emergency_contact_phone?.trim());
 
   // Consent for the signed-in confirmation step
   let isMinor = false;
@@ -61,18 +106,37 @@
     return match ? match[0] : raw;
   })();
 
+  function clearShiftConsent() {
+    waiverAgreed = false;
+    isMinor = false;
+    parentGuardianName = '';
+    parentGuardianEmail = '';
+    parentGuardianPhone = '';
+    parentSignatureName = '';
+    minorAssent = '';
+    signatureName = '';
+    waiverText = '';
+    waiverVersion = null;
+    needsWaiver = false;
+  }
+
   async function loadAuthenticatedData() {
+    const token = shiftLoad;
     loadingUserData = true;
 
     try {
       const status = await waiverStore.checkWaiverStatus(roleId);
+      if (token !== shiftLoad) return;
       needsWaiver = status.needsToSign;
 
       if (needsWaiver) {
-        const currentWaiver = await waiverStore.fetchCurrentWaiver();
+        const currentWaiver = await waiverStore.fetchCurrentWaiver(role?.event_id);
+        if (token !== shiftLoad) return;
         waiverText = currentWaiver.waiver_text;
+        waiverVersion = currentWaiver.version;
       } else {
         waiverText = '';
+        waiverVersion = null;
       }
 
       phone = $auth.profile?.phone || '';
@@ -82,56 +146,117 @@
 
       hasLoadedUserData = true;
     } catch (err) {
+      if (token !== shiftLoad) return;
       error = err.message || 'Unable to prepare signup form.';
       hasLoadedUserData = false;
     } finally {
-      loadingUserData = false;
+      if (token === shiftLoad) loadingUserData = false;
     }
   }
 
-  onMount(async () => {
-    isAuthenticated = !!$auth.user;
+  // The signup route reuses this component when the shift id changes, so reload on roleId.
+  async function loadShiftPage(id) {
+    const token = ++shiftLoad;
+    loading = true;
+    error = '';
+    confirmedSignupId = null;
+    publicNames = [];
+    leaderName = '';
+    staffNames = [];
+    staffKey = '';
+    awaitingVerification = false;
+    alreadySignedUp = false;
+    existingSignupId = null;
+    submitting = false;
+    hasLoadedUserData = false;
+    clearShiftConsent();
 
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roleId)) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      role = null;
       error = "That link isn't a shift.";
       loading = false;
       return;
     }
 
     try {
-      role = await roles.fetchRole(roleId);
+      const next = await roles.fetchRole(id);
+      if (token !== shiftLoad) return;
+      role = next;
+      void fetchPublicShiftNames([next]).then((names) => {
+        if (token === shiftLoad) publicNames = names.get(id) ?? [];
+      }).catch(() => {});
+      void fetchPublicShiftLeaders([next]).then((names) => {
+        if (token === shiftLoad) leaderName = names.get(id)?.[0] || '';
+      }).catch(() => {});
 
       if (!$auth.user) {
         affiliations.fetchAffiliations().catch(() => {});
       }
 
-      if (isAuthenticated && $auth.user) {
+      if ($auth.user) {
         await loadAuthenticatedData();
+        if (token !== shiftLoad) return;
         const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-        alreadySignedUp = mySignups.some((s) => s.role_id === roleId || s.role?.id === roleId);
+        heldRoleIds = new Set(mySignups.map((s) => s.role_id));
+        existingSignupId = mySignups.find((s) => s.role_id === id || s.role?.id === id)?.id ?? null;
+        alreadySignedUp = !!existingSignupId;
       }
+      loadOtherShifts(next, token);
     } catch (err) {
+      if (token !== shiftLoad) return;
+      role = null;
       const missing = err?.code === 'PGRST116' || /invalid input syntax for type uuid/i.test(err?.message || '');
       error = missing ? "That link isn't a shift." : 'Could not load this shift.';
     } finally {
+      if (token !== shiftLoad) return;
       loading = false;
+      if (typeof window !== 'undefined') window.scrollTo(0, 0);
       // If URL had extra text appended (e.g. from share dialog), clean it so future shares work
-      if (role && typeof window !== 'undefined' && params.id !== roleId) {
-        const cleanHash = `#/signup/${roleId}`;
+      if (role && params.id !== id) {
+        const cleanHash = `#/signup/${id}`;
         if (window.location.hash !== cleanHash) {
           window.history.replaceState(null, '', window.location.pathname + window.location.search + cleanHash);
         }
       }
     }
-  });
+  }
+
+  $: if (roleId) loadShiftPage(roleId);
+
+  async function loadStaffNames(shift, userId) {
+    try {
+      const names = await fetchStaffShiftRoster([shift]);
+      if (userId === $auth.user?.id && shift.id === role?.id) staffNames = names.get(shift.id) ?? [];
+    } catch {
+      if (userId === $auth.user?.id && shift.id === role?.id) staffNames = [];
+    }
+  }
+
+  // Auth can finish after the shift, so ask once the viewer is allowed to see the roster.
+  $: {
+    const userId = $auth.user?.id;
+    const key = role && isShiftStaff($auth.profile) ? `${userId}:${role.id}:${role.positions_filled}` : '';
+    if (key && key !== staffKey) {
+      staffKey = key;
+      void loadStaffNames(role, userId);
+    } else if (!key && staffKey) {
+      staffKey = '';
+      staffNames = [];
+    }
+  }
+
+  $: shownNames = staffNames.length ? staffNames : publicNames;
 
   $: isAuthenticated = !!$auth.user;
 
-  $: if (isAuthenticated && role && !hasLoadedUserData && !loadingUserData && $auth.user) {
+  // A shift load already fetches this. Skip the overlap so a slow response cannot replace the waiver on screen.
+  $: if (isAuthenticated && role && !hasLoadedUserData && !loadingUserData && !loading && $auth.user) {
     (async () => {
       await loadAuthenticatedData();
       const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-      alreadySignedUp = mySignups.some((s) => s.role_id === roleId || s.role?.id === roleId);
+      heldRoleIds = new Set(mySignups.map((s) => s.role_id));
+      existingSignupId = mySignups.find((s) => s.role_id === roleId || s.role?.id === roleId)?.id ?? null;
+      alreadySignedUp = !!existingSignupId;
     })();
   }
 
@@ -144,6 +269,85 @@
     phone = '';
     minorAssent = '';
   }
+
+  function spotsOpen(shift) {
+    return Math.max(0, (Number(shift.positions_total) || 0) - (Number(shift.positions_filled) || 0));
+  }
+
+  function compareOtherShifts(currentDay) {
+    return (a, b) => {
+      const aSame = currentDay && String(a.event_date || '').slice(0, 10) === currentDay ? 0 : 1;
+      const bSame = currentDay && String(b.event_date || '').slice(0, 10) === currentDay ? 0 : 1;
+      if (aSame !== bSame) return aSame - bSame;
+      const timeCompare = getRoleScheduleSortTime(a) - getRoleScheduleSortTime(b);
+      if (timeCompare !== 0) return timeCompare;
+      const startCompare = (a.start_time || '').localeCompare(b.start_time || '');
+      if (startCompare !== 0) return startCompare;
+      return (a.name || '').localeCompare(b.name || '');
+    };
+  }
+
+  function groupOtherShifts(shifts) {
+    const groups = [];
+    for (const shift of shifts) {
+      const key = shift.event_date
+        ? String(shift.event_date).slice(0, 10)
+        : (shift.completion_month ? `month:${shift.completion_month}` : 'flexible');
+      const last = groups[groups.length - 1];
+      if (last && last.key === key) last.shifts.push(shift);
+      else groups.push({ key, label: formatRoleScheduleDate(shift, 'long'), shifts: [shift] });
+    }
+    return groups;
+  }
+
+  async function loadOtherShifts(current, token) {
+    otherShiftsLoaded = false;
+    try {
+      const { data, error: listError } = await supabasePublic
+        .from('volunteer_roles')
+        .select('id, name, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
+        .eq('event_id', get(siteEvent).id)
+        .order('event_date', { ascending: true, nullsFirst: false })
+        .order('start_time', { ascending: true, nullsFirst: false });
+      if (token !== shiftLoad) return;
+      if (listError || !Array.isArray(data)) {
+        otherShifts = [];
+        return;
+      }
+      allShifts = data;
+      const others = data.filter((shift) => shift.id !== current.id);
+      const counts = {};
+      if (others.length > 0) {
+        const { data: countRows } = await supabasePublic.rpc('get_confirmed_signup_counts', {
+          role_ids: others.map((shift) => shift.id)
+        });
+        if (token !== shiftLoad) return;
+        for (const row of countRows || []) counts[row.role_id] = Number(row.cnt) || 0;
+      }
+      const currentDay = current.event_date ? String(current.event_date).slice(0, 10) : '';
+      otherShifts = others
+        .map((shift) => ({ ...shift, positions_filled: counts[shift.id] ?? 0 }))
+        .filter((shift) => spotsOpen(shift) > 0 && !isRoleScheduleInPast(shift))
+        .toSorted(compareOtherShifts(currentDay))
+        .slice(0, OTHER_SHIFT_LIMIT);
+    } catch {
+      if (token !== shiftLoad) return;
+      otherShifts = [];
+    } finally {
+      if (token === shiftLoad) otherShiftsLoaded = true;
+    }
+  }
+
+  function scrollToOtherShifts() {
+    document.getElementById('other-shifts')?.scrollIntoView({ block: 'start' });
+  }
+
+  $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
+  $: eventDay = role && $siteEvent.isOmnium ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
+  $: meetAt = role && $siteEvent.isOmnium ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
+  // When the shift is at the registration spot, "Check in" only needs to say registration.
+  $: checkIn = meetingPointLabel(meetAt, role?.location);
+  $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
 
   function firstGuestIssue() {
     const f = guestForm;
@@ -211,6 +415,16 @@
       return;
     }
 
+    if (!profile) {
+      error = "Your profile didn't load. Refresh the page and try again.";
+      return;
+    }
+
+    if (needsEmergencyContact && (!emergencyName.trim() || !emergencyPhone.trim())) {
+      error = 'Enter an emergency contact name and phone';
+      return;
+    }
+
     if ((needsWaiver || showWaiverForDemo) && !waiverAgreed) {
       error = 'You must agree to the waiver to continue';
       return;
@@ -242,10 +456,28 @@
     }
 
     submitting = true;
+    const submittedRoleId = roleId;
+    const submittedShift = shiftLoad;
 
     try {
+      if (needsEmergencyContact) {
+        const { error: contactError } = await supabase
+          .from('profiles')
+          .update({
+            emergency_contact_name: emergencyName.trim(),
+            emergency_contact_phone: emergencyPhone.trim(),
+            emergency_contact_relationship: emergencyRelationship || null
+          })
+          .eq('id', user.id)
+          .select('id')
+          .single();
+        // .single() fails when no row was updated, so a seat is never confirmed without a saved contact.
+        if (contactError) throw new Error('Your emergency contact could not be saved. Try again.');
+        await auth.hydrateFromSession();
+      }
+
       const consent = needsWaiver ? {
-        version: $waiverStore.version,
+        version: waiverVersion,
         signature_name: isMinor ? minorAssent.trim() || null : signatureName,
         is_minor: isMinor,
         parent_guardian_name: isMinor ? parentGuardianName : null,
@@ -253,23 +485,22 @@
         parent_guardian_phone: isMinor ? parentGuardianPhone : null,
         parent_signature_name: isMinor ? parentSignatureName : null
       } : null;
-      const { created } = await signups.confirmSignup(roleId, phone, consent);
+      const { signup, created } = await signups.confirmSignup(submittedRoleId, phone, consent);
       if (created) {
-        sendGuestWelcomeEmail(user.id, roleId, user.email, profile?.first_name)
+        sendGuestWelcomeEmail(user.id, submittedRoleId, user.email, profile?.first_name)
           .catch((err) => console.error('Welcome email failed:', err));
-        sendVolunteerNotification('confirmation', roleId).catch((err) => console.error('Confirmation email failed:', err));
+        sendVolunteerNotification('confirmation', submittedRoleId).catch((err) => console.error('Confirmation email failed:', err));
         if (isMinor && parentGuardianEmail.trim()) {
-          sendVolunteerNotification('guardian_signup', roleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
+          sendVolunteerNotification('guardian_signup', submittedRoleId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
         }
       }
 
-      success = true;
-
-      // Redirect to my signups after a moment
-      setTimeout(() => {
-        push('/my-signups');
-      }, 2000);
+      if (submittedShift === shiftLoad) {
+        confirmedSignupId = signup.id;
+        window.scrollTo(0, 0);
+      }
     } catch (err) {
+      if (submittedShift !== shiftLoad) return;
       error = err.message;
       submitting = false;
     }
@@ -289,18 +520,21 @@
     <div class="success-card" role="status">
       <h2>Check your email to finish signing up</h2>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
+      <OpenMailButton email={guestForm.email} />
     </div>
-  {:else if success}
-    <div class="success-card">
+  {:else if confirmedSignupId}
+    <div class="success-card" role="status">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
-      <p>You've successfully signed up for this volunteer role.</p>
-      <p>We'll send you a reminder before the event.</p>
+      <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
     </div>
+    <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
+    <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
     {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${duration} hours)` : '')}
+    {@const guide = jobGuide(role)}
 
     <div class="signup-container">
       <h1>Sign Up to Volunteer</h1>
@@ -313,51 +547,63 @@
 
       {#if isFull}
         <div class="alert alert-warning">
-          This role is currently full. You can still try to sign up in case a spot opens up.
+          This shift is full. Pick another open shift below, or try this one if a spot opens.
         </div>
       {/if}
 
       <div class="role-summary">
-        <h2>{role.name}</h2>
+        <div class="role-title-row">
+          <h2>{role.name}</h2>
+          <button type="button" class="see-other-shifts" on:click={scrollToOtherShifts}>See other shifts</button>
+        </div>
         {#if !isAuthenticated}
           <p class="signup-stakes">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
         {/if}
 
-        <div class="summary-details">
-          <div class="detail">
-            <strong>Date:</strong>
-            {formatRoleScheduleDate(role, 'long')}
-          </div>
-          
-          <div class="detail">
-            <strong>Time:</strong>
-            {timeDisplay}
-          </div>
-
+        <dl class="summary-details">
+          <div class="detail"><dt>Date</dt><dd>{formatRoleScheduleDate(role, 'long')}</dd></div>
+          <div class="detail"><dt>Time</dt><dd>{timeDisplay}</dd></div>
           {#if role.location}
-            <div class="detail">
-              <strong>Location:</strong>
-              {role.location}
-            </div>
+            <div class="detail"><dt>Where</dt><dd>{role.location}</dd></div>
           {/if}
-
+          {#if meetAt}
+            <div class="detail"><dt>Check in</dt><dd><MeetingPointText point={meetAt} label={checkIn} /></dd></div>
+          {/if}
+          {#if reimbursesVehicleGas(role)}
+            <div class="detail"><dt>Gas</dt><dd>{vehicleGasNote}</dd></div>
+          {/if}
           <div class="detail">
-            <strong>Availability:</strong>
-            {role.positions_filled} / {role.positions_total} spots filled
+            <dt>Spots</dt>
+            <dd>{openSpots} of {role.positions_total} open</dd>
           </div>
-        </div>
+          <div class="detail"><dt>Leader</dt><dd>{leaderName || 'Not assigned'}</dd></div>
+        </dl>
+
+        {#if $siteEvent.isOmnium}
+          <CourseMarshalPlace {role} />
+          <BhrrRegistrationPlace {role} />
+        {/if}
+
+        <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
         {#if role.description}
-          <div class="description">
-            <strong>Description:</strong>
-            <p>{role.description}</p>
-          </div>
+          <section class="description" aria-labelledby="shift-about-title">
+            <h3 id="shift-about-title">About this shift</h3>
+            {#each descriptionParagraphs(role.description) as paragraph}
+              <p>{#each paragraph as piece}{#if piece.href}<a href={piece.href} target="_blank" rel="noopener">{piece.label}<span class="visually-hidden"> (opens in a new tab)</span></a>{:else}{piece.text}{/if}{/each}</p>
+            {/each}
+          </section>
+        {/if}
+
+        {#if $siteEvent.isOmnium && guide.page}
+          <p class="role-page-link"><a href="#/roles/{guide.page}">Duties, time commitment, and required checks</a></p>
         {/if}
       </div>
 
       {#if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
+          <ReturningVolunteerLink {roleId} />
 
           {#if guestError && !guestInvalidField}
             <div class="alert alert-error" role="alert">{guestError}</div>
@@ -428,10 +674,6 @@
             >
               {guestSubmitting ? 'Sending the link…' : 'Email me the link'}
             </button>
-            <p class="guest-login-hint">
-              Already have an account?
-              <button type="button" class="link-button" on:click={() => push('/auth/login')}>Log in</button>
-            </p>
           </div>
         </div>
       {:else if alreadySignedUp}
@@ -439,8 +681,8 @@
           <div class="success-icon">✓</div>
           <h2>You're signed up!</h2>
           <p>You're already registered for this role. We'll send you a reminder before the event.</p>
-          <a href="#/my-signups" class="btn btn-primary">View My Signups</a>
         </div>
+        <SignupNextSteps {role} {eventDay} signupId={existingSignupId} />
       {:else if loadingUserData && !hasLoadedUserData}
         <div class="loading secondary">Preparing your signup form...</div>
       {:else}
@@ -470,6 +712,34 @@
               <small>Optional - we may use this to contact you on event day</small>
             </div>
           </div>
+
+          {#if needsEmergencyContact}
+            <div class="form-section">
+              <h3>Emergency Contact</h3>
+              <p class="form-hint">Organizers use this only if something happens to you on race day.</p>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="signup-emergency-name">Emergency Contact Name *</label>
+                  <input type="text" id="signup-emergency-name" bind:value={emergencyName} autocomplete="off"
+                    placeholder="Full name" required disabled={submitting} />
+                </div>
+                <div class="form-group">
+                  <label for="signup-emergency-phone">Emergency Contact Phone *</label>
+                  <input type="tel" id="signup-emergency-phone" bind:value={emergencyPhone} autocomplete="off"
+                    placeholder="(555) 987-6543" required disabled={submitting} />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="signup-emergency-relationship">Relationship (optional)</label>
+                <select id="signup-emergency-relationship" bind:value={emergencyRelationship} disabled={submitting}>
+                  <option value="">Select relationship...</option>
+                  {#each ['Spouse', 'Partner', 'Parent', 'Child', 'Sibling', 'Friend', 'Coworker', 'Other'] as relationship}
+                    <option value={relationship}>{relationship}</option>
+                  {/each}
+                </select>
+              </div>
+            </div>
+          {/if}
 
           {#if needsWaiver || showWaiverForDemo}
             <div class="form-section waiver-section">
@@ -621,11 +891,24 @@
           </div>
         </form>
       {/if}
+
+      <div class="signup-other-shifts">
+        <OpenShiftList
+          groups={otherShiftGroups}
+          loaded={otherShiftsLoaded}
+          title={alreadySignedUp ? 'Shifts that still need people' : 'Other open shifts'}
+        />
+      </div>
     </div>
   {/if}
 </div>
 
 <style>
+  .signup-other-shifts {
+    margin-top: 2rem;
+  }
+
+
   .signup-page {
     max-width: 800px;
     margin: 0 auto;
@@ -705,13 +988,43 @@
     margin-bottom: 2rem;
   }
 
-  .role-summary h2 {
-    margin: 0 0 1rem 0;
-    color: var(--text-primary);
+  .role-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+    margin: 0 0 1rem;
   }
 
-  .role-summary h2:has(+ .signup-stakes) {
+  .role-title-row:has(+ .signup-stakes) {
     margin-bottom: 0.5rem;
+  }
+
+  .role-summary h2 {
+    margin: 0;
+    min-width: 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .see-other-shifts {
+    margin: 0;
+    padding: 0.35rem 0;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: var(--primary-color);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+  }
+
+  .see-other-shifts:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .signup-stakes {
@@ -734,24 +1047,63 @@
     gap: 0.75rem;
   }
 
-  .detail {
-    display: flex;
-    gap: 0.5rem;
+  .summary-details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.5rem 1.25rem;
+    margin: 0;
   }
 
-  .detail strong {
-    min-width: 100px;
+  .detail {
+    display: contents;
+  }
+
+  .detail dt {
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  .detail dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .description {
-    margin-top: 1rem;
-    padding-top: 1rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
     border-top: 1px solid var(--border-color);
   }
 
+  .description h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
   .description p {
-    margin: 0.5rem 0 0 0;
-    line-height: 1.5;
+    max-width: 65ch;
+    margin: 0.75rem 0 0;
+    line-height: 1.6;
+  }
+
+  .description a {
+    color: var(--primary-color);
+    text-decoration: underline;
+  }
+
+  .role-page-link {
+    margin: 1rem 0 0;
+  }
+
+  .role-page-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .role-page-link a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .form-section {
@@ -885,8 +1237,10 @@
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:active:not(:disabled) {
@@ -898,8 +1252,7 @@
     cursor: not-allowed;
   }
 
-  .btn:focus-visible,
-  .link-button:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
@@ -910,8 +1263,10 @@
     border: 1px solid #6c757d;
   }
 
-  .btn-secondary:hover:not(:disabled) {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-secondary);
+    }
   }
 
   .guest-signup {
@@ -945,6 +1300,12 @@
   .guest-signup input[aria-invalid='true'],
   .guest-signup select[aria-invalid='true'] {
     border-color: var(--danger-border);
+  }
+
+  .form-hint {
+    margin: 0 0 1rem;
+    color: var(--text-secondary);
+    text-wrap: pretty;
   }
 
   .form-row {
@@ -981,27 +1342,4 @@
     font-size: 1.05rem;
     white-space: nowrap;
   }
-
-  .guest-login-hint {
-    margin: 0;
-    text-align: center;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-
-  .link-button {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--primary-color);
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: underline;
-    font-size: inherit;
-  }
-
-  .link-button:hover {
-    color: var(--link-hover);
-  }
 </style>
-

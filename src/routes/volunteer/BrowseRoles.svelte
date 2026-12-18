@@ -1,42 +1,130 @@
 <script>
+  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
   import { confirmDiscard } from '../../lib/stores/notifications';
+  import VolunteerStories from '../../lib/components/VolunteerStories.svelte';
+  import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
+  import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
   import { onMount } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { roles } from '../../lib/stores/roles';
+  import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
+  import { teamPhoto } from '../../lib/teamPhotos';
+  import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
+  import { jobGuide } from '../../lib/jobGuides';
+  import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
+  import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
+  import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
+  import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
+  import ShiftCard from '../../lib/components/ShiftCard.svelte';
+  import Icon from '../../lib/components/Icon.svelte';
+
+  /** On the homepage the intro above already has the page heading and tagline. */
+  export let embedded = false;
   import {
     formatTimeRange,
     calculateDuration,
     isFlexibleTime,
+    formatEstimateDuration,
     formatRoleScheduleDate,
-    getApproxDaysUntilScheduleEnd,
-    getRoleScheduleSortTime
+    getRoleScheduleSortTime,
+    isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
+  import { supabase } from '../../lib/supabaseClient';
   import { createVolunteerAccount } from '../../lib/volunteerSignup';
   import { signups } from '../../lib/stores/signups';
   import { affiliations } from '../../lib/stores/affiliations';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
+
+  // Race-day meeting points are edited by leaders and admins; load them once per page view.
+  loadMeetingPoints();
 
   let loading = true;
   let error = '';
   let searchQuery = '';
   let sortBy = 'date';
   let filterStatus = 'all';
+  const raceLabels = {
+    bhrr: 'BHRR · Hills Road Race',
+    bsc: 'BSC · Streets Criterium',
+    other: 'Other days'
+  };
   let raceDayFilter = 'all'; // 'all', 'bhrr', 'bsc', 'pre-race', 'post-race'
+  // The big race buttons set the same filter as the Event day menu, which also has pre- and post-race.
+  const raceSwitchOptions = [
+    { value: 'all', name: 'All shifts', day: 'Both races' },
+    { value: 'bhrr', name: 'BHRR', day: 'Sat · Road race' },
+    { value: 'bsc', name: 'BSC', day: 'Sun · Criterium' },
+  ];
+  let raceSwitchAnchor;
+
+  function chooseRace(value) {
+    raceDayFilter = value;
+    // The switch stays pinned while scrolling; bring the list back to its start after switching.
+    if (raceSwitchAnchor && raceSwitchAnchor.getBoundingClientRect().top < 0) {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      raceSwitchAnchor.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  }
   let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
-  $: activeExtraFilters = Number(raceDayFilter !== 'all') + Number(filterDuration !== 'all');
+  // One-tap shortcuts for the most common choices. They set the same filters as the menus below.
+  $: quickPicks = [
+    { id: 'open', label: 'Open spots', pressed: filterStatus === 'available' },
+    { id: 'urgent', label: 'Most needed', pressed: filterStatus === 'urgent' },
+    { id: 'short', label: '1 hr or less', pressed: filterDuration === '1-or-less' },
+  ];
+
+  function toggleQuickPick(id) {
+    if (id === 'open') filterStatus = filterStatus === 'available' ? 'all' : 'available';
+    if (id === 'urgent') filterStatus = filterStatus === 'urgent' ? 'all' : 'urgent';
+    if (id === 'short') filterDuration = filterDuration === '1-or-less' ? 'all' : '1-or-less';
+  }
+  $: activeExtraFilters = Number(filterDuration !== 'all');
+  // The homepage shows a few shifts per race until the visitor searches, filters or asks for more.
+  const homePreviewCount = 4;
+  let expandedRaceGroups = new Set();
+  $: homePreview = embedded && !searchQuery.trim() && filterStatus === 'all' && filterDuration === 'all';
+  function showWholeRaceGroup(id) {
+    expandedRaceGroups = new Set(expandedRaceGroups).add(id);
+  }
   let selectedRole = null; // For modal
+  $: infoPhoto = teamPhoto(selectedRole?.domain?.name, selectedRole?.name);
+  $: infoGuide = jobGuide(selectedRole);
   let collapsedDomains = new Set();
   let isProspectiveVolunteer = false;
   let websiteMessages;
+  // Signed-in visitors: shifts they hold, how many are upcoming, and their team's season count.
+  let mySignupRoleIds = new Set();
+  let myUpcomingCount = null;
+  let myTeam = null;
+  // Set once onMount has passed its redirects, so the summary loads only on a page that stays.
+  let personalSummaryReady = false;
+  let personalSummaryUser = null;
+  // Auth can finish after mount on a reload, so load whenever a signed-in user appears.
+  $: if (personalSummaryReady && $auth.user?.id && personalSummaryUser !== $auth.user.id) {
+    personalSummaryUser = $auth.user.id;
+    void loadPersonalSummary();
+  }
 
-  // Race dates
-  const BHRR_DATE = '2026-04-18'; // Saturday April 18, 2026
-  const BSC_DATE = '2026-04-19'; // Sunday April 19, 2026
+  async function loadPersonalSummary() {
+    try {
+      const mine = (await signups.fetchMySignups($auth.user.id)) ?? [];
+      mySignupRoleIds = new Set(mine.map((signup) => signup.role_id));
+      myUpcomingCount = mine.filter((signup) => signup.role && !isRoleScheduleInPast(signup.role)).length;
+    } catch (err) {
+      console.error('Your signups did not load:', err);
+    }
+    const { data, error: teamError } = await supabase.rpc('get_my_team_volunteer_count');
+    if (teamError) console.error('Team count did not load:', teamError);
+    else myTeam = data?.[0] ?? null;
+  }
+
   let copyMessage = '';
   let copyMessageTimeout = null;
   let restoreFocusEl = null;
@@ -71,17 +159,15 @@
   let awaitingVerification = false;
 
   onMount(async () => {
+    // ?race=bhrr or ?race=bsc opens the list on one race, e.g. from a signup confirmation.
+    const linkedRace = new URLSearchParams(window.location.hash.split('?')[1] || '').get('race');
+    if (raceSwitchOptions.some((option) => option.value === linkedRace)) raceDayFilter = linkedRace;
+
     if (!$auth.user) {
       void loadPublishedWebsiteMessages().then((messages) => { websiteMessages = messages; });
     }
 
-    // Redirect to onboarding if no emergency contact
-    if ($auth.user && !$auth.profile?.emergency_contact_name) {
-      loading = false;
-      push('/onboarding');
-      return;
-    }
-
+    // Signed-in volunteers without an emergency contact can browse; the signup form asks for it.
     // Redirect to sign waiver if volunteer hasn't signed current waiver (e.g. admin-added volunteer)
     if ($auth.user && $auth.profile?.emergency_contact_name && $auth.profile?.role === 'volunteer') {
       try {
@@ -95,19 +181,8 @@
       }
     }
 
-    let rolesData = [];
-    const timeoutMs = 15000;
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Request timed out. Check your connection or try again.')), timeoutMs)
-    );
-    try {
-      rolesData = await Promise.race([roles.fetchRoles(), timeoutPromise]) || [];
-    } catch (err) {
-      error = err?.message || 'Failed to load shifts.';
-      console.error('BrowseRoles fetch error:', err);
-    } finally {
-      loading = false;
-    }
+    personalSummaryReady = true;
+    const rolesData = await loadShiftList();
 
     // If arrived with ?info=ROLE_ID (e.g. from homepage featured role) → open Role Info modal
     // If arrived with ?signup=ROLE_ID (e.g. from shared link or confirmation email) → open PII modal
@@ -126,16 +201,9 @@
         const r = rolesData.find((x) => x.id === signupId);
         if (r) {
           if ($auth.user) {
-            try {
-              const mySignups = (await signups.fetchMySignups($auth.user.id)) ?? [];
-              const alreadySignedUp = mySignups.some((s) => s.role_id === signupId || s.role?.id === signupId);
-              if (alreadySignedUp) {
-                push(`/signup/${signupId}`);
-                return;
-              }
-            } catch (_) {
-              /* fall through to PII modal */
-            }
+            // Signed-in volunteers use the signup page, which asks for anything their profile lacks.
+            push(`/signup/${signupId}`);
+            return;
           }
           piiRole = r;
           showPiiModal = true;
@@ -143,6 +211,90 @@
       }
     }
   });
+
+  let shiftListLoad = 0;
+  let publicNames = new Map();
+  let publicLeaders = new Map();
+  let staffRosters = new Map();
+  let listedRoles = [];
+  let staffRosterKey = '';
+
+  // Pass the maps explicitly so already-open cards update when roster requests finish.
+  function signedUpNames(role, staffRosters, publicNames) {
+    const staff = staffRosters.get(role.id);
+    if (staff?.length) return staff;
+    return publicNames.get(role.id) ?? [];
+  }
+
+  async function loadStaffRoster(rolesData, userId) {
+    try {
+      const names = await fetchStaffShiftRoster(rolesData);
+      if (userId === $auth.user?.id) staffRosters = names;
+    } catch {
+      if (userId === $auth.user?.id) staffRosters = new Map();
+    }
+  }
+
+  // Auth can finish after the shift list, so ask for the roster once the viewer is staff.
+  $: {
+    const userId = $auth.user?.id;
+    const key = personalSummaryReady && isShiftStaff($auth.profile) && listedRoles.length
+      ? `${userId}:${listedRoles.map((role) => role.id).join(',')}`
+      : '';
+    if (key && key !== staffRosterKey) {
+      staffRosterKey = key;
+      void loadStaffRoster(listedRoles, userId);
+    } else if (!key && staffRosterKey) {
+      staffRosterKey = '';
+      staffRosters = new Map();
+    }
+  }
+
+  function shiftListErrorMessage(err) {
+    const message = err?.message || '';
+    if (err?.name === 'TimeoutError' || /timed out/i.test(message)) {
+      return 'Request timed out. Check your connection or try again.';
+    }
+    return 'Shifts could not load. Check your connection and try again.';
+  }
+
+  async function loadShiftList() {
+    const requestId = ++shiftListLoad;
+    error = '';
+    loading = true;
+    publicNames = new Map();
+    publicLeaders = new Map();
+    staffRosters = new Map();
+    staffRosterKey = '';
+    listedRoles = [];
+    let timeoutId;
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error('Request timed out. Check your connection or try again.'));
+      }, 15000);
+    });
+    try {
+      const rolesData = (await Promise.race([roles.fetchRoles(), timeoutPromise])) || [];
+      if (requestId !== shiftListLoad) return [];
+      listedRoles = rolesData;
+      void fetchPublicShiftNames(rolesData).then((names) => {
+        if (requestId === shiftListLoad) publicNames = names;
+      }).catch(() => {});
+      void fetchPublicShiftLeaders(rolesData).then((names) => {
+        if (requestId === shiftListLoad) publicLeaders = names;
+      }).catch(() => {});
+      return rolesData;
+    } catch (err) {
+      if (requestId === shiftListLoad) {
+        error = shiftListErrorMessage(err);
+        console.error('BrowseRoles fetch error:', err);
+      }
+      return [];
+    } finally {
+      clearTimeout(timeoutId);
+      if (requestId === shiftListLoad) loading = false;
+    }
+  }
 
   function getFillStatus(role) {
     const percentage = (role.positions_filled / role.positions_total) * 100;
@@ -160,19 +312,7 @@
     return calculateDuration(role.start_time, role.end_time);
   }
 
-  function shiftTime(role) {
-    const range = formatTimeRange(role);
-    const hours = getRoleDurationHours(role);
-    if (!Number.isFinite(hours) || hours <= 0) return range;
-    const minutes = Math.round(hours * 60);
-    if (!minutes) return range;
-    const parts = [];
-    if (minutes >= 60) parts.push(`${Math.floor(minutes / 60)}h`);
-    if (minutes % 60) parts.push(`${minutes % 60}m`);
-    const duration = parts.join(' ');
-    return `${range} (${role.estimate_duration_hours > 0 ? 'est. ' : ''}${duration})`;
-  }
-
+  /** True if role's duration falls in the given bucket. */
   function roleMatchesDurationFilter(role, bucket) {
     if (bucket === 'all') return true;
     const hours = getRoleDurationHours(role);
@@ -187,10 +327,12 @@
     }
   }
 
-  function getDomainMeta(role) {
+  function getDomainMeta(role, publicLeaders) {
     const domainName = role.domain?.name || 'General Opportunities';
     const leader = role.domain?.leader || role.direct_leader;
-    const leaderName = [leader?.first_name, leader?.last_name].filter(Boolean).join(' ').trim() || 'Volunteer Leader TBD';
+    const leaderName = publicLeaders.get(role.id)?.[0]
+      || [leader?.first_name, leader?.last_name].filter(Boolean).join(' ').trim()
+      || 'Not assigned';
     return {
       name: domainName,
       leaderName,
@@ -213,8 +355,33 @@
     return `${seen[0]} and ${seen.length - 1} other days`;
   }
 
+  // The leader line is left off a card until someone leads the shift.
+  function assignedLeaderName(role, publicLeaders) {
+    const { leaderName } = getDomainMeta(role, publicLeaders);
+    return leaderName === 'Not assigned' ? '' : leaderName;
+  }
+
+  function cardEstimateLabel(role) {
+    const label = formatEstimateDuration(role.estimate_duration_hours);
+    return label === '—' ? '' : label;
+  }
+
+  function cardTimeLabel(role) {
+    const duration = calculateDuration(role.start_time, role.end_time);
+    return formatTimeRange(role) + (!cardEstimateLabel(role) && duration != null ? ` (~${duration}h)` : '');
+  }
+
   function getRemainingSpots(role) {
     return Math.max((role.positions_total || 0) - (role.positions_filled || 0), 0);
+  }
+
+  // These jobs stay most needed for the whole season. A full shift drops off.
+  function isMostNeededShift(role) {
+    const name = role?.name || '';
+    if (/\bsign(?:age)?\b/i.test(name)) return false;
+    if (/\bcourse[\s-]?marshals?\b/i.test(name)) return true;
+    if (/\blead[\s-]?out\b/i.test(name)) return true;
+    return /\bfollow[\s-]?cars?\b/i.test(name);
   }
 
   function compareRolesForDomain(a, b) {
@@ -244,47 +411,11 @@
     }, { time: Infinity, tieBreaker: 1, start: '' });
   }
 
-  // Normalize date to YYYY-MM-DD format for consistent comparison
-  function normalizeDate(dateValue) {
-    if (!dateValue) return null;
-    
-    // Trim whitespace
-    const trimmed = String(dateValue).trim();
-    
-    // If already in YYYY-MM-DD format, return as is
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      return trimmed;
-    }
-    
-    // If it contains 'T' (timestamp), extract just the date part
-    if (trimmed.includes('T')) {
-      const datePart = trimmed.split('T')[0].trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
-        return datePart;
-      }
-    }
-    
-    // Try to parse as Date
-    const dateObj = new Date(trimmed);
-    if (!isNaN(dateObj.getTime())) {
-      // Format as YYYY-MM-DD
-      const year = dateObj.getFullYear();
-      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const day = String(dateObj.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    }
-    
-    // If parsing fails, try extracting YYYY-MM-DD from string
-    const match = trimmed.match(/(\d{4}-\d{2}-\d{2})/);
-    if (match) return match[1];
-    
-    return null;
-  }
-
   function formatDateForDisplay(role) {
     return formatRoleScheduleDate(role, 'long');
   }
 
+  // The race has its own line on the card, so the date stays a plain date.
   function formatDateCompact(role) {
     return formatRoleScheduleDate(role, 'short');
   }
@@ -309,6 +440,8 @@
     showExtraFilters = false;
   }
 
+  // Published dates win; seasons with none recorded use dates worked out from the shifts.
+  $: derivedRaceDates = deriveRaceDatesByYear($roles);
   $: isProspectiveVolunteer = !$auth.user;
 
   $: isProspectiveVolunteer = !$auth.user;
@@ -316,53 +449,22 @@
   $: filteredRoles = $roles
     .filter(role => {
       // Search filter
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
+      if (query) {
         const matchesName = role.name.toLowerCase().includes(query);
         const matchesDescription = role.description?.toLowerCase().includes(query);
         const matchesLocation = role.location?.toLowerCase().includes(query);
-        if (!matchesName && !matchesDescription && !matchesLocation) return false;
+        const matchesVolunteer = publicNames.get(role.id)?.some((name) => name.toLowerCase().includes(query));
+        if (!matchesName && !matchesDescription && !matchesLocation && !matchesVolunteer) return false;
       }
 
-      // Race day filter (takes precedence over manual date filter)
-      if (raceDayFilter !== 'all') {
-        const roleDateStr = normalizeDate(role.event_date);
-        
-        if (!roleDateStr) {
-          // If we can't parse the date, skip this role for exact date matches
-          if (raceDayFilter === 'bhrr' || raceDayFilter === 'bsc') {
-            return false;
-          }
-          // For pre/post-race, include roles with invalid dates (they'll be filtered elsewhere)
-          return true;
-        }
-        
-        if (raceDayFilter === 'bhrr') {
-          // Show only April 18, 2026
-          if (roleDateStr !== BHRR_DATE) {
-            return false;
-          }
-        } else if (raceDayFilter === 'bsc') {
-          // Show only April 19, 2026
-          if (roleDateStr !== BSC_DATE) return false;
-        } else if (raceDayFilter === 'pre-race') {
-          // Show dates before April 18, 2026 (string comparison works for YYYY-MM-DD format)
-          if (roleDateStr >= BHRR_DATE) return false;
-        } else if (raceDayFilter === 'post-race') {
-          // Show dates after April 19, 2026
-          if (roleDateStr <= BSC_DATE) return false;
-        }
-      }
+      if (raceDayFilter !== 'all' && eventDayForRole(role, derivedRaceDates) !== raceDayFilter) return false;
 
       // Status filter
       const total = role.positions_total ?? 0;
       const filled = role.positions_filled ?? 0;
       if (filterStatus === 'available' && total > 0 && filled >= total) return false;
-      if (filterStatus === 'urgent') {
-        const percentage = total > 0 ? (filled / total) * 100 : 0;
-        const daysUntil = getApproxDaysUntilScheduleEnd(role);
-        if (percentage >= 50 || daysUntil > 7) return false;
-      }
+      if (filterStatus === 'urgent' && (!isMostNeededShift(role) || getRemainingSpots(role) <= 0)) return false;
 
       // Duration filter
       if (!roleMatchesDurationFilter(role, filterDuration)) return false;
@@ -394,7 +496,7 @@
     const map = new Map();
     filteredRoles.forEach(role => {
       const domainId = role.domain?.id || `general-${role.direct_leader?.id || 'unassigned'}`;
-      const meta = getDomainMeta(role);
+      const meta = getDomainMeta(role, publicLeaders);
       const remainingSpots = getRemainingSpots(role);
 
       if (!map.has(domainId)) {
@@ -435,24 +537,49 @@
       });
   })();
 
-  const TOP_CRITICAL_SPOTLIGHT = 10;
+  function compareCriticalDayRoles(a, b) {
+    const timeCompare = getRoleScheduleSortTime(a) - getRoleScheduleSortTime(b);
+    if (timeCompare !== 0) return timeCompare;
+    const startCompare = (a.start_time || '').localeCompare(b.start_time || '');
+    if (startCompare !== 0) return startCompare;
+    return (a.name || '').localeCompare(b.name || '');
+  }
 
-  /** Unauthenticated hub: surface roles that still need critical coverage first */
-  $: topCriticalRoles = isProspectiveVolunteer
-    ? [...filteredRoles]
-        .filter(
-          (role) => getCriticalOpenSpots(role) > 0 && getRemainingSpots(role) > 0
-        )
-        .sort((a, b) => {
-          const c = getCriticalOpenSpots(b) - getCriticalOpenSpots(a);
-          if (c !== 0) return c;
-          const ta = getRoleScheduleSortTime(a);
-          const tb = getRoleScheduleSortTime(b);
-          if (ta !== tb) return ta - tb;
-          return (a.name || '').localeCompare(b.name || '');
-        })
-        .slice(0, TOP_CRITICAL_SPOTLIGHT)
+  function eventDayForRole(role, derived = derivedRaceDates) {
+    return raceEventDay(role, derived);
+  }
+
+  function raceForRole(role, derived = derivedRaceDates) {
+    const day = eventDayForRole(role, derived);
+    return day === 'bhrr' || day === 'bsc' ? day : 'other';
+  }
+
+  /** Unauthenticated hub: list shifts that still need people, separated by race day. */
+  $: criticalDayGroups = isProspectiveVolunteer
+    ? ['bhrr', 'bsc', 'other'].map((dayId) => {
+        return {
+          id: dayId,
+          headingId: `critical-shifts-${dayId}`,
+          title: dayId === 'other' && (raceDayFilter === 'pre-race' || raceDayFilter === 'post-race')
+            ? (raceDayFilter === 'pre-race' ? 'Pre-race' : 'Post-race')
+            : raceLabels[dayId],
+          allRoles: filteredRoles
+            .filter((role) => (
+              raceForRole(role, derivedRaceDates) === dayId
+              && getCriticalOpenSpots(role) > 0
+              && getRemainingSpots(role) > 0
+            ))
+            .toSorted(compareCriticalDayRoles)
+        };
+      })
+        .filter((group) => group.allRoles.length > 0)
+        .map((group) => ({
+          ...group,
+          roles: homePreview && !expandedRaceGroups.has(group.id) ? group.allRoles.slice(0, homePreviewCount) : group.allRoles,
+        }))
     : [];
+
+  $: topCriticalRoles = criticalDayGroups.flatMap((group) => group.allRoles);
 
   $: topCriticalRoleIds = new Set(topCriticalRoles.map((r) => r.id));
 
@@ -629,110 +756,71 @@
 
 </script>
 
-{#snippet shiftIcon(name)}
-  <svg class="icon" aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24"
-    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    {#if name === 'calendar'}
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M7 3v4m10-4v4M3 10h18" />
-    {:else if name === 'clock'}
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    {:else if name === 'location'}
-      <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-      <circle cx="12" cy="10" r="2.5" />
-    {:else if name === 'people'}
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5" />
-    {:else if name === 'warning'}
-      <path d="M12 3 2 21h20ZM12 10v4m0 3v.2" />
-    {/if}
-  </svg>
-{/snippet}
-
-{#snippet shiftCard(role)}
-  {@const status = getFillStatus(role)}
-  {@const isFull = role.positions_filled >= role.positions_total}
-  {@const criticalOpenSpots = getCriticalOpenSpots(role)}
-
-  <div class="role-card compact">
-    <div class="role-main">
-      <div class="role-title-row">
-        <h3>{role.name}</h3>
-        <span class="status-badge {status.class}">{status.label}</span>
-      </div>
-
-      <div class="role-details-compact">
-        <div class="detail-inline">
-          {@render shiftIcon('calendar')}
-          <span>{formatDateCompact(role)}</span>
-        </div>
-
-        <div class="detail-inline">
-          {@render shiftIcon('clock')}
-          <span>{shiftTime(role)}</span>
-        </div>
-
-        {#if role.location}
-          <div class="detail-inline">
-            {@render shiftIcon('location')}
-            <span>{role.location}</span>
-          </div>
-        {/if}
-
-        <div class="detail-inline">
-          {@render shiftIcon('people')}
-          <span>{getRemainingSpots(role)} of {role.positions_total} spots open</span>
-        </div>
-
-        {#if criticalOpenSpots > 0}
-          <div class="detail-inline critical-detail">
-            {@render shiftIcon('warning')}
-            <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
-          </div>
-        {/if}
-      </div>
-    </div>
-
-    <div class="role-actions-compact">
-      <button
-        class="btn btn-primary btn-compact"
-        on:click={() => handleSignup(role)}
-        disabled={isFull}
-      >
-        {isFull ? 'Full' : 'Sign Up'}
-      </button>
-
-      <button
-        class="btn btn-secondary btn-compact"
-        on:click={() => showMoreInfo(role)}
-        title="View full details"
-      >
-        Info
-      </button>
-    </div>
-  </div>
-{/snippet}
-
 <div class="browse-roles">
-  <div class="header">
-    <h1>Volunteer shifts</h1>
-    <p>Find a shift that fits your schedule.</p>
+  <div class="header" class:embedded>
+    {#if embedded}
+      <h2 id="homepage-volunteer-shifts" tabindex="-1">Volunteer shifts</h2>
+    {:else}
+      <h1>Volunteer shifts</h1>
+      <p>Find a shift that fits your schedule.</p>
+      <p class="jobs-link"><a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a></p>
+    {/if}
+    <!-- Shown to everyone, signed in or not, on the homepage and on /volunteer. -->
+    <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
+  </div>
+
+  {#if $auth.user}
+    <section class="welcome" aria-label="Your volunteering">
+      <p class="welcome-title">Hi {$auth.profile?.first_name || 'there'}!</p>
+      {#if myUpcomingCount > 0}
+        <p>You have {myUpcomingCount} upcoming shift{myUpcomingCount === 1 ? '' : 's'}. <a href="#/my-signups">See your shifts</a></p>
+      {:else if myUpcomingCount === 0}
+        <p>You haven't picked a shift yet. Choose one below. Shifts with critical spots need people most.</p>
+      {/if}
+      {#if myTeam}
+        <p class="welcome-team">
+          {#if myTeam.volunteer_count > 0}
+            {myTeam.volunteer_count} {myTeam.volunteer_count === 1 ? 'volunteer' : 'volunteers'} from {myTeam.team_name} {myTeam.volunteer_count === 1 ? 'has' : 'have'} signed up this season.
+          {:else}
+            No one from {myTeam.team_name} has signed up yet this season. Be the first.
+          {/if}
+        </p>
+      {/if}
+    </section>
+  {/if}
+
+  <div bind:this={raceSwitchAnchor}></div>
+  <div class="race-switch" role="group" aria-label="Show shifts for">
+    {#each raceSwitchOptions as option (option.value)}
+      <button type="button" class:selected={raceDayFilter === option.value} aria-pressed={raceDayFilter === option.value}
+        on:click={() => chooseRace(option.value)}>
+        <span class="race-switch-name">{option.name}</span>
+        <span class="race-switch-day">{option.day}</span>
+      </button>
+    {/each}
+  </div>
+
+  <div class="quick-picks" role="group" aria-label="Quick filters">
+    {#each quickPicks as pick (pick.id)}
+      <button type="button" aria-pressed={pick.pressed} on:click={() => toggleQuickPick(pick.id)}>{pick.label}</button>
+    {/each}
   </div>
 
   <div class="filters">
-    <label class="filter-field filter-search">
-      <span>Search shifts</span>
-      <input type="search" placeholder="Search shifts..." bind:value={searchQuery} />
+    <label class="filter-field filter-race">
+      <span>Event day</span>
+      <select bind:value={raceDayFilter}>
+        <option value="all">All shifts</option>
+        <option value="bhrr">{raceLabels.bhrr}</option>
+        <option value="bsc">{raceLabels.bsc}</option>
+        <option value="pre-race">Pre-race</option>
+        <option value="post-race">Post-race</option>
+      </select>
     </label>
 
-    <label class="filter-field">
-      <span>Availability</span>
-      <select bind:value={filterStatus}>
-        <option value="all">Any availability</option>
-        <option value="available">Available only</option>
-        <option value="urgent">Urgent need</option>
-      </select>
+    <label class="filter-field filter-search">
+      <span>Search shifts</span>
+      <input type="search" placeholder="Shift or volunteer name" bind:value={searchQuery} />
     </label>
 
     <button
@@ -757,17 +845,6 @@
       </label>
 
       <label class="filter-field">
-        <span>Event day</span>
-        <select bind:value={raceDayFilter}>
-          <option value="all">Any day</option>
-          <option value="bhrr">Saturday: Hills Road Race</option>
-          <option value="bsc">Sunday: Streets Criterium</option>
-          <option value="pre-race">Pre-race</option>
-          <option value="post-race">Post-race</option>
-        </select>
-      </label>
-
-      <label class="filter-field">
         <span>Duration</span>
         <select bind:value={filterDuration}>
           <option value="all">Any duration</option>
@@ -784,7 +861,10 @@
   {#if loading}
     <div class="loading">Loading shifts…</div>
   {:else if error}
-    <div class="error">{error}</div>
+    <div class="error" role="alert">
+      <p>{error}</p>
+      <button type="button" class="btn btn-secondary" on:click={loadShiftList}>Try again</button>
+    </div>
   {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
     <div class="empty">
       <p>No shifts match these filters.</p>
@@ -802,14 +882,34 @@
         {#if websiteMessages?.opportunities_message}
           <p class="critical-spotlight-intro">{formatWebsiteMessage(websiteMessages.opportunities_message, websiteMessages.event_year)}</p>
         {/if}
-        <div class="roles-grid critical-spotlight-grid">
-          {#each topCriticalRoles as role (role.id)}
-            {@render shiftCard(role)}
+        {#each criticalDayGroups as group (group.id)}
+          <section class="critical-day-group" aria-labelledby={group.headingId}>
+            <h3 id={group.headingId} class="critical-day-heading">
+              {group.title}
+            </h3>
+            <div class="roles-grid critical-spotlight-grid">
+          {#each group.roles as role (role.id)}
+              <ShiftCard {role} headingLevel={4} raceLabel={group.id === 'other' ? (raceCardLabels[eventDayForRole(role, derivedRaceDates)] || '') : ''}
+                dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
+                meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
+                criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role, publicLeaders)} names={signedUpNames(role, staffRosters, publicNames)}
+                status={getFillStatus(role)} isMine={mySignupRoleIds.has(role.id)} guide={jobGuide(role)}
+                onSignup={handleSignup} onDetails={showMoreInfo} />
           {/each}
-        </div>
+            </div>
+            {#if group.allRoles.length > group.roles.length}
+              <button type="button" class="show-whole-group" on:click={() => showWholeRaceGroup(group.id)}>
+                Show all {group.allRoles.length} {group.title} shifts
+              </button>
+            {/if}
+          </section>
+        {/each}
       </section>
     {/if}
 
+    {#if homePreview && topCriticalRoles.length > 0}
+      <p class="browse-every-shift"><a href="#/volunteer">Browse every shift by team</a></p>
+    {:else}
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0 && groupedDomainsDisplay.length > 0}
       <h2 class="domains-section-heading">Browse by team</h2>
     {/if}
@@ -818,6 +918,7 @@
       {#each groupedDomainsDisplay as domain (domain.id)}
         {@const isExpanded = !collapsedDomains.has(domain.id)}
         {@const whenLabel = domainWhenLabel(domain)}
+        {@const photo = teamPhoto(domain.name)}
         <section class="domain-section">
           <div 
             class="domain-header clickable" 
@@ -834,12 +935,18 @@
           >
             <div class="domain-toggle">
               <span class="toggle-icon" aria-hidden="true"></span>
+              <!-- Decorative here: the team name labels the row, and the Info window describes the photo. -->
+              <picture class="team-photo">
+                {#if photo.avif !== false}<source srcset={`${photo.src}.avif`} type="image/avif" />{/if}
+                <img src={`${photo.src}.jpg`} alt="" width="96" height="72" loading="lazy" decoding="async"
+                  style:object-position={photo.focus} />
+              </picture>
               <div class="domain-info">
                 <h2>{domain.name}</h2>
                 {#if whenLabel}
                   <p class="domain-when">{whenLabel}</p>
                 {/if}
-                <p>Led by {domain.leaderName}</p>
+                <p>Leader: {domain.leaderName}</p>
               </div>
             </div>
             <div class="domain-summary">
@@ -850,20 +957,32 @@
           {#if isExpanded}
             <div class="roles-grid">
               {#each domain.roles as role (role.id)}
-                {@render shiftCard(role)}
+                  <ShiftCard {role} headingLevel={3} raceLabel={raceCardLabels[eventDayForRole(role, derivedRaceDates)] || ''}
+                    dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
+                    meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
+                    criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role, publicLeaders)} names={signedUpNames(role, staffRosters, publicNames)}
+                    status={getFillStatus(role)} isMine={mySignupRoleIds.has(role.id)} guide={jobGuide(role)}
+                    onSignup={handleSignup} onDetails={showMoreInfo} />
               {/each}
             </div>
           {/if}
         </section>
       {/each}
     </div>
+    {/if}
   {/if}
+  <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
+  <slot name="before-stories" />
+  <VolunteerStories />
 </div>
 
 {#if selectedRole}
   {@const status = getFillStatus(selectedRole)}
+  {@const duration = calculateDuration(selectedRole.start_time, selectedRole.end_time)}
+  {@const estimateLabel = cardEstimateLabel(selectedRole)}
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
-  {@const domainMeta = getDomainMeta(selectedRole)}
+  {@const domainMeta = getDomainMeta(selectedRole, publicLeaders)}
+  {@const timeDisplay = formatTimeRange(selectedRole) + (!estimateLabel && duration != null ? ` (${duration}h)` : '')}
   
   <dialog
     class="modal-content"
@@ -872,6 +991,11 @@
   >
       <button class="modal-close" on:click={closeModal} aria-label="Close">×</button>
       
+      <picture class="shift-photo">
+        {#if infoPhoto.avif !== false}<source srcset={`${infoPhoto.src}.avif`} type="image/avif" />{/if}
+        <img src={`${infoPhoto.src}.jpg`} alt={infoPhoto.alt} width="1200" height="675" decoding="async"
+          style:object-position={infoPhoto.focus} />
+      </picture>
       <div class="modal-header">
         <h2 id="shift-info-title">{selectedRole.name}</h2>
         <span class="status-badge {status.class}">{status.label}</span>
@@ -880,7 +1004,7 @@
       <div class="modal-body">
         <div class="modal-details">
           <div class="detail-row">
-            {@render shiftIcon('calendar')}
+            <Icon name="calendar" />
             <div>
               <strong>Date</strong>
               <p>{formatDateForDisplay(selectedRole)}</p>
@@ -888,25 +1012,55 @@
           </div>
           
           <div class="detail-row">
-            {@render shiftIcon('clock')}
+            <Icon name="clock" />
             <div>
               <strong>Time</strong>
-              <p>{shiftTime(selectedRole)}</p>
+              <p>{timeDisplay}</p>
             </div>
           </div>
 
+          {#if estimateLabel}
+            <div class="detail-row">
+              <Icon name="timer" />
+              <div>
+                <strong>Est. duration</strong>
+                <p>{estimateLabel}</p>
+              </div>
+            </div>
+          {/if}
+
           {#if selectedRole.location}
             <div class="detail-row">
-              {@render shiftIcon('location')}
+              <Icon name="pin" />
               <div>
                 <strong>Location</strong>
                 <p>{selectedRole.location}</p>
               </div>
             </div>
           {/if}
+          <BhrrRegistrationPlace role={selectedRole} />
+
+          {#if meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)}
+            <div class="detail-row">
+              <Icon name="meet" />
+              <div>
+                <strong>Meet at</strong>
+                <p><MeetingPointText point={meetingPointFor(selectedRole, $meetingPoints, derivedRaceDates)} /></p>
+              </div>
+            </div>
+          {/if}
+          {#if reimbursesVehicleGas(selectedRole)}
+            <div class="detail-row">
+              <div>
+                <p>{vehicleGasNote}</p>
+              </div>
+            </div>
+          {/if}
+
+          <CourseMarshalPlace role={selectedRole} />
 
           <div class="detail-row">
-            {@render shiftIcon('people')}
+            <Icon name="people" />
             <div>
               <strong>Positions</strong>
               <p>{getRemainingSpots(selectedRole)} of {selectedRole.positions_total} spots open</p>
@@ -914,13 +1068,15 @@
           </div>
 
           <div class="detail-row">
-            {@render shiftIcon('people')}
+            <Icon name="leader" />
             <div>
               <strong>Team</strong>
-              <p>{domainMeta.name} • Led by {domainMeta.leaderName}</p>
+              <p>{domainMeta.name} • Leader: {domainMeta.leaderName}</p>
             </div>
           </div>
         </div>
+
+        <ShiftVolunteerNames names={signedUpNames(selectedRole, staffRosters, publicNames)} confirmedCount={selectedRole.positions_filled} />
 
         {#if selectedRole.description}
           <div class="description-section">
@@ -928,6 +1084,12 @@
             <p>{selectedRole.description}</p>
           </div>
         {/if}
+        <a class="job-guide" href={infoGuide.url}
+          target={infoGuide.page ? undefined : '_blank'}
+          rel={infoGuide.page ? undefined : 'noopener'}
+          aria-label={infoGuide.page ? `What this job involves: ${infoGuide.job}` : (infoGuide.job ? `What this job involves: ${infoGuide.job}, on berkeleyomnium.com, opens in a new tab` : 'See all volunteer jobs on berkeleyomnium.com, opens in a new tab')}>
+          {infoGuide.job ? 'What this job involves' : 'See all volunteer jobs'}{#if !infoGuide.page}<span aria-hidden="true"> ↗</span>{/if}
+        </a>
       </div>
 
       <div class="modal-actions">
@@ -974,15 +1136,17 @@
       <div class="modal-header">
         <h2 id="shift-signup-title">Sign up for {piiRole.name}</h2>
         {#if !awaitingVerification}
-          <p class="modal-subtitle">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
+          <p class="modal-subtitle">New volunteers may need to verify their email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
         {/if}
       </div>
       {#if awaitingVerification}
         <div class="modal-body" role="status">
           <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
+          <OpenMailButton email={piiForm.email} />
         </div>
       {:else}
       <div class="modal-body">
+        <ReturningVolunteerLink roleId={piiRole.id} />
         {#if piiError}
           <div class="alert alert-error">{piiError}</div>
         {/if}
@@ -1051,14 +1215,174 @@
     margin: 0 0 0.5rem 0;
   }
 
+
+  .job-guide {
+    display: inline-block;
+    margin-top: 0.5rem;
+    color: var(--primary-color);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+
+  .job-guide:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+    .header .jobs-link {
+    margin: 0.5rem 0 0;
+    font-size: 1rem;
+  }
+
+  .jobs-link a {
+    color: var(--primary-color);
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+
+  .jobs-link a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  .friend-shifts-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .roles-index-link {
+    margin: 1.5rem 0 2rem;
+  }
+
+  .roles-index-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .header.embedded {
+    margin: 1.5rem 0 1rem;
+  }
+
+  .header.embedded h2 {
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    margin: 0;
+  }
+
   .header p {
     color: var(--text-muted);
     font-size: 1.1rem;
   }
 
+  .race-switch {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    margin-bottom: 0.75rem;
+    background: var(--bg-page);
+  }
+
+  .race-switch button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    min-height: 52px;
+    padding: 0.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .race-switch button.selected {
+    background: var(--primary-button-bg);
+    border-color: var(--primary-button-bg);
+    color: #fff;
+  }
+
+  .race-switch button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .race-switch button:not(.selected):hover {
+      border-color: var(--primary-color);
+    }
+  }
+
+  .race-switch-name {
+    font-weight: 700;
+    font-size: 1rem;
+  }
+
+  .race-switch-day {
+    font-size: 0.8125rem;
+  }
+
+  .race-switch button:not(.selected) .race-switch-day {
+    color: var(--text-muted);
+  }
+
+  /* One row on phones so the shift list doesn't move further down; it scrolls sideways if it must. */
+  .quick-picks {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .quick-picks button {
+    flex: none;
+    min-height: 40px;
+    padding: 0.375rem 0.75rem;
+    white-space: nowrap;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .quick-picks button[aria-pressed='true'] {
+    background: var(--primary-button-bg);
+    border-color: var(--primary-button-bg);
+    color: #fff;
+  }
+
+  .quick-picks button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .quick-picks button[aria-pressed='false']:hover {
+      border-color: var(--primary-color);
+    }
+  }
+
   .filters {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1.6fr)) repeat(2, minmax(0, 1fr));
     align-items: end;
     gap: 0.75rem;
     margin-bottom: 1.25rem;
@@ -1117,14 +1441,16 @@
     color: var(--text-secondary);
   }
 
-  .empty .btn {
+  .empty .btn,
+  .error .btn {
     flex: none;
     margin-top: 1rem;
     min-height: 44px;
     padding: 0.75rem 1.25rem;
   }
 
-  .empty .btn:focus-visible {
+  .empty .btn:focus-visible,
+  .error .btn:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
@@ -1159,6 +1485,38 @@
 
   .critical-spotlight-grid {
     margin-top: 0;
+  }
+
+  .show-whole-group {
+    margin-top: 1rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--primary-color);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--primary-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .browse-every-shift {
+    margin: 2rem 0 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .critical-day-group + .critical-day-group {
+    margin-top: 1.75rem;
+  }
+
+  .critical-day-heading {
+    margin: 0.25rem 0 0.75rem;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
   }
 
   .domains-section-heading {
@@ -1209,9 +1567,14 @@
     transition: background-color 0.2s;
   }
 
-  .domain-header.clickable:hover,
   .domain-header.clickable:active {
     background: var(--bg-secondary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .domain-header.clickable:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .domain-header.clickable:focus-visible {
@@ -1251,6 +1614,38 @@
     }
   }
 
+  .team-photo img {
+    display: block;
+    width: 96px;
+    height: 72px;
+    object-fit: cover;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+  }
+
+  .team-photo {
+    flex-shrink: 0;
+  }
+
+  .shift-photo img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 600px) {
+    .team-photo img {
+      width: 64px;
+      height: 48px;
+    }
+  }
+
   .domain-info h2 {
     margin: 0;
     font-size: 1.1rem;
@@ -1285,66 +1680,14 @@
     white-space: nowrap;
   }
 
-  .role-card.compact {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 1rem;
-    transition: border-color 0.2s;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-  }
 
-  .role-card.compact:hover {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    border-color: var(--primary-color);
-  }
 
-  .role-main {
-    flex: 1;
-    min-width: 0;
-  }
 
-  .role-title-row {
-    flex-wrap: wrap;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.75rem;
-    margin-bottom: 0.5rem;
-  }
 
-  .role-title-row h3 {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 1rem;
-    font-weight: 600;
-    flex: 1 1 8rem;
-  }
 
-  .role-meta {
-    margin-top: 0.35rem;
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-  }
 
-  .role-meta-label {
-    text-transform: uppercase;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-  }
 
-  .role-meta-value {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
+
 
   .status-badge {
     padding: 0.25rem 0.75rem;
@@ -1374,6 +1717,37 @@
     color: var(--text-muted);
   }
 
+  .status-badge.mine {
+    background: var(--primary-button-bg);
+    color: white;
+  }
+
+  .welcome {
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.25rem;
+    border-left: 4px solid var(--primary-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+  }
+
+  .welcome p {
+    margin: 0.25rem 0 0;
+    color: var(--text-secondary);
+    text-wrap: pretty;
+  }
+
+  .welcome .welcome-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  .welcome a {
+    color: var(--primary-color);
+    font-weight: 600;
+  }
+
   .role-details {
     display: flex;
     flex-direction: column;
@@ -1381,11 +1755,6 @@
     margin-bottom: 1rem;
   }
 
-  .role-details-compact {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
 
   .detail {
     display: flex;
@@ -1395,28 +1764,8 @@
     color: var(--text-muted);
   }
 
-  .detail-inline {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    line-height: 1.4;
-  }
 
-  .detail-inline.critical-detail {
-    color: var(--danger-text);
-    font-weight: 600;
-  }
 
-  .icon {
-    font-size: 1rem;
-    flex-shrink: 0;
-  }
-
-  .detail-inline .icon {
-    font-size: 0.9rem;
-  }
 
   .role-actions {
     display: flex;
@@ -1424,12 +1773,6 @@
     margin-top: 1rem;
   }
 
-  .role-actions-compact {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    flex-shrink: 0;
-  }
 
   .btn {
     flex: 1;
@@ -1441,24 +1784,17 @@
     transition: background 0.2s;
   }
 
-  .btn-compact {
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    white-space: nowrap;
-    min-width: 70px;
-  }
 
-  .role-actions-compact .btn {
-    flex: none;
-  }
 
   .btn-primary {
     background: var(--primary-button-bg);
     color: white;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {
@@ -1472,8 +1808,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-outline {
@@ -1487,9 +1825,11 @@
     transition: background 0.2s, border-color 0.2s;
   }
 
-  .btn-outline:hover {
-    background: var(--bg-secondary);
-    border-color: var(--input-border);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-outline:hover {
+      background: var(--bg-secondary);
+      border-color: var(--input-border);
+    }
   }
 
   .copy-message {
@@ -1532,8 +1872,10 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .modal-close:focus-visible {
@@ -1574,9 +1916,11 @@
     align-items: flex-start;
   }
 
-  .detail-row .icon {
-    font-size: 1.5rem;
-    flex-shrink: 0;
+  .detail-row :global(.icon) {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.1rem;
+    color: var(--text-secondary);
   }
 
   .detail-row div {
@@ -1741,8 +2085,10 @@
       margin-bottom: 1.25rem;
     }
 
+    .filter-race,
     .filter-search,
-    .filter-extra {
+    .filter-extra,
+    .filters-toggle {
       grid-column: 1 / -1;
     }
 
@@ -1789,19 +2135,8 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .role-card.compact {
-      flex-direction: column;
-      align-items: stretch;
-    }
 
-    .role-actions-compact {
-      flex-direction: row;
-      width: 100%;
-    }
 
-    .role-actions-compact .btn {
-      flex: 1;
-    }
 
     .modal-content {
       max-height: 95vh;
@@ -1848,23 +2183,35 @@
       padding-inline: 0.25rem;
     }
 
-    .filters {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .role-actions-compact {
-      flex-direction: column;
-    }
-
-    .domain-section, .role-card.compact {
+    .domain-section {
       padding: 0.5rem;
     }
 
-    .domain-header, .role-title-row {
+    .domain-header {
       gap: 0.5rem;
     }
 
-    .status-badge, .domain-summary, .btn-compact {
+    .domain-toggle {
+      flex-wrap: wrap;
+    }
+
+    .domain-summary {
+      white-space: normal;
+    }
+  }
+
+  @container (max-width: 16rem) {
+    .race-switch {
+      position: static;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .quick-picks {
+      flex-wrap: wrap;
+    }
+
+    .quick-picks button {
+      max-width: 100%;
       white-space: normal;
     }
   }

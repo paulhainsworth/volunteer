@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { siteEvent } from '../../lib/siteEvent';
   import { auth } from '../../lib/stores/auth';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
@@ -113,7 +114,13 @@
 <div class="sign-waiver-page">
   <div class="header">
     <h1>Sign the volunteer waiver</h1>
-    <p>You need to sign the liability waiver before using the volunteer hub.</p>
+    <p>
+      {#if $siteEvent.isOmnium}
+        You need to sign the liability waiver before using the volunteer hub.
+      {:else}
+        You need to sign the {$siteEvent.name} waiver before taking a shift.
+      {/if}
+    </p>
   </div>
 
   {#if loading}
@@ -403,9 +410,11 @@
     border-color: #007bff;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
-    border-color: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+      border-color: #0056b3;
+    }
   }
 
   .btn-primary:active:not(:disabled) {
@@ -427,8 +436,10 @@
     border: 1px solid #5a6268;
   }
 
-  .btn-secondary:hover {
-    background: #5a6268;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: #5a6268;
+    }
   }
 
   .btn-secondary.disabled {

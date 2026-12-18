@@ -1,15 +1,69 @@
 <script>
+  import AnalyticsPreferences from './AnalyticsPreferences.svelte';
   import { auth } from '../stores/auth';
+  import { supabase } from '../supabaseClient';
+  import { siteEvent } from '../siteEvent';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
+  import { onMount, tick } from 'svelte';
 
   const currentYear = new Date().getFullYear();
 
-  $: isKidsLanding = $location === '/kids';
+  // Event owners get a My Events link. Administrators reach every event from Events instead.
+  let ownsEvents = false;
+  let ownershipCheckedFor = null;
+  $: checkOwnership($auth.user && !$auth.isAdmin ? $auth.user.id : null);
+
+  async function checkOwnership(userId) {
+    if (userId === ownershipCheckedFor) return;
+    ownershipCheckedFor = userId;
+    ownsEvents = false;
+    if (!userId) return;
+    const { data } = await supabase.from('event_owners').select('event_id').eq('profile_id', userId).limit(1);
+    if (ownershipCheckedFor !== userId) return;
+    ownsEvents = (data?.length ?? 0) > 0;
+    await tick();
+    fitNav();
+  }
+
+  // The kids page is Berkeley Omnium's; on an event's site /kids is just its shift list.
+  $: isKidsLanding = $siteEvent.isOmnium && $location === '/kids';
   $: themeLabel = $theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
   let showMobileMenu = false;
   let mobileMenuButton;
+  let navContainer;
+  let navMenu;
+  let navTitle;
+  /** Hide the title text (the logo stays) when the links leave no room for it on a wide screen. */
+  let hideTitle = false;
+  let titleWidth = 0;
+
+  function fitNav() {
+    if (!navContainer || !navMenu || !navTitle) return;
+    if (!hideTitle) titleWidth = navTitle.scrollWidth;
+    // In the phone layout the links sit in a dropdown, so the title always has room.
+    if (getComputedStyle(navMenu).position === 'absolute') {
+      hideTitle = false;
+      return;
+    }
+    const style = getComputedStyle(navContainer);
+    const content = navContainer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const brandGap = 14; // gap between logo and title
+    const rowGap = parseFloat(style.columnGap) || 16;
+    const logo = navContainer.querySelector('.nav-logo')?.getBoundingClientRect().width || 105;
+    hideTitle = logo + brandGap + titleWidth + rowGap + navMenu.scrollWidth > content;
+  }
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => fitNav());
+    observer.observe(navContainer);
+    fitNav();
+    return () => observer.disconnect();
+  });
+
+  // Admins, leaders and volunteers see different links, so refit when the account changes.
+  $: $auth.user, $auth.isAdmin, $auth.profile?.role, tick().then(fitNav);
   let signingOut = false;
 
   async function handleSignOut(event) {
@@ -24,7 +78,8 @@
     } finally {
       showMobileMenu = false;
       signingOut = false;
-      push('/auth/login');
+      if (onAppShell()) push('/auth/login');
+      else window.location.assign('/#/auth/login');
     }
   }
 
@@ -34,6 +89,24 @@
 
   function handleNavClick() {
     showMobileMenu = false;
+  }
+
+  // Kids and board are separate documents. A hash-only link would leave their title and canonical in place after the view changes.
+  function onAppShell() {
+    let path = window.location.pathname;
+    if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length) || '/';
+    if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+    return path === '/' || path === '/contacts' || path === '';
+  }
+
+  function navHref(route) {
+    return onAppShell() ? `#${route}` : `/#${route}`;
+  }
+
+  // The hash is the route. Following #main-content would leave the current page.
+  function skipToContent(event) {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
   }
 
   function handleMenuKeydown(event) {
@@ -48,13 +121,17 @@
 <svelte:window on:keydown={handleMenuKeydown} on:hashchange={handleNavClick} />
 
 <div class="app-layout" class:kids-landing={isKidsLanding}>
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <a class="skip-link" href="#main-content" on:click={skipToContent}>Skip to main content</a>
   {#if !isKidsLanding}
   <nav class="navbar" aria-label="Main">
-    <div class="nav-container">
-      <a href="#/" class="nav-brand-link">
-        <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" />
-        <span class="nav-title">Omnium Volunteer Hub</span>
+    <div class="nav-container" bind:this={navContainer}>
+      <a href={navHref('/')} class="nav-brand-link">
+        {#if $siteEvent.isOmnium}
+          <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
+          <span class="nav-title" class:visually-hidden={hideTitle} bind:this={navTitle}>Omnium Volunteer Hub</span>
+        {:else}
+          <span class="nav-title" bind:this={navTitle}>{$siteEvent.name ? `${$siteEvent.name} Volunteers` : 'Volunteers'}</span>
+        {/if}
       </a>
 
       <div class="nav-right">
@@ -71,21 +148,36 @@
           <span></span>
           <span></span>
         </button>
-        <div id="main-navigation" class="nav-menu" class:active={showMobileMenu}>
+        <div id="main-navigation" class="nav-menu" class:active={showMobileMenu} bind:this={navMenu}>
         {#if $auth.user}
-          {#if $auth.isAdmin}
-            <a href="#/admin" class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
-            <a href="#/admin/roles" class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
-            <a href="#/admin/domains" class="nav-link" aria-current={$location === '/admin/domains' ? 'page' : undefined} on:click={handleNavClick}>Domains</a>
-            <a href="#/admin/volunteers" class="nav-link" aria-current={$location === '/admin/volunteers' ? 'page' : undefined} on:click={handleNavClick}>Users</a>
-            <a href="#/admin/communications" class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
+          {#if !$siteEvent.isOmnium}
+            <a href={navHref('/')} class="nav-link" aria-current={$location === '/' ? 'page' : undefined} on:click={handleNavClick}>Shifts</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            {#if ownsEvents || $auth.isAdmin}
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
+          {:else if $auth.isAdmin}
+            <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
+            <a href={navHref('/admin/roles')} class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
+            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
+            <a href={navHref('/admin/domains')} class="nav-link" aria-current={$location === '/admin/domains' ? 'page' : undefined} on:click={handleNavClick}>Domains</a>
+            <a href={navHref('/admin/volunteers')} class="nav-link" aria-current={$location === '/admin/volunteers' ? 'page' : undefined} on:click={handleNavClick}>Users</a>
+            <a href={navHref('/admin/events')} class="nav-link" aria-current={$location === '/admin/events' ? 'page' : undefined} on:click={handleNavClick}>Events</a>
+            <a href={navHref('/admin/communications')} class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
           {:else if $auth.profile?.role === 'volunteer_leader'}
-            <a href="#/leader" class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
-            <a href="#/volunteer" class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
-            <a href="#/my-signups" class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            {#if ownsEvents}
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
+            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {:else}
-            <a href="#/volunteer" class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
-            <a href="#/my-signups" class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            {#if ownsEvents}
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {/if}
           
           <button class="theme-toggle" on:click={() => theme.toggle()} aria-label={themeLabel} aria-pressed={$theme === 'dark'} title={themeLabel}>
@@ -97,7 +189,7 @@
           </button>
           
           <div class="nav-user">
-            <a href="#/profile" class="user-email" title="Edit Profile" on:click={handleNavClick}>
+            <a href={navHref('/profile')} class="user-email" title="Edit Profile" on:click={handleNavClick}>
               {$auth.profile?.email}
             </a>
             <button type="button" class="btn-link" on:click={handleSignOut} disabled={signingOut}>
@@ -105,7 +197,7 @@
             </button>
           </div>
         {:else}
-          <a href="#/auth/login" class="nav-link" aria-current={$location === '/auth/login' ? 'page' : undefined} on:click={handleNavClick}>Sign In</a>
+          <a href={navHref('/auth/login')} class="nav-link" aria-current={$location === '/auth/login' ? 'page' : undefined} on:click={handleNavClick}>Sign In</a>
           
           <button class="theme-toggle" on:click={() => theme.toggle()} aria-label={themeLabel} aria-pressed={$theme === 'dark'} title={themeLabel}>
             {#if $theme === 'light'}
@@ -125,11 +217,19 @@
     <slot />
   </main>
 
-  {#if !isKidsLanding}
-  <footer class="footer">
-    <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
+  <footer class="footer" hidden={isKidsLanding}>
+    {#if $siteEvent.isOmnium}
+      <nav class="footer-links" aria-label="More from the club">
+        <a href="/kids">Kids skills clinic and race</a>
+        <a href="/board">Board of Directors</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+      <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
+    {:else}
+      <p>{$siteEvent.name}</p>
+    {/if}
+    <AnalyticsPreferences />
   </footer>
-  {/if}
 </div>
 
 <style>
@@ -177,7 +277,8 @@
   }
 
   .nav-container {
-    max-width: 1200px;
+    /* Wider than page content so the admin links fit beside the logo and title. */
+    max-width: 1440px;
     margin: 0 auto;
     padding: 0 1rem;
     display: flex;
@@ -234,9 +335,14 @@
     height: 44px;
   }
 
-  .mobile-menu-btn:hover,
   .mobile-menu-btn[aria-expanded="true"] {
     background: var(--bg-tertiary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .mobile-menu-btn:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .nav-brand-link:focus-visible,
@@ -272,9 +378,14 @@
     transition: background 0.2s;
   }
 
-  .nav-link:hover,
   .nav-link[aria-current="page"] {
     background: var(--bg-tertiary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .nav-link:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .nav-user {
@@ -298,9 +409,11 @@
     transition: opacity 0.2s;
   }
 
-  .user-email:hover {
-    opacity: 1;
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .user-email:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
   }
 
   .btn-link {
@@ -332,14 +445,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
     width: 44px;
     height: 44px;
   }
 
-  .theme-toggle:hover {
-    background: var(--bg-primary);
-    transform: scale(1.05);
+  @media (hover: hover) and (pointer: fine) {
+    .theme-toggle:hover {
+      background: var(--bg-primary);
+      transform: scale(1.05);
+    }
   }
 
   .theme-toggle:active {
@@ -363,6 +478,21 @@
     background: var(--bg-primary);
   }
 
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--primary-color);
+  }
+
   .footer {
     background: var(--bg-secondary);
     padding: 1.5rem;
@@ -372,7 +502,7 @@
     border-top: 1px solid var(--border-color);
   }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1140px) {
     .nav-brand-link {
       flex-wrap: wrap;
     }

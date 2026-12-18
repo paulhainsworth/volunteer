@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { supabase } from '../supabaseClient';
 import { withSupabaseReadTimeout } from '../utils/withTimeout';
+import { removeVolunteerFromShift } from '../rosterWrites';
 
 function createSignupsStore() {
   const { subscribe, set, update } = writable([]);
@@ -41,12 +42,7 @@ function createSignupsStore() {
     },
 
     cancelSignup: async (signupId) => {
-      const { error } = await supabase
-        .from('signups')
-        .update({ status: 'cancelled' })
-        .eq('id', signupId);
-
-      if (error) throw error;
+      await removeVolunteerFromShift(signupId);
 
       update(signups => signups.filter(s => s.id !== signupId));
     }

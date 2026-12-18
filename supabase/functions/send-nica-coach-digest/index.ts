@@ -1,7 +1,11 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { readEventName } from '../_shared/event-name.ts'
+import { BERKELEY_OMNIUM_EVENT_ID, signupsInEvent } from '../_shared/events.ts'
 import { jsPDF } from 'https://esm.sh/jspdf@3.0.4'
 import autoTable from 'https://esm.sh/jspdf-autotable@5.0.7?deps=jspdf@3.0.4'
+
+import { hasSchedulerCredential } from '../_shared/scheduled-mail-auth.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -23,27 +27,6 @@ const NICA_BENEFICIARIES: Beneficiary[] = [
   { label: 'Oakland Technical', affiliationNames: ['Oakland Technical', 'Oakland Technical High School MTB'] },
   { label: 'Skyline', affiliationNames: ['Skyline', 'Skyline High School Mountain Bike Team'] },
 ]
-
-function decodeJwtPayload(token: string) {
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
-    return JSON.parse(atob(padded))
-  } catch (_) {
-    return null
-  }
-}
-
-function isAuthorizedServiceRoleToken(token: string) {
-  if (!token) return false
-  if (token === SUPABASE_SERVICE_ROLE_KEY) return true
-  const payload = decodeJwtPayload(token)
-  if (!payload) return false
-  const expectedRef = new URL(SUPABASE_URL).hostname.split('.')[0]
-  return payload.role === 'service_role' && payload.ref === expectedRef
-}
 
 function getPacificParts(date = new Date()) {
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -128,10 +111,12 @@ type NicaPdfSummary = {
   totalHours: number
 }
 
-function buildPdfBase64(
+async function buildPdfBase64(
   beneficiaryLabel: string,
   tableBody: string[][],
   summary: NicaPdfSummary,
+  pacificDate: string,
+  eventName: string,
 ) {
   const fmtSpots = (n: number) => {
     const x = Number(n)
@@ -141,6 +126,12 @@ function buildPdfBase64(
   }
 
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' })
+  // Keep the attachment identical when the same roster is retried.
+  const pdfIdentity = JSON.stringify([pacificDate, beneficiaryLabel, tableBody, summary])
+  const pdfDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pdfIdentity))
+  const pdfId = Array.from(new Uint8Array(pdfDigest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  doc.setFileId(pdfId)
+  doc.setCreationDate(`D:${pacificDate.replaceAll('-', '')}000000+00'00'`)
   const pageW = doc.internal.pageSize.getWidth()
   const sideMargin = 28
   const tableWidth = pageW - sideMargin * 2
@@ -148,7 +139,7 @@ function buildPdfBase64(
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(13)
-  doc.text(`2026 Berkeley Omnium — ${beneficiaryLabel} Volunteers`, pageW / 2, 42, { align: 'center' })
+  doc.text(`${eventName} — ${beneficiaryLabel} Volunteers`, pageW / 2, 42, { align: 'center' })
 
   const head = [[
     'email',
@@ -252,16 +243,6 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function getErrorMessage(error: unknown) {
-  if (error instanceof Error) return error.message
-  if (typeof error === 'string') return error
-  try {
-    return JSON.stringify(error)
-  } catch (_) {
-    return String(error)
-  }
-}
-
 type ProfileRow = {
   id: string
   email: string | null
@@ -273,7 +254,7 @@ type ProfileRow = {
   signups: Array<{
     id: string
     status: string
-    role: { id: string; name: string; event_date: string; start_time: string; end_time: string } | null
+    role: { id: string; name: string; event_date: string; start_time: string; end_time: string; event_id?: string } | null
   }> | null
 }
 
@@ -325,10 +306,7 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  const authHeader = req.headers.get('authorization') || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-
-  if (!isAuthorizedServiceRoleToken(token)) {
+  if (!hasSchedulerCredential(req.headers, SUPABASE_SERVICE_ROLE_KEY)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -343,6 +321,7 @@ serve(async (req) => {
   }
 
   const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+  const eventName = await readEventName(supabaseAdmin)
 
   try {
     const body = await req.json().catch(() => ({}))
@@ -356,7 +335,7 @@ serve(async (req) => {
       .maybeSingle()
 
     if (digestSettingsErr) {
-      console.error('send-nica-coach-digest: email_digest_settings lookup failed', digestSettingsErr)
+      console.error('send-nica-coach-digest: email_digest_settings lookup failed')
     }
 
     const digestEnabled = digestSettings?.nica_coach_daily_digest_enabled !== false
@@ -408,21 +387,21 @@ serve(async (req) => {
     for (let i = 0; i < coaches.length; i++) {
       const coach = coaches[i]!
       try {
-        const { data: already } = await supabaseAdmin
-          .from('nica_coach_digest_runs')
-          .select('coach_id')
-          .eq('coach_id', coach.id)
-          .eq('pacific_date', todayPacific)
-          .maybeSingle()
-
-        if (already && !force) {
-          continue
+        if (!force) {
+          const { data: already, error: lookupError } = await supabaseAdmin
+            .from('nica_coach_digest_runs')
+            .select('coach_id')
+            .eq('coach_id', coach.id)
+            .eq('pacific_date', todayPacific)
+            .maybeSingle()
+          if (lookupError) throw lookupError
+          if (already) continue
         }
 
         const affName = affById.get(coach.team_club_affiliation_id) || ''
         const beneficiary = beneficiaryForAffiliationName(affName, NICA_BENEFICIARIES)
         if (!beneficiary) {
-          errors.push(`Coach ${coach.email}: affiliation not in NICA list`)
+          errors.push('Coach affiliation is outside the NICA list.')
           continue
         }
 
@@ -431,7 +410,7 @@ serve(async (req) => {
           .map((a) => a.id)
 
         if (matchingIds.length === 0) {
-          errors.push(`Coach ${coach.email}: no matching affiliation ids`)
+          errors.push('Coach affiliation has no matching records.')
           continue
         }
 
@@ -441,14 +420,15 @@ serve(async (req) => {
             id, email, first_name, last_name, phone, role, team_club_affiliation_id,
             signups:signups!volunteer_id(
               id, status,
-              role:volunteer_roles!role_id(id, name, event_date, start_time, end_time)
+              role:volunteer_roles!role_id(id, name, event_date, start_time, end_time, event_id)
             )
           `)
           .in('team_club_affiliation_id', matchingIds)
 
         if (profErr) throw profErr
 
-        const profileRows = (profiles || []) as ProfileRow[]
+        // Only Berkeley Omnium shifts belong in its coach digest.
+        const profileRows = signupsInEvent((profiles || []) as ProfileRow[], BERKELEY_OMNIUM_EVENT_ID)
         const volunteerSpots = volunteerSpotsForBeneficiaryDigest(beneficiary, affiliations || [], profileRows)
 
         const exportRows: Array<{
@@ -514,14 +494,14 @@ serve(async (req) => {
           r.hoursDisplay,
         ])
 
-        const pdfBase64 = buildPdfBase64(beneficiary.label, tableBody, {
+        const pdfBase64 = await buildPdfBase64(beneficiary.label, tableBody, {
           volunteerSpots,
           remainingLabel,
           confirmedSignups,
           totalHours,
-        })
+        }, todayPacific, eventName)
 
-        const pdfName = `2026-Omnium-${sanitizeFilenamePart(beneficiary.label)}-Volunteers.pdf`
+        const pdfName = `${eventName.replaceAll(' ', '-')}-${sanitizeFilenamePart(beneficiary.label)}-Volunteers.pdf`
         const coachName = [coach.first_name, coach.last_name].filter(Boolean).join(' ').trim()
         const dateLabel = formatEventDateShort(todayPacific)
 
@@ -533,7 +513,7 @@ serve(async (req) => {
     <tr><td align="center">
       <table width="620" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #e5e7eb;max-width:620px;">
         <tr><td style="background:#1a56b0;padding:24px 32px;text-align:center;">
-          <div style="color:#fff;font-size:20px;font-weight:700;">2026 Berkeley Omnium</div>
+          <div style="color:#fff;font-size:20px;font-weight:700;">${eventName}</div>
           <div style="color:#dbeafe;font-size:14px;margin-top:4px;">NICA volunteer digest</div>
         </td></tr>
         <tr><td style="padding:32px;">
@@ -565,12 +545,17 @@ serve(async (req) => {
 </body>
 </html>`
 
+        const headers = new Headers({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${RESEND_API_KEY}`,
+        })
+        if (!force) {
+          const project = new URL(SUPABASE_URL).hostname
+          headers.set('Idempotency-Key', `nica-coach-digest/${project}/${todayPacific}/${coach.id}`)
+        }
         const resendResponse = await fetch('https://api.resend.com/emails', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${RESEND_API_KEY}`,
-          },
+          headers,
           body: JSON.stringify({
             from: 'Volunteer Manager <notifications@berkeleyomnium.com>',
             to: [coach.email],
@@ -581,20 +566,25 @@ serve(async (req) => {
         })
 
         if (!resendResponse.ok) {
-          const txt = await resendResponse.text()
-          throw new Error(`Resend: ${txt}`)
+          await resendResponse.body?.cancel()
+          errors.push(`Digest mail provider returned HTTP ${resendResponse.status}.`)
+          continue
         }
+        await resendResponse.body?.cancel()
 
         const { error: insErr } = await supabaseAdmin.from('nica_coach_digest_runs').insert({
           coach_id: coach.id,
           pacific_date: todayPacific,
         })
-        if (insErr && (insErr as { code?: string }).code !== '23505') throw insErr
+        if (insErr) {
+          if (insErr.code !== '23505') throw insErr
+          if (!force) continue
+        }
 
         sent += 1
         if (i < coaches.length - 1) await sleep(300)
-      } catch (e) {
-        errors.push(`${coach.email}: ${getErrorMessage(e)}`)
+      } catch {
+        errors.push('Could not process a coach digest.')
       }
     }
 
@@ -607,9 +597,9 @@ serve(async (req) => {
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
-  } catch (error) {
-    console.error('send-nica-coach-digest:', error)
-    return new Response(JSON.stringify({ error: getErrorMessage(error) }), {
+  } catch {
+    console.error('send-nica-coach-digest: could not load digest data')
+    return new Response(JSON.stringify({ error: 'Could not load digest data.' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })

@@ -44,7 +44,7 @@ function buildConfirmationHtml(parentFirst: string, childName: string): string {
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;max-width:560px;width:100%;">
         <tr>
           <td style="background:#1a56b0;padding:24px 28px;text-align:center;">
-            <div style="color:#ffffff;font-size:18px;font-weight:700;">2026 Berkeley Omnium</div>
+            <div style="color:#ffffff;font-size:18px;font-weight:700;">2027 Berkeley Omnium</div>
             <div style="color:#b4d4f0;font-size:13px;margin-top:4px;">Kids Clinic + Race</div>
           </td>
         </tr>
@@ -56,8 +56,8 @@ function buildConfirmationHtml(parentFirst: string, childName: string): string {
             </p>
             <p style="margin:0 0 8px;font-size:14px;font-weight:700;color:#111827;">Event</p>
             <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.5;">
-              <strong>2026 Berkeley Omnium Kids Clinic + Race</strong><br />
-              Sunday, April 19, 2026<br />
+              <strong>2027 Berkeley Omnium Kids Clinic + Race</strong><br />
+              Sunday, April 18, 2027<br />
               Ohlone Park (McGee/Hearst), Berkeley
             </p>
             <p style="margin:0 0 8px;font-size:14px;font-weight:700;color:#111827;">Schedule</p>
@@ -180,7 +180,7 @@ serve(async (req) => {
           body: JSON.stringify({
             from: RESEND_FROM,
             to: [parent_email],
-            subject: 'Kids Clinic signup confirmed — 2026 Berkeley Omnium',
+            subject: 'Kids Clinic signup confirmed — 2027 Berkeley Omnium',
             html: buildConfirmationHtml(parent_first_name, child_name),
           }),
         })

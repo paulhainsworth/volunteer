@@ -64,23 +64,16 @@ serve(async (req) => {
 
     let leaderId: string
 
-    const { data: existingProfile } = await supabaseAdmin
+    const { data: existingProfile, error: profileLookupError } = await supabaseAdmin
       .from('profiles')
-      .select('id')
+      .select('id, role')
       .eq('email', email.toLowerCase())
       .maybeSingle()
 
+    if (profileLookupError) throw new Error('Failed to look up the leader profile')
+
     if (existingProfile) {
       leaderId = existingProfile.id
-      await supabaseAdmin
-        .from('profiles')
-        .update({
-          first_name,
-          last_name,
-          phone: phone || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', leaderId)
     } else {
       const password = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '')
       const createRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
@@ -123,17 +116,23 @@ serve(async (req) => {
       }
     }
 
-    const { data: promoted, error: promotionError } = await supabaseAdmin
-      .from('profiles')
-      .update({ role: 'volunteer_leader' })
-      .eq('id', leaderId)
-      .select('id')
-      .maybeSingle()
-    if (promotionError || !promoted) {
-      return new Response(
-        JSON.stringify({ error: 'Failed to assign leader role' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+    if (existingProfile?.role !== 'admin') {
+      const profileFields = existingProfile
+        ? { first_name, last_name, phone: phone || null, updated_at: new Date().toISOString() }
+        : {}
+      const { data: promoted, error: promotionError } = await supabaseAdmin
+        .from('profiles')
+        .update({ ...profileFields, role: 'volunteer_leader' })
+        .eq('id', leaderId)
+        .neq('role', 'admin')
+        .select('id')
+        .maybeSingle()
+      if (promotionError || !promoted) {
+        return new Response(
+          JSON.stringify({ error: 'Failed to assign leader role' }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
     }
 
     const { data: updated, error: updateError } = await supabaseAdmin

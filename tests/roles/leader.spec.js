@@ -9,7 +9,7 @@ const signup = { id: signupId, status: 'confirmed', volunteer };
 
 async function openRoster(page, backend, signups) {
   await signInFixture(page, backend, 'volunteer_leader');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/leader$/);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [{ ...role, signups: signups() }] }));
@@ -19,7 +19,7 @@ async function openRoster(page, backend, signups) {
 
 test('leader keeps the same team and sees its active-season shift', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer_leader');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/leader$/);
   const team = { id: 'fixture-team', name: 'Course Team', leader_id: user.id };
   const currentRole = { ...role, name: '2027 Course Marshal', event_date: '2027-04-17', domain: team };
   backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
@@ -57,10 +57,10 @@ test('leader edits a roster entry and removes it after confirmation', async ({ p
     entry.volunteer = { ...entry.volunteer, ...payload };
     return { body: {} };
   });
-  backend.reply('PATCH', signups, {});
-  backend.handle('DELETE', signups, (_, url) => {
+  backend.handle('PATCH', signups, (request, url) => {
     expect(url.searchParams.get('id')).toBe(`eq.${signupId}`);
-    entry = null;
+    // Removing keeps the signup as cancelled; editing only changes the phone.
+    if (request.postDataJSON().status === 'cancelled') entry = null;
     return { body: {} };
   });
 
@@ -82,6 +82,7 @@ test('leader edits a roster entry and removes it after confirmation', async ({ p
   await page.getByRole('dialog', { name: /^Remove Updated/ }).getByRole('button', { name: 'Remove volunteer' }).click();
   await expect(page.getByText('Volunteer removed.')).toBeVisible();
   await expect(page.getByText('Updated Fixture', { exact: true })).toHaveCount(0);
+  expect(backend.calls('DELETE', signups)).toBe(0);
 });
 
 test('leader sends a message to a volunteer on the assigned roster', async ({ page, backend }) => {
@@ -105,7 +106,7 @@ test('leader assigns and removes roles in their own domain', async ({ page, back
   const domain = { id: domainId, name: 'Fixture Leader Domain', leader_id: user.id };
   let assigned = null;
   await signInFixture(page, backend, 'volunteer_leader');
-  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page).toHaveURL(/#\/leader$/);
   backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
     expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);
     return { body: [domain] };
@@ -126,4 +127,14 @@ test('leader assigns and removes roles in their own domain', async ({ page, back
   await page.getByTitle('Remove from domain').click();
   await expect(page.getByRole('heading', { name: 'Assigned Roles (0)', exact: true })).toBeVisible();
   expect(assigned).toBeNull();
+});
+
+test('leader sees stats for their assigned roles', async ({ page, backend }) => {
+  const pending = { ...signup, id: '00000000-0000-4000-8000-000000000014', status: 'pending' };
+  await openRoster(page, backend, () => [signup, pending]);
+  const stats = page.getByRole('region', { name: 'My role stats' });
+  await expect(stats.getByText('1 / 3', { exact: true })).toBeVisible();
+  await expect(stats.getByText('33%', { exact: true })).toBeVisible();
+  await expect(stats.locator('.stat-card', { hasText: 'Open spots' })).toContainText('2');
+  await expect(stats.locator('.stat-card', { hasText: 'Volunteer' }).last()).toContainText('1');
 });

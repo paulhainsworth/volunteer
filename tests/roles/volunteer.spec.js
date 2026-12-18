@@ -1,4 +1,4 @@
-import { test, expect, ownProfile, profile, role, signInFixture } from '../helpers/browser.js';
+import { test, expect, ownProfile, profile, role, signInFixture, signInLanding } from '../helpers/browser.js';
 
 test('dark mode is the default and the header logo adapts to both themes', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
@@ -19,7 +19,7 @@ test('dark mode is the default and the header logo adapts to both themes', async
 
   await page.goto('/#/volunteer');
   await expect(page.getByRole('button', { name: /General Opportunities/ })).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.locator('.modal-content')).toHaveCSS('background-color', 'rgb(27, 30, 36)');
   await page.getByRole('button', { name: 'Close' }).click();
 
@@ -65,7 +65,7 @@ test('the footer shows the current calendar year', async ({ page, backend }) => 
 for (const [accountRole, destinations] of [
   ['volunteer', ['Browse Roles', 'My Signups']],
   ['volunteer_leader', ['My Roles', 'Browse Roles', 'My Signups']],
-  ['admin', ['Dashboard', 'Roles', 'Domains', 'Users', 'Communications']],
+  ['admin', ['Dashboard', 'Roles', 'My Roles', 'Domains', 'Users', 'Communications', 'Browse Roles']],
 ]) {
   test(`header fits the desktop and tablet layout for ${accountRole}`, async ({ page, backend }) => {
     const email = 'fixture.long.volunteer.account.address@example.invalid';
@@ -76,7 +76,7 @@ for (const [accountRole, destinations] of [
     const signOut = nav.getByRole('button', { name: 'Sign Out' });
     const profileLink = nav.getByRole('link', { name: email, exact: true });
 
-    for (const width of [1256, 1101]) {
+    for (const width of [1393, 1256, 1141]) {
       await page.setViewportSize({ width, height: 720 });
       await expect(menu).toBeHidden();
       await expect(profileLink).toHaveCSS('text-overflow', 'ellipsis');
@@ -87,6 +87,13 @@ for (const [accountRole, destinations] of [
         profileLink,
         signOut,
       ];
+      // The title text can spill past its link box, so measure the text when it is shown.
+      // The nav refits after a resize, so wait for the title to clear the first link.
+      await expect.poll(() => nav.evaluate((element) => {
+        const title = element.querySelector('.nav-title').getBoundingClientRect();
+        const firstLink = element.querySelector('.nav-menu a').getBoundingClientRect();
+        return title.width <= 1 || title.right <= firstLink.left;
+      })).toBe(true);
       let right = 0;
       const header = await nav.boundingBox();
       for (const control of controls) {
@@ -106,9 +113,10 @@ for (const [accountRole, destinations] of [
       }
     }
 
-    if (destinations.includes('My Signups')) {
-      await expect(page).toHaveURL(/#\/my-signups$/);
-      await expect(nav.getByRole('link', { name: 'My Signups' })).toHaveAttribute('aria-current', 'page');
+    const landingLink = { volunteer: 'My Signups', volunteer_leader: 'My Roles' }[accountRole];
+    if (landingLink) {
+      await expect(page).toHaveURL(signInLanding[accountRole]);
+      await expect(nav.getByRole('link', { name: landingLink, exact: true })).toHaveAttribute('aria-current', 'page');
     }
 
     await page.setViewportSize({ width: 1024, height: 720 });
@@ -205,19 +213,23 @@ test('public team invite renders open roles and takes the volunteer to signup', 
   await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
 });
 
-test('an expired directory link returns to the home page', async ({ page, backend }) => {
-  backend.reply('GET', '/rest/v1/volunteer_roles', []);
-  await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
-  await page.goto('/#/contacts');
-  await expect(page).toHaveURL(/#\/$/);
-  await expect(page.getByLabel('Search volunteers')).toHaveCount(0);
-});
+for (const path of ['/#/contacts', '/contacts']) {
+  test(`an expired directory link at ${path} opens the club contact page`, async ({ page, backend }) => {
+    backend.reply('GET', '/rest/v1/volunteer_roles', []);
+    await page.route('https://berkeleybikeclub.org/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<h1>Fixture club contact</h1>' }));
+    await page.clock.setFixedTime(new Date('2027-04-19T07:00:00Z'));
+    await page.goto(path);
+    await expect(page).toHaveURL('https://berkeleybikeclub.org/contact');
+    await expect(page.getByRole('heading', { name: 'Fixture club contact' })).toBeVisible();
+  });
+}
 
 for (const staffRole of ['admin', 'volunteer_leader']) {
   test(`${staffRole} can search the event directory during the enabled window`, async ({ page, backend }) => {
-    await page.clock.setFixedTime(new Date('2026-04-18T20:00:00Z'));
+    await page.clock.setFixedTime(new Date('2027-04-18T20:00:00Z'));
     await signInFixture(page, backend, staffRole);
-    await expect(page).toHaveURL(/#\/my-signups$/);
+    await expect(page).toHaveURL(signInLanding[staffRole]);
     const endpoint = '/rest/v1/rpc/search_volunteer_contacts';
     backend.handle('POST', endpoint, (request) => {
       expect(request.postDataJSON()).toEqual({ p_query: 'Roster' });
@@ -242,6 +254,13 @@ test('the public board page shows directors and expands a biography', async ({ p
   }));
   await page.goto('/#/board');
   await expect(page.getByRole('heading', { name: 'Board of Directors' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Todd Brydon' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Maya Wolf' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Deepak', exact: true })).toHaveCount(0);
+  const boardDocument = await (await page.request.get('/board.html')).text();
+  expect(boardDocument).toContain('Todd Brydon');
+  expect(boardDocument).not.toContain('Maya Wolf');
+  expect(boardDocument).not.toContain('>Deepak<');
   await page.getByRole('button', { name: 'Expand bio' }).first().click();
   const collapse = page.getByRole('button', { name: 'Collapse bio' });
   await expect(collapse).toBeVisible();

@@ -14,34 +14,162 @@
       }
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Berkeley Omnium Volunteer Hub</title>
-    <meta name="description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
+    <meta name="description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/" />
     <meta property="og:title" content="Berkeley Omnium Volunteer Hub" />
     <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
-    <meta property="og:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay high school mountain bike teams." />
+    <meta property="og:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/" />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Racers climbing Grizzly Peak Boulevard during the Berkeley Hills Road Race" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Berkeley Omnium Volunteer Hub" />
-  </head>
-  <body>
-    <script>
-      (function () {
-        try {
-          var p = location.pathname.replace(/\/$/, '') || '/';
-          if (p === '/kids' && (!location.hash || location.hash === '#')) {
-            history.replaceState(null, '', '/#/kids');
-          }
-          if (p === '/contacts' && (!location.hash || location.hash === '#')) {
-            var contactsEnd = new Date('2026-04-19T23:59:59.999-07:00').getTime();
-            if (Date.now() <= contactsEnd) {
-              history.replaceState(null, '', '/#/contacts');
-            } else {
-              history.replaceState(null, '', '/#/');
+    <meta name="twitter:description" content="Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling." />
+    <meta name="twitter:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://volunteer.berkeleyomnium.com/#webpage",
+            "url": "https://volunteer.berkeleyomnium.com/",
+            "name": "Berkeley Omnium Volunteer Hub",
+            "description": "Find a volunteer shift at the Berkeley Omnium and help raise funds for East Bay youth cycling.",
+            "isPartOf": {
+              "@type": "WebSite",
+              "@id": "https://volunteer.berkeleyomnium.com/#website",
+              "name": "Berkeley Omnium Volunteer Hub",
+              "url": "https://volunteer.berkeleyomnium.com/",
+              "publisher": {
+                "@id": "https://berkeleyomnium.com/#organizer"
+              }
+            },
+            "publisher": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            },
+            "about": [
+              {
+                "@id": "https://volunteer.berkeleyomnium.com/#berkeley-hills-road-race-2027"
+              },
+              {
+                "@id": "https://volunteer.berkeleyomnium.com/#berkeley-streets-criterium-2027"
+              }
+            ],
+            "primaryImageOfPage": {
+              "@type": "ImageObject",
+              "url": "https://volunteer.berkeleyomnium.com/og-image.jpg",
+              "width": 1200,
+              "height": 630
+            }
+          },
+          {
+            "@type": "SportsOrganization",
+            "@id": "https://berkeleyomnium.com/#organizer",
+            "name": "Berkeley Bicycle Club",
+            "url": "https://berkeleybikeclub.org/",
+            "logo": "https://volunteer.berkeleyomnium.com/bbc-logo.png",
+            "sport": "Cycling",
+            "foundingDate": "1979-01",
+            "location": {
+              "@type": "Place",
+              "address": {
+                "@type": "PostalAddress",
+                "addressLocality": "Berkeley",
+                "addressRegion": "CA",
+                "addressCountry": "US"
+              }
+            },
+            "sameAs": [
+              "https://berkeleybikeclub.org/",
+              "https://www.instagram.com/berkeleybike/",
+              "https://www.facebook.com/berkeleybikeclub/",
+              "https://www.strava.com/clubs/berkeleybikeclub"
+            ]
+          },
+          {
+            "@type": "SportsEvent",
+            "@id": "https://volunteer.berkeleyomnium.com/#berkeley-hills-road-race-2027",
+            "name": "2027 Berkeley Hills Road Race",
+            "description": "Day 1 of the Berkeley Omnium: a road race over the Three Bears climbs in the East Bay hills. Volunteers staff registration, the course and the feed zone.",
+            "startDate": "2027-04-17",
+            "eventStatus": "https://schema.org/EventScheduled",
+            "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+            "location": {
+              "@type": "Place",
+              "name": "Bear Creek Road",
+              "address": {
+                "@type": "PostalAddress",
+                "addressLocality": "Orinda",
+                "addressRegion": "CA",
+                "addressCountry": "US"
+              }
+            },
+            "image": "https://volunteer.berkeleyomnium.com/og-image.jpg",
+            "url": "https://berkeleyomnium.com/berkeley-hills-road-race",
+            "organizer": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            },
+            "superEvent": {
+              "@type": "EventSeries",
+              "@id": "https://berkeleyomnium.com/#berkeley-omnium",
+              "name": "Berkeley Omnium",
+              "url": "https://berkeleyomnium.com/"
+            }
+          },
+          {
+            "@type": "SportsEvent",
+            "@id": "https://volunteer.berkeleyomnium.com/#berkeley-streets-criterium-2027",
+            "name": "2027 Berkeley Streets Criterium",
+            "description": "Day 2 of the Berkeley Omnium: a criterium on a short loop through downtown Berkeley. Volunteers staff registration, course marshal posts and setup.",
+            "startDate": "2027-04-18",
+            "eventStatus": "https://schema.org/EventScheduled",
+            "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+            "location": {
+              "@type": "Place",
+              "name": "Downtown Berkeley",
+              "address": {
+                "@type": "PostalAddress",
+                "addressLocality": "Berkeley",
+                "addressRegion": "CA",
+                "addressCountry": "US"
+              }
+            },
+            "image": "https://volunteer.berkeleyomnium.com/og-image.jpg",
+            "url": "https://berkeleyomnium.com/berkeley-streets-criterium",
+            "organizer": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            },
+            "superEvent": {
+              "@type": "EventSeries",
+              "@id": "https://berkeleyomnium.com/#berkeley-omnium",
+              "name": "Berkeley Omnium",
+              "url": "https://berkeleyomnium.com/"
             }
           }
-        } catch (e) {}
-      })();
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <script src="/route-boot.js"></script>
+    <main id="crawl-summary">
+      <h1>Help grow East Bay youth cycling</h1>
+      <p>Volunteer at the 2027 Berkeley Omnium by picking a shift on this hub. The Berkeley Hills Road Race runs Saturday, April 17, and the Berkeley Streets Criterium runs Sunday, April 18. Proceeds go to six East Bay high school mountain bike teams. <a href="https://berkeleyomnium.com/impact">Where the proceeds go</a></p>
+      <h2>Most jobs need no cycling experience</h2>
+      <p>Jobs run from course setup and registration to course marshal, the feed zone and cleanup. <a href="https://berkeleyomnium.com/volunteer/roles">Duties for each job</a></p>
+      <h2>How signing up works</h2>
+      <p>Choose a shift and sign in with the link we email you. You add an emergency contact when you take your first shift. A parent or guardian signs the waiver for volunteers under 18.</p>
+      <p><a href="/kids">Free kids skills clinic and race</a></p>
+    </main>
+    <script>
+      document.getElementById('crawl-summary')?.remove();
     </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>

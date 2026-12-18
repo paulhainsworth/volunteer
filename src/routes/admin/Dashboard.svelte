@@ -1,4 +1,6 @@
 <script>
+  import Icon from '../../lib/components/Icon.svelte';
+  import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import { onMount } from 'svelte';
   import { roles, dashboardStats } from '../../lib/stores/roles';
   import { auth } from '../../lib/stores/auth';
@@ -102,7 +104,7 @@
     <!-- Stats Overview -->
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-icon">🎯</div>
+        <div class="stat-icon"><Icon name="list" /></div>
         <div class="stat-content">
           <div class="stat-value">{$dashboardStats.totalRoles}</div>
           <div class="stat-label">Total Roles</div>
@@ -110,7 +112,7 @@
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon">👥</div>
+        <div class="stat-icon"><Icon name="people" /></div>
         <div class="stat-content">
           <div class="stat-value">{$dashboardStats.filledPositions} / {$dashboardStats.totalPositions}</div>
           <div class="stat-label">Positions Filled</div>
@@ -118,7 +120,7 @@
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon">📊</div>
+        <div class="stat-icon"><Icon name="chart" /></div>
         <div class="stat-content">
           <div class="stat-value">{Math.round($dashboardStats.fillPercentage)}%</div>
           <div class="stat-label">Fill Rate</div>
@@ -129,7 +131,7 @@
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon">📅</div>
+        <div class="stat-icon"><Icon name="calendar" /></div>
         <div class="stat-content">
           <div class="stat-value">{$dashboardStats.upcomingRoles}</div>
           <div class="stat-label">Upcoming Roles</div>
@@ -138,7 +140,7 @@
 
       {#if $dashboardStats.criticalRoles > 0}
         <div class="stat-card critical">
-          <div class="stat-icon">⚠️</div>
+          <div class="stat-icon"><Icon name="alert" /></div>
           <div class="stat-content">
             <div class="stat-value">{$dashboardStats.criticalRoles}</div>
             <div class="stat-label">Need Attention</div>
@@ -147,7 +149,7 @@
       {/if}
       {#if $dashboardStats.criticalOpenSpots > 0}
         <div class="stat-card critical-flagged">
-          <div class="stat-icon">🎯</div>
+          <div class="stat-icon"><Icon name="target" /></div>
           <div class="stat-content">
             <div class="stat-value">{$dashboardStats.criticalOpenSpots}</div>
             <div class="stat-label">Critical Spots to Fill</div>
@@ -340,25 +342,27 @@
       </div>
     {/if}
 
+    <MeetingPointsEditor />
+
     <!-- Quick Actions -->
     <div class="dashboard-section">
       <h2>Quick Actions</h2>
       
       <div class="quick-actions">
         <a href="#/admin/roles" class="action-card">
-          <div class="action-icon">📋</div>
+          <div class="action-icon"><Icon name="list" /></div>
           <div class="action-title">Manage Roles</div>
           <div class="action-description">View and edit all volunteer roles</div>
         </a>
 
         <a href="#/admin/volunteers" class="action-card">
-          <div class="action-icon">👥</div>
+          <div class="action-icon"><Icon name="people" /></div>
           <div class="action-title">Manage Users</div>
           <div class="action-description">View all users, promote to admin, see signups</div>
         </a>
 
         <a href="#/admin/communications" class="action-card">
-          <div class="action-icon">📧</div>
+          <div class="action-icon"><Icon name="mail" /></div>
           <div class="action-title">Send Email</div>
           <div class="action-description">Communicate with volunteers</div>
         </a>
@@ -428,6 +432,11 @@
     background: var(--danger-surface);
   }
 
+  .stat-card.critical .stat-icon,
+  .stat-card.critical-flagged .stat-icon {
+    color: var(--danger-text);
+  }
+
   .critical-overview {
     display: flex;
     flex-direction: column;
@@ -447,7 +456,9 @@
   }
 
   .stat-icon {
-    font-size: 2.5rem;
+    display: flex;
+    font-size: 2rem;
+    color: var(--text-secondary);
   }
 
   .stat-content {
@@ -664,17 +675,21 @@
     border-radius: 12px;
     text-decoration: none;
     color: inherit;
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
-  .action-card:hover {
-    border-color: var(--primary-color);
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+  @media (hover: hover) and (pointer: fine) {
+    .action-card:hover {
+      border-color: var(--primary-color);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+    }
   }
 
   .action-icon {
-    font-size: 3rem;
+    display: flex;
+    font-size: 2rem;
+    color: var(--primary-color);
     margin-bottom: 1rem;
   }
 
@@ -706,8 +721,10 @@
     color: white;
   }
 
-  .btn-primary:hover {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: #0056b3;
+    }
   }
 
   .btn-secondary {
@@ -716,8 +733,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-sm {

@@ -24,6 +24,7 @@
     volunteerSpotsForBeneficiary
   } from '../../lib/nicaSpotMath';
   import { generateNicaTeamVolunteerPdfBlob, nicaTeamPdfFilename } from '../../lib/nicaExportPdf';
+  import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import NicaCoachesPanel from '../../lib/components/NicaCoachesPanel.svelte';
 
   let volunteerDialogs;
@@ -210,9 +211,11 @@
     }
     error = '';
 
+    // The PDF title and file name carry the event year set on Website messages.
+    const eventName = eventNameFor((await loadPublishedWebsiteMessages()).event_year);
     const runOne = async (beneficiary) => {
-      const blob = generateNicaTeamVolunteerPdfBlob(beneficiary, $affiliations, $volunteers);
-      triggerPdfDownload(blob, nicaTeamPdfFilename(beneficiary));
+      const blob = generateNicaTeamVolunteerPdfBlob(beneficiary, $affiliations, $volunteers, eventName);
+      triggerPdfDownload(blob, nicaTeamPdfFilename(beneficiary, eventName));
     };
 
     nicaPdfLoading = true;
@@ -293,6 +296,13 @@
     a.download = `volunteers-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  // The role menu shows the saved role until a change is confirmed and the list reloads.
+  async function requestRoleChange(volunteer, select) {
+    const next = select.value;
+    select.value = volunteer.role;
+    if (next !== volunteer.role) await changeRole(volunteer.id, next);
   }
 
   async function changeRole(userId, newRole) {
@@ -591,11 +601,11 @@
                 <td>
                   <span class="role-badge {volunteer.role}">
                     {#if volunteer.role === 'admin'}
-                      👑 Admin
+                      <span class="role-icon" aria-hidden="true">👑</span>Admin
                     {:else if volunteer.role === 'volunteer_leader'}
-                      ⭐ Leader
+                      <span class="role-icon" aria-hidden="true">⭐</span>Leader
                     {:else}
-                      👤 Volunteer
+                      <span class="role-icon" aria-hidden="true">👤</span>Volunteer
                     {/if}
                   </span>
                 </td>
@@ -613,45 +623,13 @@
                     <button type="button" class="btn btn-xs btn-secondary" on:click|stopPropagation={() => volunteerDialogs.openEditModal(volunteer)}>
                       View signups
                     </button>
-                    {#if volunteer.role === 'volunteer'}
-                      <button 
-                        class="btn btn-xs btn-secondary"
-                        on:click={() => changeRole(volunteer.id, 'volunteer_leader')}
-                        title="Make Leader"
-                      >
-                        Leader
-                      </button>
-                      <button 
-                        class="btn btn-xs btn-info"
-                        on:click={() => changeRole(volunteer.id, 'admin')}
-                        title="Make Admin"
-                      >
-                        Admin
-                      </button>
-                    {:else if volunteer.role === 'volunteer_leader'}
-                      <button 
-                        class="btn btn-xs btn-info"
-                        on:click={() => changeRole(volunteer.id, 'admin')}
-                        title="Promote to Admin"
-                      >
-                        → Admin
-                      </button>
-                      <button 
-                        class="btn btn-xs btn-secondary"
-                        on:click={() => changeRole(volunteer.id, 'volunteer')}
-                        title="Demote"
-                      >
-                        → Volunteer
-                      </button>
-                    {:else}
-                      <button 
-                        class="btn btn-xs btn-warning"
-                        on:click={() => changeRole(volunteer.id, 'volunteer')}
-                        title="Demote"
-                      >
-                        → Volunteer
-                      </button>
-                    {/if}
+                    <label class="visually-hidden" for={`role-table-${volunteer.id}`}>Role for {volunteer.email}</label>
+                    <select id={`role-table-${volunteer.id}`} class="role-select" value={volunteer.role}
+                      on:change={(event) => requestRoleChange(volunteer, event.currentTarget)}>
+                      <option value="volunteer">Volunteer</option>
+                      <option value="volunteer_leader">Leader</option>
+                      <option value="admin">Admin</option>
+                    </select>
                   </div>
                 </td>
               </tr>
@@ -705,11 +683,11 @@
               <span class="label">Role:</span>
               <span class="value role-badge {volunteer.role}">
                 {#if volunteer.role === 'admin'}
-                  👑 Admin
+                  <span class="role-icon" aria-hidden="true">👑</span>Admin
                 {:else if volunteer.role === 'volunteer_leader'}
-                  ⭐ Volunteer Leader
+                  <span class="role-icon" aria-hidden="true">⭐</span>Volunteer Leader
                 {:else}
-                  👤 Volunteer
+                  <span class="role-icon" aria-hidden="true">👤</span>Volunteer
                 {/if}
               </span>
             </div>
@@ -735,40 +713,13 @@
             <button type="button" class="btn btn-sm btn-secondary" on:click={() => volunteerDialogs.openEditModal(volunteer)}>
               View signups
             </button>
-            {#if volunteer.role === 'volunteer'}
-              <button 
-                class="btn btn-sm btn-secondary"
-                on:click={() => changeRole(volunteer.id, 'volunteer_leader')}
-              >
-                Make Leader
-              </button>
-              <button 
-                class="btn btn-sm btn-info"
-                on:click={() => changeRole(volunteer.id, 'admin')}
-              >
-                Make Admin
-              </button>
-            {:else if volunteer.role === 'volunteer_leader'}
-              <button 
-                class="btn btn-sm btn-info"
-                on:click={() => changeRole(volunteer.id, 'admin')}
-              >
-                Promote to Admin
-              </button>
-              <button 
-                class="btn btn-sm btn-secondary"
-                on:click={() => changeRole(volunteer.id, 'volunteer')}
-              >
-                Demote to Volunteer
-              </button>
-            {:else}
-              <button 
-                class="btn btn-sm btn-warning"
-                on:click={() => changeRole(volunteer.id, 'volunteer')}
-              >
-                Demote to Volunteer
-              </button>
-            {/if}
+            <label class="visually-hidden" for={`role-card-${volunteer.id}`}>Role for {volunteer.email}</label>
+            <select id={`role-card-${volunteer.id}`} class="role-select" value={volunteer.role}
+              on:change={(event) => requestRoleChange(volunteer, event.currentTarget)}>
+              <option value="volunteer">Volunteer</option>
+              <option value="volunteer_leader">Leader</option>
+              <option value="admin">Admin</option>
+            </select>
           </div>
 
           {#if volunteer.signups && volunteer.signups.length > 0}
@@ -1054,12 +1005,14 @@
     cursor: pointer;
     font-weight: 500;
     color: var(--text-secondary);
-    transition: all 0.2s;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
   }
 
-  .view-btn:hover {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .view-btn:hover {
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+    }
   }
 
   .view-btn.active {
@@ -1113,8 +1066,10 @@
     transition: background 0.2s;
   }
 
-  .sort-button:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .sort-button:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .sort-button:focus-visible {
@@ -1137,8 +1092,10 @@
     transition: background 0.2s;
   }
 
-  .table-view tr.clickable-row:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .table-view tr.clickable-row:hover {
+      background: var(--bg-tertiary);
+    }
   }
 
   .text-center {
@@ -1147,8 +1104,30 @@
 
   .table-actions {
     display: flex;
-    gap: 0.25rem;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .table-actions .btn,
+  .role-select {
+    white-space: nowrap;
+  }
+
+  .role-select {
+    min-height: 2rem;
+    padding: 0.25rem 1.75rem 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .role-select:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .btn-xs {
@@ -1190,8 +1169,10 @@
     transition: box-shadow 0.2s;
   }
 
-  .volunteer-card:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  @media (hover: hover) and (pointer: fine) {
+    .volunteer-card:hover {
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
   }
 
   .volunteer-header {
@@ -1216,9 +1197,11 @@
     margin-top: 0.25rem;
   }
 
-  .email-link:hover,
-  .phone-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .email-link:hover,
+    .phone-link:hover {
+      text-decoration: underline;
+    }
   }
 
   .emergency-indicator {
@@ -1242,8 +1225,10 @@
     text-decoration: none;
   }
 
-  .emergency-contact a:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .emergency-contact a:hover {
+      text-decoration: underline;
+    }
   }
 
   .phone-display {
@@ -1311,11 +1296,19 @@
   }
 
   .role-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
     padding: 0.25rem 0.75rem;
     border-radius: 12px;
     font-weight: 600;
     font-size: 0.85rem;
+  }
+
+  .role-icon {
+    font-size: 0.9em;
+    line-height: 1;
   }
 
   .role-badge.admin {
@@ -1385,8 +1378,10 @@
     border: 1px solid var(--primary-color);
   }
 
-  .btn-secondary:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover {
+      background: var(--bg-secondary);
+    }
   }
 
   .btn-warning {
@@ -1395,9 +1390,11 @@
     border: 1px solid #ffc107;
   }
 
-  .btn-warning:hover {
-    background: #ffc107;
-    color: white;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-warning:hover {
+      background: #ffc107;
+      color: white;
+    }
   }
 
   .btn-info {
@@ -1406,8 +1403,10 @@
     border: 1px solid var(--info-text);
   }
 
-  .btn-info:hover {
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-info:hover {
+      background: var(--info-surface);
+    }
   }
 
   /* Modal Styles */
@@ -1440,9 +1439,11 @@
     z-index: 1;
   }
 
-  .modal-close:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .modal-close:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
   }
 
   .modal-header {
@@ -1507,9 +1508,11 @@
     font-size: 0.9rem;
     text-align: left;
   }
-  .add-volunteer-suggestion-chip:hover {
-    border-color: var(--primary-color);
-    background: var(--info-surface);
+  @media (hover: hover) and (pointer: fine) {
+    .add-volunteer-suggestion-chip:hover {
+      border-color: var(--primary-color);
+      background: var(--info-surface);
+    }
   }
 
   .modal-actions {
@@ -1530,8 +1533,10 @@
     cursor: pointer;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background: #0056b3;
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #0056b3;
+    }
   }
 
   .btn-primary:disabled {

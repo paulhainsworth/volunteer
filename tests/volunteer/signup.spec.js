@@ -29,6 +29,7 @@ test('requests identity verification before collecting consent or assigning a se
   await submit.click();
   await expect(page.getByRole('heading', { name: 'Check your email to finish signing up' })).toBeVisible();
   await expect(page.getByText('A spot has not been reserved.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to Calendar' })).toHaveCount(0);
   expect(backend.calls('POST', confirmation)).toBe(0);
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 });
@@ -67,15 +68,14 @@ test('completed signups remain readable in both themes at phone width', async ({
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('heading', { name: 'Past (1)' })).toBeVisible();
-  const card = page.locator('.signup-card').filter({ has: page.getByRole('heading', { name: pastRole.name }) });
-  const time = card.getByText('8:00 AM – 11:00 AM', { exact: true });
-  const duration = card.getByText('(3h)', { exact: true });
+  const history = page.getByRole('region', { name: 'Past (1)' });
+  const time = history.getByText('8:00 AM – 11:00 AM', { exact: true });
+  const duration = history.getByText('(3h)', { exact: true });
 
   for (const mode of ['dark', 'light']) {
     await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
-    await expect(card).toHaveCSS('opacity', '1');
-    await expect(card.getByText('Past', { exact: true })).toBeVisible();
-    await expect(card.getByText('Sunday, April 19, 2026', { exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: pastRole.name })).toBeVisible();
+    await expect(history.getByText('Sunday, April 19, 2026', { exact: true })).toBeVisible();
     await expect(time).toBeVisible();
     await expect(duration).toBeVisible();
     const timeBox = await time.boundingBox();
@@ -111,13 +111,23 @@ test('volunteer cancellation removes the assignment from My Signups', async ({ p
 });
 
 test('signed-in volunteers can confirm one assignment and see it in My Signups', async ({ page, backend }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('theme', 'light');
+    Object.defineProperty(navigator, 'share', {
+      value: async (invitation) => { window.testInvitation = invitation; },
+    });
+  });
   await signInFixture(page, backend);
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/#\/my-signups$/);
   const assignments = [];
   backend.reply('GET', '/rest/v1/volunteer_roles', role);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 0 }]);
   backend.handle('GET', '/rest/v1/signups', () => ({ body: assignments }));
   backend.reply('POST', '/functions/v1/send-email', { success: true });
+  backend.handle('POST', '/rest/v1/rpc/get_my_shift_name_sharing', () => ({
+    body: assignments.map(({ id }) => ({ signup_id: id, display_name: 'Test V.', shared: false })),
+  }));
   backend.handle('POST', confirmation, (request) => {
     const row = request.postDataJSON();
     expect(row).toEqual({ p_role_id: role.id, p_phone: '', p_consent: null });
@@ -126,11 +136,108 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
     return { body: { signup: saved, created: true } };
   });
   await page.goto(`/#/signup/${role.id}`);
-  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  const confirm = page.getByRole('button', { name: 'Confirm Signup' });
+  const otherShifts = page.getByRole('region', { name: 'Other open shifts' });
+  expect((await confirm.boundingBox()).y).toBeLessThan((await otherShifts.boundingBox()).y);
+  await confirm.click();
   await expect(page.getByText("You're all set!")).toBeVisible();
+  // The confirmation stays up with next steps instead of jumping away.
+  await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+  await expect(page.getByRole('button', { name: 'Invite a friend' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show my name' })).toBeVisible();
+  expect(backend.calls('POST', '/rest/v1/rpc/set_my_shift_name_sharing')).toBe(0);
+  await page.getByRole('button', { name: 'Invite a friend' }).click();
+  expect(await page.evaluate(() => window.testInvitation)).toMatchObject({
+    url: new URL(`/#/signup/${role.id}`, page.url()).href,
+    text: expect.stringContaining('8:00 AM – 10:00 AM'),
+  });
+  await expect(page.getByRole('heading', { name: 'Shifts that still need people' })).toBeVisible();
+  const confirmationDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add to Calendar' }).click();
+  const confirmedCalendar = await readFile(await (await confirmationDownload).path(), 'utf8');
+  expect(confirmedCalendar).toContain('UID:fixture-assignment@volunteer-manager');
+  expect(confirmedCalendar).toContain('DTSTART;TZID=America/Los_Angeles:20990418T080000');
+  await page.getByRole('link', { name: 'View My Signups' }).click();
   await expect(page).toHaveURL(/#\/my-signups$/);
   await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
+  const savedDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add to Calendar' }).click();
+  const savedCalendar = await readFile(await (await savedDownload).path(), 'utf8');
+  expect(savedCalendar).toContain('UID:fixture-assignment@volunteer-manager');
   expect(backend.calls('POST', confirmation)).toBe(1);
+
+  await page.goto(`/#/signup/${role.id}`);
+  await expect(page.getByRole('heading', { name: "You're signed up!" })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show my name' })).toBeVisible();
+});
+
+test('a road race signup suggests a shift at the criterium and opens the list on that race', async ({ page, backend }) => {
+  const roadRaceShift = { ...role, name: 'BHRR Course Marshal' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role: roadRaceShift }],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/volunteer_roles', roadRaceShift);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
+  await page.goto(`/#/signup/${role.id}`);
+  await expect(page.getByText("You're signed up!")).toBeVisible();
+  const otherRace = page.getByRole('link', { name: /Help at the Berkeley Streets Criterium too/ });
+  await expect(otherRace).toHaveAttribute('href', '#/volunteer?race=bsc');
+  await otherRace.click();
+  await expect(page.getByRole('button', { name: /BSC/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shifts the volunteer already holds stay out of the open shift list', async ({ page, backend }) => {
+  const held = { ...role, id: '00000000-0000-4000-8000-000000000041', name: 'Held shift' };
+  const open = { ...role, id: '00000000-0000-4000-8000-000000000042', name: 'Open shift' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [
+      { id: 'fixture-signup', role_id: role.id, status: 'confirmed', role },
+      { id: 'fixture-held', role_id: held.id, status: 'confirmed', role: held },
+    ],
+  });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
+    body: url.searchParams.get('id') ? role : [role, held, open],
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto(`/#/signup/${role.id}`);
+  const list = page.getByRole('region', { name: 'Shifts that still need people' });
+  await expect(list.getByRole('link', { name: /Open shift/ })).toBeVisible();
+  await expect(list.getByRole('link', { name: /Held shift/ })).toHaveCount(0);
+});
+
+test('a returning volunteer can sign in from a shift and reuse their saved profile', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', role);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  let destination;
+  backend.handle('POST', '/functions/v1/send-magic-link', (request) => {
+    const { to, redirectTo } = request.postDataJSON();
+    expect(to).toBe(user.email);
+    destination = new URL(redirectTo);
+    expect(destination.origin).toBe(new URL(page.url()).origin);
+    expect(destination.search).toBe(`?signup_role=${role.id}`);
+    return { body: { success: true } };
+  });
+
+  await page.goto(`/#/signup/${role.id}`);
+  await page.getByRole('link', { name: 'Sign in to use your saved details' }).click();
+  await expect(page.getByLabel('First Name')).toHaveCount(0);
+  await page.getByLabel('Email', { exact: true }).fill(user.email);
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  await expect(page.getByText('Check your email')).toBeVisible();
+
+  await signInFixture(page, backend, 'volunteer', {
+    search: destination.search,
+    profileFields: { phone: '5550102' },
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
+  await expect(page.getByLabel('Phone Number (optional)')).toHaveValue('5550102');
+  await expect(page.getByRole('button', { name: 'Confirm Signup' })).toBeVisible();
+  expect(backend.calls('POST', confirmation)).toBe(0);
+  expect(backend.calls('POST', '/auth/v1/signup')).toBe(0);
 });
 
 test('a verification callback returns the volunteer to the selected role', async ({ page, backend }) => {
@@ -168,6 +275,74 @@ test('a guest with an immediate session signs the waiver before confirming the s
   expect(backend.calls('POST', confirmation)).toBe(1);
 });
 
+test('changing shifts clears the waiver agreement and submits the waiver on screen', async ({ page, backend }) => {
+  const omniumId = 'b0000000-0000-4000-8000-000000000001';
+  const clubId = '00000000-0000-4000-8000-0000000000c6';
+  const first = { ...role, event_id: omniumId };
+  const second = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000021',
+    name: 'Feed Zone',
+    event_id: clubId,
+    start_time: '11:00:00',
+    end_time: '13:00:00',
+    positions_total: 4,
+  };
+  await signInFixture(page, backend);
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    const id = url.searchParams.get('id');
+    if (id) return { body: id === `eq.${second.id}` ? second : first };
+    return { body: [first, second] };
+  });
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [
+    { role_id: first.id, cnt: 0 },
+    { role_id: second.id, cnt: 0 },
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', false);
+  backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
+    if (url.searchParams.get('event_id') === `eq.${clubId}`) {
+      return { body: { waiver_text: 'Club Crit waiver for marshals.', version: 4 } };
+    }
+    expect(url.searchParams.get('id')).toBe('eq.1');
+    return { body: { waiver_text: 'Omnium waiver for marshals.', version: 2 } };
+  });
+  backend.handle('POST', confirmation, (request) => {
+    expect(request.postDataJSON()).toEqual({
+      p_role_id: second.id,
+      p_phone: '',
+      p_consent: {
+        version: 4,
+        signature_name: 'Test Volunteer',
+        is_minor: false,
+        parent_guardian_name: null,
+        parent_guardian_email: null,
+        parent_guardian_phone: null,
+        parent_signature_name: null,
+      },
+    });
+    return { body: { signup: { id: 'fixture-assignment' }, created: true } };
+  });
+  backend.reply('POST', '/functions/v1/send-email', { success: true });
+
+  await page.goto(`/#/signup/${first.id}`);
+  await expect(page.getByText('Omnium waiver for marshals.')).toBeVisible();
+  const signature = page.getByLabel('Digital Signature (Full Name)');
+  const agreement = page.getByRole('checkbox', { name: /I have read and agree/ });
+  await signature.fill('Different Name');
+  await agreement.check();
+
+  await page.getByRole('region', { name: 'Other open shifts' }).getByRole('link', { name: /Feed Zone/ }).click();
+  await expect(page).toHaveURL(new RegExp(`#/signup/${second.id}$`));
+  await expect(page.getByText('Club Crit waiver for marshals.')).toBeVisible();
+  await expect(page.getByText('Omnium waiver for marshals.')).toHaveCount(0);
+  await expect(agreement).not.toBeChecked();
+  await expect(signature).toHaveValue('Test Volunteer');
+  await agreement.check();
+  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  await expect(page.getByText("You're all set!")).toBeVisible();
+  expect(backend.calls('POST', confirmation)).toBe(1);
+});
+
 test('the cancel dialog is a native modal that closes on Escape and returns focus', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer', {
     signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
@@ -181,6 +356,85 @@ test('the cancel dialog is a native modal that closes on Escape and returns focu
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
   expect(backend.calls('PATCH', '/rest/v1/signups')).toBe(0);
+});
+
+test('a signup page lists other open shifts and opens the one you pick', async ({ page, backend }) => {
+  const feed = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000021',
+    name: 'Feed Zone',
+    start_time: '11:00:00',
+    end_time: '13:00:00',
+    positions_total: 4,
+  };
+  const registration = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000022',
+    name: 'Registration',
+    event_date: '2099-04-19',
+    start_time: '07:00:00',
+    end_time: '09:00:00',
+    positions_total: 2,
+  };
+  const past = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000023',
+    name: 'Past Packet Pickup',
+    event_date: '2000-04-01',
+    positions_total: 2,
+  };
+  const full = {
+    ...role,
+    id: '00000000-0000-4000-8000-000000000024',
+    name: 'Full Course Marshal',
+    start_time: '06:00:00',
+    end_time: '08:00:00',
+    positions_total: 1,
+  };
+  const shifts = [role, feed, registration, past, full];
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    const id = url.searchParams.get('id');
+    if (id) {
+      const match = shifts.find((shift) => id === `eq.${shift.id}`);
+      return { body: match ?? role };
+    }
+    expect(url.searchParams.get('event_id')).toBe('eq.b0000000-0000-4000-8000-000000000001');
+    return { body: shifts };
+  });
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [
+    { role_id: role.id, cnt: 0 },
+    { role_id: feed.id, cnt: 1 },
+    { role_id: registration.id, cnt: 0 },
+    { role_id: past.id, cnt: 0 },
+    { role_id: full.id, cnt: 1 },
+  ]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/#/signup/${role.id}`);
+  const others = page.getByRole('region', { name: 'Other open shifts' });
+  const feedLink = others.getByRole('link', { name: /Feed Zone/ });
+  const registrationLink = others.getByRole('link', { name: /Registration/ });
+  await expect(feedLink).toBeVisible();
+  await expect(registrationLink).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Email me the link' });
+  expect((await submit.boundingBox()).y).toBeLessThan((await others.boundingBox()).y);
+  await expect(others.getByText('3 spots open')).toBeVisible();
+  await expect(others.getByRole('link', { name: /Past Packet Pickup/ })).toHaveCount(0);
+  await expect(others.getByRole('link', { name: /Full Course Marshal/ })).toHaveCount(0);
+  await expect(others.getByRole('link', { name: 'Browse all shifts' })).toHaveAttribute('href', '#/volunteer');
+  expect((await feedLink.boundingBox()).y).toBeLessThan((await registrationLink.boundingBox()).y);
+
+  await page.getByRole('button', { name: 'See other shifts' }).click();
+  await expect(others).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await feedLink.click();
+  await expect(page).toHaveURL(new RegExp(`#/signup/${feed.id}$`));
+  await expect(page.getByRole('heading', { name: 'Feed Zone', exact: true })).toBeVisible();
+  const next = page.getByRole('region', { name: 'Other open shifts' });
+  await expect(next.getByRole('link', { name: /Course Marshal/ })).toBeVisible();
+  await expect(next.getByRole('link', { name: /Feed Zone/ })).toHaveCount(0);
 });
 
 test.describe('calendar export from a device outside Pacific time', () => {
@@ -205,4 +459,13 @@ test.describe('calendar export from a device outside Pacific time', () => {
     expect(ics).toContain('DESCRIPTION:Bring water\\, sunscreen\\; arrive early.\\nCheck in at the tent.');
     expect(ics).toContain('LOCATION:Start/finish\\, Tilden');
   });
+});
+
+test('month-only shifts do not get a calendar date', async ({ page, backend }) => {
+  const monthlyRole = { ...role, event_date: null, completion_month: '2099-04-01' };
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-monthly-signup', role_id: role.id, status: 'confirmed', role: monthlyRole }],
+  });
+  await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to Calendar' })).toHaveCount(0);
 });

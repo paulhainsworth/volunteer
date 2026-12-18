@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { getUserPostgrestClient } from '../supabaseUserRest';
 import { withSupabaseReadTimeout } from '../utils/withTimeout';
 import { isArchivedShift, readVolunteerSeason } from '../volunteerSeason';
+import { BERKELEY_OMNIUM_EVENT_ID } from '../events';
 
 /** Avoid main supabase client when GoTrue refresh blocks the queue (same pattern as public reads). */
 const clientForReads = () => getUserPostgrestClient() ?? supabase;
@@ -34,6 +35,8 @@ function createDomainsStore() {
 
         if (leaderId) {
           query = query.eq('leader_id', leaderId);
+        } else {
+          query = query.eq('event_id', BERKELEY_OMNIUM_EVENT_ID);
         }
 
         return query;

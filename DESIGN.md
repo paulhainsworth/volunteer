@@ -202,11 +202,17 @@ Light theme uses the `light-` tokens for the same roles: a pale page, a white pa
 
 ## Layout
 
-The app is a single column of content inside a bar. The shared column stops at 1200px and pads 1rem on the sides. The homepage column stops earlier, at 1000px. The homepage hero is centered. Shift cards wrap in a grid whose columns are at least 260px.
+The app is a single column of content inside a bar. The shared column stops at 1200px and pads 1rem on the sides. The homepage column stops earlier, at 1000px. The homepage hero is centered. Below the intro and photo row, the homepage shows the shift filters and the first four shifts that need people for each race, each race with a Show all button, then a link to every shift by team on `#/volunteer`. A search or filter shows the full list, so visitors can still sign up without leaving the page. Shift cards wrap in a grid whose columns are at least 260px.
 
 Spacing steps are extra-small, small, medium, large, and extra-large. Reach for those steps before inventing a new gap.
 
-At 1100px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
+The bar spans up to 1440px, wider than page content. When the links leave no room for the title, the title text is hidden (it stays in the link's accessible name) and the logo remains. At 1140px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
+
+## Imagery
+
+The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Each team in the shift list shows a small photo of its job, matched by team name in `src/lib/teamPhotos.js`; a team with no photo of its own job shows its race. Row photos are decorative because the team name labels the row, and the shift's Details window shows the same photo with alt text. Photos stay off admin, shift signup forms, and roster screens. My Signups uses one photo beside the schedule heading. Upcoming shifts and teammate shifts sit side by side on desktop and stack in that order on phones. Each job page at `#/roles/:id` shows the same team photo beside its title.
+
+**Data on the jobs page.** The race weekend timeline on `#/roles` fills a job's phases with the secondary text color on a tertiary track, and the experience meter uses three rising bars. Shift Blue stays on the job links, the filters' pressed state and the actions, per The One Blue Rule. First-timer fit uses the success text color next to a written label, so color is never the only cue.
 
 ## Elevation & Depth
 
@@ -222,6 +228,10 @@ Surfaces are flat at rest. Depth is a background step plus a 1px hairline. A sha
 ### Named Rules
 
 **The Flat Until You Point Rule.** A card at rest has no shadow. If a shadow is doing the job of a border, use the border.
+
+## Motion & Interaction
+
+Motion confirms what the visitor did; it never decorates. A button gives a little when pressed: `scale(0.97)` from the shared rule in `src/app.css`. Color changes take 150ms. Presses and small movements use the shared `--ease-out` curve. Hover effects sit inside `@media (hover: hover) and (pointer: fine)` so a tap on a phone does not leave a button stuck in its hover color, and focus styles stay outside that query. Transitions name their properties instead of `all`. With reduced motion, presses do not scale and animations finish at once; color changes stay.
 
 ## Shapes
 
@@ -248,6 +258,12 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 - **Border:** 1px hairline.
 - **Internal Padding:** 1.25rem. The grid gap is one spacing step.
 
+**Shift card** (`src/lib/components/ShiftCard.svelte`, the one card for every shift list). The title gets the full width. Below it are only the lines that tell shifts apart: date, time, estimate, place, meeting point, open spots, critical need, and the leader once one is assigned. The place is skipped when the meeting point already names it, and the race line is skipped when the section heading names the race. A badge appears only for Filling Up, Almost Full, Full, or the visitor's own shift; an open shift has none. Sign Up and Details sit in a footer row pinned to the bottom, so buttons line up across a row of cards.
+
+### Icons
+
+Line icons from `src/lib/components/Icon.svelte`: 24px grid, 1.75 stroke, drawn in the current text color at the text size, and decorative (`aria-hidden`) because the text beside each one carries the meaning. Detail icons use the secondary text color. Emoji are not icons: they render differently on each system and bring their own colors.
+
 ### Inputs / Fields
 
 - **Style:** Full width, 1px field edge, medium radius, body type, 0.75rem padding. Labels sit above the field, semibold, with a small gap.
@@ -260,7 +276,7 @@ The bar is the sunken surface with a hairline under it. The brand is the club lo
 
 ### Status
 
-Success, warning, danger, and info each have a mark, a surface, and a border. Use the set together for a message. A note can also be a sunken-to-info surface with a 4px Shift Blue stripe on its left edge.
+Success, warning, danger, and info each have a mark, a surface, and a border. Use the set together for a message. A shift's critical need is a call for attention, not an error, so it uses the warning text color. A note can also be a sunken-to-info surface with a 4px Shift Blue stripe on its left edge.
 
 ## Do's and Don'ts
 
@@ -279,3 +295,4 @@ Success, warning, danger, and info each have a mark, a surface, and a border. Us
 - **Don't** use status colors as button fills.
 - **Don't** let the kids' clinic cream, orange, or clinic blue into the hub.
 - **Don't** invent an 8px radius. Use the small, medium, or large step.
+- **Don't** use emoji as icons. Use the line icons in `Icon.svelte`.
