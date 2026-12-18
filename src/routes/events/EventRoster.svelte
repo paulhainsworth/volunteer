@@ -1,13 +1,24 @@
 <script>
+  import { createEventDispatcher } from 'svelte';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
+  import { removeVolunteerFromShift } from '../../lib/rosterWrites';
 
   /** The event's name and its shifts, each with its signups and volunteers, as loaded by the event page. */
   export let eventName;
   export let shifts = [];
 
+  const dispatch = createEventDispatcher();
+
+  let confirming = '';
+  let removing = '';
+  let message = '';
+  let error = '';
+
   $: rosters = shifts.map((shift) => ({
     shift,
-    volunteers: (shift.signups ?? []).filter((signup) => signup.status === 'confirmed').map((signup) => signup.volunteer ?? {}),
+    volunteers: (shift.signups ?? [])
+      .filter((signup) => signup.status === 'confirmed')
+      .map((signup) => ({ ...(signup.volunteer ?? {}), signupId: signup.id })),
   }));
   $: confirmedTotal = rosters.reduce((sum, roster) => sum + roster.volunteers.length, 0);
   $: spotsTotal = shifts.reduce((sum, shift) => sum + (shift.positions_total ?? 0), 0);
@@ -19,6 +30,24 @@
     const text = String(value ?? '');
     const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
     return `"${safe.replaceAll('"', '""')}"`;
+  }
+
+  // The signup is kept as cancelled, so the spot opens and the shift's history stays.
+  async function remove(person, shift) {
+    if (removing) return;
+    removing = person.signupId;
+    message = '';
+    error = '';
+    try {
+      await removeVolunteerFromShift(person.signupId);
+      message = `${fullName(person)} was removed from ${shift.name}.`;
+      dispatch('change');
+    } catch {
+      error = `Could not remove ${fullName(person)}. Try again.`;
+    } finally {
+      removing = '';
+      confirming = '';
+    }
   }
 
   function downloadRoster() {
@@ -40,6 +69,8 @@
 <section aria-labelledby="roster-heading">
   <h2 id="roster-heading">Volunteers</h2>
   <p class="muted">{confirmedTotal} of {spotsTotal} spots filled.</p>
+  {#if message}<p class="success" role="status">{message}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if confirmedTotal > 0}
     <button type="button" class="btn" on:click={downloadRoster}>Download volunteer list (CSV)</button>
   {/if}
@@ -50,13 +81,23 @@
       <p class="muted">No one yet.</p>
     {:else}
       <ul class="rows">
-        {#each volunteers as person, index (person.id ?? index)}
+        {#each volunteers as person, index (person.signupId ?? index)}
           <li>
             <div>
               <strong>{fullName(person)}</strong>
               <span class="muted">
                 {#if person.email}<a href={`mailto:${person.email}`}>{person.email}</a>{/if}{#if person.email && person.phone}{' · '}{/if}{#if person.phone}<a href={`tel:${person.phone}`}>{person.phone}</a>{/if}
               </span>
+            </div>
+            <div class="actions">
+              {#if confirming === person.signupId}
+                <button type="button" class="btn-danger" disabled={!!removing} on:click={() => remove(person, shift)}>
+                  {removing === person.signupId ? 'Removing…' : `Confirm remove ${fullName(person)}`}
+                </button>
+                <button type="button" class="btn-link" disabled={!!removing} on:click={() => (confirming = '')}>Keep</button>
+              {:else}
+                <button type="button" class="btn-link danger" disabled={!!removing} aria-label={`Remove ${fullName(person)} from ${shift.name}`} on:click={() => (confirming = person.signupId)}>Remove</button>
+              {/if}
             </div>
           </li>
         {/each}
