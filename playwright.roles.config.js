@@ -5,7 +5,7 @@ const artifacts = 'artifacts/role-review';
 
 export default defineConfig({
   ...previewConfig,
-  testIgnore: '**/database/**',
+  testIgnore: ['**/database/**', '**/smoke/**'],
   retries: 0,
   outputDir: `${artifacts}/results`,
   reporter: [

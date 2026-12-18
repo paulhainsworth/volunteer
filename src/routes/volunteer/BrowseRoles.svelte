@@ -96,8 +96,7 @@
   let selectedRole = null; // For modal
   $: infoPhoto = teamPhoto(selectedRole?.domain?.name, selectedRole?.name);
   $: infoGuide = jobGuide(selectedRole);
-  let expandedDomains = new Set(); // Track which domains are expanded
-  let domainsInitialized = false; // Track if we've initialized domains
+  let collapsedDomains = new Set();
   let isProspectiveVolunteer = false;
   let websiteMessages;
   // Signed-in visitors: shifts they hold, how many are upcoming, and their team's season count.
@@ -220,7 +219,8 @@
   let listedRoles = [];
   let staffRosterKey = '';
 
-  function signedUpNames(role) {
+  // Pass the maps explicitly so already-open cards update when roster requests finish.
+  function signedUpNames(role, staffRosters, publicNames) {
     const staff = staffRosters.get(role.id);
     if (staff?.length) return staff;
     return publicNames.get(role.id) ?? [];
@@ -327,7 +327,7 @@
     }
   }
 
-  function getDomainMeta(role) {
+  function getDomainMeta(role, publicLeaders) {
     const domainName = role.domain?.name || 'General Opportunities';
     const leader = role.domain?.leader || role.direct_leader;
     const leaderName = publicLeaders.get(role.id)?.[0]
@@ -356,8 +356,8 @@
   }
 
   // The leader line is left off a card until someone leads the shift.
-  function assignedLeaderName(role) {
-    const { leaderName } = getDomainMeta(role);
+  function assignedLeaderName(role, publicLeaders) {
+    const { leaderName } = getDomainMeta(role, publicLeaders);
     return leaderName === 'Not assigned' ? '' : leaderName;
   }
 
@@ -422,13 +422,13 @@
 
   // Toggle domain expansion
   function toggleDomain(domainId) {
-    const newSet = new Set(expandedDomains);
+    const newSet = new Set(collapsedDomains);
     if (newSet.has(domainId)) {
       newSet.delete(domainId);
     } else {
       newSet.add(domainId);
     }
-    expandedDomains = newSet;
+    collapsedDomains = newSet;
   }
 
   function clearFilters() {
@@ -482,10 +482,8 @@
         return (a.start_time || '').localeCompare(b.start_time || '');
       }
       if (sortBy === 'duration') {
-        const durationA = calculateDuration(a.start_time, a.end_time);
-        const durationB = calculateDuration(b.start_time, b.end_time);
-        const da = durationA ?? Infinity;
-        const db = durationB ?? Infinity;
+        const da = getRoleDurationHours(a) ?? Infinity;
+        const db = getRoleDurationHours(b) ?? Infinity;
         return da - db;
       }
       if (sortBy === 'name') {
@@ -498,7 +496,7 @@
     const map = new Map();
     filteredRoles.forEach(role => {
       const domainId = role.domain?.id || `general-${role.direct_leader?.id || 'unassigned'}`;
-      const meta = getDomainMeta(role);
+      const meta = getDomainMeta(role, publicLeaders);
       const remainingSpots = getRemainingSpots(role);
 
       if (!map.has(domainId)) {
@@ -599,12 +597,6 @@
       .filter((d) => d.roles.length > 0);
   })();
 
-  // Initialize domains as closed by default (only once; after groupedDomainsDisplay exists)
-  $: if (groupedDomainsDisplay && groupedDomainsDisplay.length > 0 && !domainsInitialized) {
-    expandedDomains = new Set();
-    domainsInitialized = true;
-  }
-
   function handleSignup(roleOrId) {
     const role = typeof roleOrId === 'object' ? roleOrId : $roles.find((r) => r.id === roleOrId);
     if (!$auth.user) {
@@ -620,11 +612,12 @@
     push(`/signup/${role?.id || roleOrId}`);
   }
 
+  $: hasPiiEdits = !awaitingVerification && Object.keys(emptyPiiForm)
+    .some((key) => piiForm[key] !== emptyPiiForm[key]);
+
   async function dismissPiiModal() {
     if (piiSubmitting) return;
-    const hasEdits = !awaitingVerification && Object.keys(emptyPiiForm)
-      .some((key) => piiForm[key] !== emptyPiiForm[key]);
-    if (!hasEdits || await confirmDiscard()) closePiiModal();
+    if (!hasPiiEdits || await confirmDiscard()) closePiiModal();
   }
 
   function closePiiModal() {
@@ -900,7 +893,7 @@
               <ShiftCard {role} headingLevel={4} raceLabel={group.id === 'other' ? (raceCardLabels[eventDayForRole(role, derivedRaceDates)] || '') : ''}
                 dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
                 meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
-                criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role)} names={signedUpNames(role)}
+                criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role, publicLeaders)} names={signedUpNames(role, staffRosters, publicNames)}
                 status={getFillStatus(role)} isMine={mySignupRoleIds.has(role.id)} guide={jobGuide(role)}
                 onSignup={handleSignup} onDetails={showMoreInfo} />
           {/each}
@@ -920,12 +913,11 @@
     {:else}
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0 && groupedDomainsDisplay.length > 0}
       <h2 class="domains-section-heading">Browse by team</h2>
-      <p class="domains-section-lead">Expand a team to see more shifts and sign up.</p>
     {/if}
 
     <div class="domains-list">
       {#each groupedDomainsDisplay as domain (domain.id)}
-        {@const isExpanded = expandedDomains.has(domain.id)}
+        {@const isExpanded = !collapsedDomains.has(domain.id)}
         {@const whenLabel = domainWhenLabel(domain)}
         {@const photo = teamPhoto(domain.name)}
         <section class="domain-section">
@@ -943,7 +935,7 @@
             }}
           >
             <div class="domain-toggle">
-              <span class="toggle-icon" aria-hidden="true">{isExpanded ? '▼' : '►'}</span>
+              <span class="toggle-icon" aria-hidden="true"></span>
               <!-- Decorative here: the team name labels the row, and the Info window describes the photo. -->
               <picture class="team-photo">
                 {#if photo.avif !== false}<source srcset={`${photo.src}.avif`} type="image/avif" />{/if}
@@ -969,7 +961,7 @@
                   <ShiftCard {role} headingLevel={3} raceLabel={raceCardLabels[eventDayForRole(role, derivedRaceDates)] || ''}
                     dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
                     meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
-                    criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role)} names={signedUpNames(role)}
+                    criticalOpenSpots={getCriticalOpenSpots(role)} leaderName={assignedLeaderName(role, publicLeaders)} names={signedUpNames(role, staffRosters, publicNames)}
                     status={getFillStatus(role)} isMine={mySignupRoleIds.has(role.id)} guide={jobGuide(role)}
                     onSignup={handleSignup} onDetails={showMoreInfo} />
               {/each}
@@ -988,10 +980,10 @@
 {#if selectedRole}
   {@const status = getFillStatus(selectedRole)}
   {@const duration = calculateDuration(selectedRole.start_time, selectedRole.end_time)}
-  {@const estimateLabel = formatEstimateDuration(selectedRole.estimate_duration_hours)}
+  {@const estimateLabel = cardEstimateLabel(selectedRole)}
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
-  {@const domainMeta = getDomainMeta(selectedRole)}
-  {@const timeDisplay = formatTimeRange(selectedRole) + (estimateLabel === '—' && duration != null ? ` (${duration}h)` : '')}
+  {@const domainMeta = getDomainMeta(selectedRole, publicLeaders)}
+  {@const timeDisplay = formatTimeRange(selectedRole) + (!estimateLabel && duration != null ? ` (${duration}h)` : '')}
   
   <dialog
     class="modal-content"
@@ -1028,13 +1020,15 @@
             </div>
           </div>
 
-          <div class="detail-row">
-            <Icon name="timer" />
-            <div>
-              <strong>Est. duration</strong>
-              <p>{estimateLabel}</p>
+          {#if estimateLabel}
+            <div class="detail-row">
+              <Icon name="timer" />
+              <div>
+                <strong>Est. duration</strong>
+                <p>{estimateLabel}</p>
+              </div>
             </div>
-          </div>
+          {/if}
 
           {#if selectedRole.location}
             <div class="detail-row">
@@ -1083,7 +1077,7 @@
           </div>
         </div>
 
-        <ShiftVolunteerNames names={signedUpNames(selectedRole)} confirmedCount={selectedRole.positions_filled} />
+        <ShiftVolunteerNames names={signedUpNames(selectedRole, staffRosters, publicNames)} confirmedCount={selectedRole.positions_filled} />
 
         {#if selectedRole.description}
           <div class="description-section">
@@ -1153,7 +1147,7 @@
         </div>
       {:else}
       <div class="modal-body">
-        <ReturningVolunteerLink roleId={piiRole.id} />
+        <ReturningVolunteerLink roleId={piiRole.id} hasEdits={hasPiiEdits} submitting={piiSubmitting} />
         {#if piiError}
           <div class="alert alert-error">{piiError}</div>
         {/if}
@@ -1208,6 +1202,8 @@
 
 <style>
   .browse-roles {
+    overflow-wrap: anywhere;
+    container-type: inline-size;
     max-width: 1200px;
     margin: 0 auto;
   }
@@ -1405,6 +1401,7 @@
   .filter-field input,
   .filter-field select,
   .filters-toggle {
+    min-width: 0;
     width: 100%;
     min-height: 44px;
     padding: 0.5rem 0.75rem;
@@ -1534,12 +1531,6 @@
     margin-top: 0;
   }
 
-  .domains-section-lead {
-    margin: 0 0 1rem 0;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-  }
-
   .roles-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -1562,6 +1553,7 @@
   }
 
   .domain-header {
+    flex-wrap: wrap;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -1595,13 +1587,32 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    flex: 1;
+    flex: 1 1 12rem;
+    min-width: 0;
   }
 
   .toggle-icon {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    min-width: 1rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    flex: none;
+    margin: 0 0.25rem;
+    border-right: 2px solid var(--text-secondary);
+    border-bottom: 2px solid var(--text-secondary);
+    transform: rotate(-45deg);
+  }
+
+  .domain-header[aria-expanded="true"] .toggle-icon {
+    transform: rotate(45deg);
+  }
+
+  .toggle-icon, .filter-chevron {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .toggle-icon, .filter-chevron {
+      transition: transform 160ms ease-out;
+    }
   }
 
   .team-photo img {
@@ -2122,7 +2133,7 @@
     }
 
     .roles-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
 
@@ -2161,6 +2172,48 @@
 
     .modal-actions {
       padding: 1rem 1.5rem 1.5rem 1.5rem;
+    }
+  }
+
+  @container (max-width: 20rem) {
+    .header h1 {
+      font-size: 1.5rem;
+    }
+
+    .filter-field input, .filter-field select {
+      padding-inline: 0.25rem;
+    }
+
+    .domain-section {
+      padding: 0.5rem;
+    }
+
+    .domain-header {
+      gap: 0.5rem;
+    }
+
+    .domain-toggle {
+      flex-wrap: wrap;
+    }
+
+    .domain-summary {
+      white-space: normal;
+    }
+  }
+
+  @container (max-width: 16rem) {
+    .race-switch {
+      position: static;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .quick-picks {
+      flex-wrap: wrap;
+    }
+
+    .quick-picks button {
+      max-width: 100%;
+      white-space: normal;
     }
   }
 </style>

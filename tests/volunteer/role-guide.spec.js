@@ -109,6 +109,8 @@ for (const failure of ['once', 'twice']) {
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     let requests = 0;
     await page.route(/\/(?:RoleGuide\.svelte|RoleGuide-[\w-]+\.js)(?:\?|$)/, async (route) => {
+      // Vite also serves the component's styles from this URL in development.
+      if (new URL(route.request().url()).searchParams.get('type') === 'style') return route.continue();
       requests += 1;
       if (requests <= (failure === 'once' ? 1 : 2)) {
         await route.fulfill({ status: 404, body: 'Not found' });
@@ -118,7 +120,6 @@ for (const failure of ['once', 'twice']) {
     });
 
     await page.goto('/#/volunteer');
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
     await page.getByRole('link', { name: /What this job involves: Marketing and club outreach/i }).click();
 
     if (failure === 'twice') {
@@ -220,8 +221,6 @@ test('the BHRR registration photo loads on the job page and the correct shift', 
   }
 
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
-  await page.getByRole('button', { name: /BSC Registration/ }).click();
   for (const [shift, path] of [[bhrr, imagePath], [bsc, '/images/volunteers/volunteers-03.jpg']]) {
     const card = page.locator('.role-card.compact').filter({ hasText: shift.name });
     await card.getByRole('button', { name: 'Details', exact: true }).click();
@@ -252,7 +251,6 @@ test('the club reimburses gas for the sag and the full-race follow car', async (
   await expect(page.getByText(sentence)).toHaveCount(0);
 
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   for (const name of [sag.name, fullRace.name]) {
     await expect(page.locator('.role-card.compact').filter({ hasText: name }).getByText(sentence)).toBeVisible();
   }
@@ -303,7 +301,6 @@ test('the follow car photo loads on both driving job pages and its shift details
   }
 
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   const card = page.locator('.role-card.compact').filter({ hasText: follow.name });
   await card.getByRole('button', { name: 'Details', exact: true }).click();
   const details = page.getByRole('dialog', { name: follow.name, exact: true });
@@ -311,7 +308,6 @@ test('the follow car photo loads on both driving job pages and its shift details
   await page.keyboard.press('Escape');
   await expect(details).toBeHidden();
 
-  await page.getByRole('button', { name: /BHRR Sag/ }).click();
   await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByRole('img'))
     .toHaveAttribute('src', '/images/teams/follow-car.jpg');

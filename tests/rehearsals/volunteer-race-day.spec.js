@@ -60,7 +60,6 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
 
   await test.step('1. Open the volunteer list', async () => {
     await page.goto('/#/volunteer');
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
     await expect(page.getByText(role.name, { exact: true })).toBeVisible();
     await evidence('1-shift-list');
   });
@@ -119,7 +118,6 @@ test('a phone volunteer joins a shift, reloads the roster, and releases the seat
     await expect(page.getByRole('heading', { name: role.name, exact: true })).toHaveCount(0);
     await expect.poll(() => notifications).toContain('cancellation');
     await page.goto('/#/volunteer');
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
     await expect(page.getByText('3 of 3 spots open')).toBeVisible();
     await evidence('6-capacity-restored');
   });

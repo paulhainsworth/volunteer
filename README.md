@@ -144,7 +144,7 @@ Row Level Security (RLS) policies ensure:
 3. Add environment variables
 4. Deploy!
 
-Auto-deploys on push to main branch. In Vercel, the **production domain** (e.g. www.berkeleyomnium.com) is tied to the **Production Branch** (usually `main`). Pushes to other branches (e.g. `omnium2026`) create **Preview** deployments only (separate URLs), not the live site.
+[Vercel Git deployments](vercel.json) are paused for all branches, including `main`. Use a manual preview to review a branch. Follow the [release checklist](docs/operations.md#release-verification) before promoting a deployment to production.
 
 ### Manual Build
 
@@ -181,7 +181,7 @@ npm run preview  # Test production build locally
 
 ## 🤝 Contributing
 
-A club may add an event it names on this hub, including a club other than the Berkeley Bicycle Club; see Event owners in [features.md](features.md). The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. To run a separate copy:
+Other clubs can run events on their own domains through this hub. See Event owners in [features.md](features.md). To run a separate copy, follow these steps.
 
 1. Fork the repository
 2. Update branding and copy

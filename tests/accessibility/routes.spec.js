@@ -77,9 +77,6 @@ for (const theme of ['light', 'dark']) {
 
       const url = `/#${path.replace(':id', role.id)}`;
       await page.goto(url);
-      if (path === '/volunteer' || path === '/') {
-        await page.getByRole('button', { name: /General Opportunities/ }).click();
-      }
       await expect(page).toHaveURL(url);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const main = page.getByRole('main');

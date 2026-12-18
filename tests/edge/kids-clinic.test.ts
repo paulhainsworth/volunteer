@@ -58,7 +58,8 @@ Deno.test('clinic retry preserves delivery status and does not send another emai
   let sent = false;
   let deliveries = 0;
   setClient(() => ({
-    rpc: () => {
+    rpc: (_name: string, { p_registration }: { p_registration: { clinic_year: number } }) => {
+      equal(p_registration.clinic_year, 2027);
       const result = { id: 'registration', created, emailSent: sent };
       created = false;
       return { data: result };
@@ -68,13 +69,16 @@ Deno.test('clinic retry preserves delivery status and does not send another emai
     }),
   }));
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = () => {
+  globalThis.fetch = (_url, init) => {
+    const email = JSON.parse(String(init?.body));
+    equal(email.subject, 'Kids Clinic signup confirmed — 2027 Berkeley Omnium');
+    equal(email.html.includes('Sunday, April 18, 2027'), true);
     deliveries += 1;
     return Promise.resolve(Response.json({ id: 'fixture-email' }));
   };
   try {
     for (let index = 0; index < 2; index += 1) {
-      const result = await register(request(registration));
+      const result = await register(request(index === 0 ? { ...registration, clinic_year: 2026 } : registration));
       equal(result.status, 200);
       deepStrictEqual(await result.json(), { success: true, emailSent: true });
     }

@@ -428,6 +428,51 @@ test('clinic retries reserve one registration and enforce request limits per par
   expect(grants.stdout.trim()).toBe('f|t');
 });
 
+test('clinic rollover preserves verified registrations and separates retries by event year', () => {
+  const database = 'clinic_rollover';
+  const created = sql('postgres', ['-c', `CREATE DATABASE ${database}`]);
+  expect(created.status, created.stderr).toBe(0);
+  apply(database, 'tests/database/auth-baseline.sql');
+  apply(database, 'supabase/migrations/20260413120000_kids_clinic_signups.sql');
+  apply(database, 'supabase/migrations/20261118000100_make_clinic_registration_retry_safe.sql');
+
+  function reserve(child_name, clinic_year) {
+    const payload = JSON.stringify({
+      parent_first_name: 'Test', parent_last_name: 'Parent', parent_email: 'returning@example.invalid',
+      child_name, child_gender: 'prefer_not_to_say', child_age: 10,
+      waiver_version: 'fixture', waiver_consent: true, clinic_year,
+    });
+    const result = sql(database, ['-qAtc', `SET ROLE service_role; SELECT reserve_clinic_registration('${payload}');`]);
+    expect(result.status, result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  }
+
+  const previous = reserve('Returning');
+  const early = reserve('Already registered');
+  apply(database, 'supabase/migrations/20261218000000_add_clinic_year.sql');
+  const migration = 'supabase/migrations/20261218000100_scope_clinic_registrations_by_year.sql';
+  const blocked = sql(database, ['-f', `/repo/${migration}`]);
+  expect(blocked.status).not.toBe(0);
+  expect(blocked.stderr).toContain('column "clinic_year" of relation "kids_clinic_signups" contains null values');
+
+  const verified = sql(database, ['-c', `
+    UPDATE kids_clinic_signups SET clinic_year = 2026 WHERE id = '${previous.id}';
+    UPDATE kids_clinic_signups SET clinic_year = 2027, confirmation_email_sent_at = now() WHERE id = '${early.id}';
+  `]);
+  expect(verified.status, verified.stderr).toBe(0);
+  apply(database, migration);
+  expect(reserve('Already registered', 2027)).toEqual({ id: early.id, created: false, emailSent: true });
+  expect(reserve('Returning', 2026)).toMatchObject({ id: previous.id, created: false });
+  const current = reserve('Returning', 2027);
+  expect(current.created).toBe(true);
+  expect(current.id).not.toBe(previous.id);
+  expect(reserve('Returning', 2027)).toMatchObject({ id: current.id, created: false });
+  expect(reserve('Returning')).toMatchObject({ id: current.id, created: false });
+  expect(reserve('Fourth', 2027).created).toBe(true);
+  expect(reserve('Fifth', 2027).created).toBe(true);
+  expect(reserve('Sixth', 2027)).toEqual({ limited: true });
+});
+
 test('MG-07 signup requires complete guardian consent and stores it once', () => {
   const minor = '00000000-0000-4000-8000-000000000031';
   const adult = '00000000-0000-4000-8000-000000000032';
@@ -1026,8 +1071,8 @@ test('delivery alerts report missed mail once a day and stay closed to app roles
     ON CONFLICT (id) DO UPDATE SET admin_daily_volunteer_summary_enabled = true, nica_coach_daily_digest_enabled = true, shift_reminders_enabled = false;
     INSERT INTO public.nica_coaches (email, first_name, last_name, team_club_affiliation_id, email_end_date)
     SELECT 'coach-alert@example.invalid', 'Coach', 'Fixture', id, DATE '2026-12-31' FROM public.team_club_affiliations ORDER BY sort_order LIMIT 1;
-    INSERT INTO public.kids_clinic_signups (parent_first_name, parent_last_name, parent_email, child_name, child_gender, child_age, waiver_version, waiver_consent, created_at)
-    VALUES ('Pat', 'Parent', 'parent-alert@example.invalid', 'Kid Fixture', 'Prefer not to say', 8, 'fixture', true, TIMESTAMPTZ '2026-12-08 18:00:00+00');
+    INSERT INTO public.kids_clinic_signups (parent_first_name, parent_last_name, parent_email, child_name, child_gender, child_age, waiver_version, waiver_consent, clinic_year, created_at)
+    VALUES ('Pat', 'Parent', 'parent-alert@example.invalid', 'Kid Fixture', 'Prefer not to say', 8, 'fixture', true, 2027, TIMESTAMPTZ '2026-12-08 18:00:00+00');
     SELECT 'early|' || coalesce(string_agg(alert_key, ',' ORDER BY alert_key), '')
       FROM public.delivery_health_problems(TIMESTAMPTZ '2026-12-08 17:00:00+00');
     SELECT 'late|' || string_agg(alert_key, ',' ORDER BY alert_key)

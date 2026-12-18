@@ -207,6 +207,68 @@ test('shifts the volunteer already holds stay out of the open shift list', async
   await expect(list.getByRole('link', { name: /Held shift/ })).toHaveCount(0);
 });
 
+for (const entry of ['dialog', 'page']) {
+  async function openGuestForm(page, backend) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    backend.reply('GET', '/rest/v1/volunteer_roles', entry === 'dialog' ? [role] : role);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
+    await page.goto(entry === 'dialog' ? '/#/volunteer' : `/#/signup/${role.id}`);
+    if (entry === 'dialog') await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
+  }
+
+  test(`returning volunteer sign-in protects an edited signup ${entry}`, async ({ page, backend }) => {
+    await openGuestForm(page, backend);
+    const signIn = page.getByRole('link', { name: 'Sign in to use your saved details' });
+    const prompt = page.getByRole('dialog', { name: 'Discard changes?' });
+    const team = page.getByRole('combobox', { name: /Team \/ Club Affiliation/ });
+    await team.selectOption('fixture-team');
+    await signIn.press('Enter');
+    await prompt.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(team).toHaveValue('fixture-team');
+    await expect(signIn).toBeFocused();
+
+    const email = page.getByLabel(/Email Address/);
+    await team.selectOption('');
+    await email.fill(user.email);
+    await signIn.click();
+    await expect(prompt).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(prompt).toBeHidden();
+    await expect(email).toHaveValue(user.email);
+
+    await signIn.click();
+    await prompt.getByRole('button', { name: 'Discard changes', exact: true }).click();
+    await expect(page).toHaveURL(`/#/auth/login?signup_role=${role.id}`);
+    await expect(page.getByRole('link', { name: 'Back to shift signup' })).toHaveAttribute('href', `#/signup/${role.id}`);
+    expect(backend.calls('POST', '/auth/v1/signup')).toBe(0);
+  });
+
+  test(`returning volunteer sign-in is unavailable while the signup ${entry} submits`, async ({ page, backend }) => {
+    await openGuestForm(page, backend);
+    await page.getByLabel('First Name').fill('Test');
+    await page.getByLabel('Last Name').fill('Volunteer');
+    await page.getByLabel(/Email Address/).fill(user.email);
+    await page.getByLabel(/Emergency Contact Name/).fill('Fixture Contact');
+    await page.getByLabel(/Emergency Contact Phone/).fill('5550100');
+    await page.getByRole('combobox', { name: /Team \/ Club Affiliation/ }).selectOption('fixture-team');
+
+    let finish;
+    const pending = new Promise((resolve) => { finish = resolve; });
+    backend.handle('POST', '/auth/v1/signup', () => pending);
+    const signIn = page.getByText('Sign in to use your saved details', { exact: true });
+    await page.getByRole('button', { name: entry === 'dialog' ? 'Continue signup' : 'Email me the link' }).click();
+    try {
+      await expect(signIn).toHaveAttribute('aria-disabled', 'true');
+      await expect(signIn).not.toHaveAttribute('href', /.+/);
+    } finally {
+      finish({ status: 400, body: { message: 'Fixture failure' } });
+    }
+    await expect(signIn).toHaveAttribute('href', `#/auth/login?signup_role=${role.id}`);
+    await expect(page.getByLabel('First Name')).toHaveValue('Test');
+  });
+}
+
 test('a returning volunteer can sign in from a shift and reuse their saved profile', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', role);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);

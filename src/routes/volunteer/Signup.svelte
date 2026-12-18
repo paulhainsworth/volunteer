@@ -603,7 +603,7 @@
       {#if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
-          <ReturningVolunteerLink {roleId} />
+          <ReturningVolunteerLink {roleId} hasEdits={Object.values(guestForm).some(Boolean)} submitting={guestSubmitting} />
 
           {#if guestError && !guestInvalidField}
             <div class="alert alert-error" role="alert">{guestError}</div>

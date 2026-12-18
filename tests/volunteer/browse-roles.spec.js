@@ -13,7 +13,6 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
     await expect(page.getByRole('combobox', { name, exact: true })).toBeVisible();
   }
   finish({ body: [role, { ...role, id: 'other-role', name: 'Registration Desk' }] });
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   const search = page.getByRole('searchbox', { name: 'Search shifts' });
   await search.fill('Marshal');
@@ -131,7 +130,6 @@ test('the homepage previews a few shifts per race and links to every shift', asy
   // A search shows everything it matches, including shifts outside the preview.
   await page.getByRole('searchbox', { name: 'Search shifts' }).fill('Quiet');
   await expect(page.getByRole('heading', { name: 'Browse by team' })).toHaveCount(0);
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByRole('heading', { name: 'Quiet team job' })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search shifts' }).fill('');
 
@@ -139,8 +137,10 @@ test('the homepage previews a few shifts per race and links to every shift', asy
   await expect(roadRace.locator('.role-card')).toHaveCount(6);
   await expect(roadRace.getByRole('button', { name: /Show all/ })).toHaveCount(0);
 
-  // The shift list itself is never previewed.
-  await page.goto('/#/volunteer');
+  // The team link opens the full list, including shifts outside the preview.
+  await page.getByRole('link', { name: 'Browse every shift by team' }).click();
+  await expect(page).toHaveURL('/#/volunteer');
+  await expect(page.getByRole('heading', { name: quiet.name })).toBeVisible();
   await expect(page.getByRole('region', { name: 'BHRR · Hills Road Race' }).locator('.role-card')).toHaveCount(6);
   await expect(page.getByRole('heading', { name: 'Browse by team' })).toBeVisible();
 });
@@ -161,7 +161,6 @@ test('phone filters keep search and the availability picks visible and retain se
   const duration = page.getByRole('combobox', { name: 'Duration', exact: true });
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(duration).toBeHidden();
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   // The quick filter row sits above the list, so the opened shift can start just below the fold.
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   await expect(page.getByText('Finish line', { exact: true })).toBeVisible();
@@ -186,7 +185,6 @@ test('the signup dialog affiliation select matches the full-width form fields in
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Cycling' }]);
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   const affiliation = page.getByRole('combobox', { name: /Team \/ Club Affiliation/ });
   const email = page.getByLabel(/Email Address/);
@@ -347,13 +345,11 @@ test('signed-in volunteers can switch races on a phone after a season rollover',
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await race.selectOption('bhrr');
   await expect(page.getByText('BSC Corner Marshal', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /BHRR Course/ }).click();
   await expect(page.getByText('Road crossing', { exact: true })).toBeVisible();
   await expect(page.locator('.race-line').last()).toContainText('Berkeley Hills Road Race');
 
   await race.selectOption('bsc');
   await expect(page.getByRole('button', { name: /BHRR Course/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText('BSC Corner Marshal', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
@@ -408,7 +404,6 @@ test('homepage leads to volunteer shifts and shows open spots', async ({ page, b
   await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.getByLabel('Search shifts')).toBeVisible();
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   await expect(page.getByText('1 of 3 spots open')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Browse volunteer shifts' })).toHaveCount(0);
@@ -422,7 +417,6 @@ test('each shift links to its job page, falling back to the job list', async ({ 
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
 
   const marshal = page.getByRole('link', { name: 'What this job involves: Course marshal', exact: true });
   await expect(marshal).toHaveAttribute('href', '#/roles/course-marshal');
@@ -468,7 +462,6 @@ test('signed-in volunteers see a greeting, their shift count, their team count, 
   await expect(welcome).toContainText('Hi Test!');
   await expect(welcome).toContainText('You have 1 upcoming shift.');
   await expect(welcome).toContainText('4 volunteers from Fixture Club have signed up this season.');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   const mine = page.locator('.role-card').filter({ hasText: role.name });
   await expect(mine.getByText("You're signed up")).toBeVisible();
   await expect(mine.getByRole('link', { name: `Your shift: ${role.name}` })).toHaveAttribute('href', `#/signup/${role.id}`);
@@ -478,7 +471,6 @@ test('signed-in volunteers see a greeting, their shift count, their team count, 
   // After a reload, sign-in finishes after the page mounts; the summary still loads.
   await page.reload();
   await expect(welcome).toContainText('You have 1 upcoming shift.');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(mine.getByText("You're signed up")).toBeVisible();
 });
 
@@ -596,6 +588,12 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
     '/contacts/',
   ]);
   expect(sources).not.toContain('/(.*)');
+  for (const source of ['/volunteer', '/volunteer/', '/volunteer/:path*']) {
+    expect(rewrites.find((rule) => rule.source === source).destination).toBe('/');
+  }
+  for (const source of ['/contacts', '/contacts/']) {
+    expect(rewrites.find((rule) => rule.source === source).destination).toBe('/index.html');
+  }
   expect(rewrites.find((rule) => rule.source === '/kids').destination).toBe('/kids.html');
   expect(rewrites.find((rule) => rule.source === '/board').destination).toBe('/board.html');
 });
@@ -768,7 +766,7 @@ test('a shift card shows one length', async ({ page, backend }) => {
   await card('Course setup').getByRole('button', { name: 'Details' }).click();
   const setup = page.getByRole('dialog', { name: 'Course setup' });
   await expect(setup.getByText('(2h)')).toBeVisible();
-  await expect(setup.getByText('—')).toBeVisible();
+  await expect(setup.getByText('Est. duration')).toHaveCount(0);
 });
 
 
@@ -795,8 +793,8 @@ test('each team shows a photo of its job, and shift info describes it', async ({
     await expect.poll(() => rowPhoto(team).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   }
 
-  await page.getByRole('button', { name: /BHRR Feed Zone/ }).click();
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  const feedCard = page.locator('.role-card', { has: page.getByRole('heading', { name: feedZone.name, exact: true }) });
+  await feedCard.getByRole('button', { name: 'Details' }).click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
   const infoPhoto = details.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' });
   await expect(infoPhoto).toBeVisible();
@@ -811,7 +809,6 @@ test.describe('phone dialog dismissal', () => {
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     backend.reply('GET', '/rest/v1/team_club_affiliations', []);
     await page.goto('/#/');
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
     await page.getByRole('button', { name: 'Details', exact: true }).click();
     const details = page.getByRole('dialog', { name: role.name, exact: true });
     await expect(details).toBeVisible();
@@ -847,7 +844,6 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
     await page.locator('.nav-brand-link').click();
     await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
-    await page.getByRole('button', { name: /General Opportunities/ }).click();
     await page.getByRole('button', { name: 'Sign Up', exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
     await page.getByRole('link', { name: 'Browse Roles', exact: true }).click();
@@ -914,7 +910,6 @@ test('most needed is course marshal, follow car, and follow leadout car', async 
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: full.id, cnt: 2 }]);
   await page.goto('/#/volunteer');
   await expect(page.getByRole('heading', { name: 'Water table' })).toBeVisible();
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(page.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Most needed' }).click();
@@ -932,8 +927,7 @@ test('the shift leader and roster stay on the card for a visitor', async ({ page
   backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [{ role_id: role.id, display_name: 'Robin Cho' }]);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
-  await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
+  await expect(page.locator('.role-card').getByText('Leader: Robin Cho')).toBeVisible();
   await expect(page.getByText('Signed up:')).toHaveCount(0);
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   const details = page.getByRole('dialog', { name: role.name, exact: true });
@@ -943,13 +937,13 @@ test('the shift leader and roster stay on the card for a visitor', async ({ page
 
 test('the shift leader and roster include confirmed names for an admin', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(signInLanding.admin);
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
   backend.reply('POST', '/rest/v1/rpc/get_public_shift_leaders', [{ role_id: role.id, display_name: 'Robin Cho' }]);
   backend.reply('POST', '/rest/v1/rpc/get_staff_shift_roster', [{ role_id: role.id, display_name: 'Ada Lovelace' }]);
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
-  await expect(page.getByText('Leader: Robin Cho').first()).toBeVisible();
+  await expect(page.locator('.role-card').getByText('Leader: Robin Cho')).toBeVisible();
   await expect(page.getByText('Signed up: Ada Lovelace').first()).toBeVisible();
 });
 
@@ -985,4 +979,45 @@ test('shift cards show only what tells shifts apart and line up their buttons', 
 
   const buttonTop = async (c) => (await c.getByRole('button', { name: 'Details' }).boundingBox()).y;
   expect(Math.abs(await buttonTop(registration) - await buttonTop(marshal))).toBeLessThan(2);
+});
+
+test('teams start open and remember keyboard collapse across filtering', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  const team = page.getByRole('button', { name: /General Opportunities/ });
+  const title = page.getByRole('heading', { name: role.name });
+  await expect(title).toBeVisible();
+  await expect(page.locator('.role-card svg[aria-hidden="true"]').first()).toBeVisible();
+  await expect(page.locator('.role-card')).not.toContainText('Est.');
+  await expect(page.locator('.toggle-icon')).toHaveCSS('transition-property', 'transform');
+  await team.press('Space');
+  await expect(title).toBeHidden();
+  const search = page.getByRole('searchbox');
+  await search.fill('No matches');
+  await expect(team).toBeHidden();
+  await search.clear();
+  await expect(team).toHaveAttribute('aria-expanded', 'false');
+  await team.press('Enter');
+  await expect(title).toBeVisible();
+  await expect(team).toBeFocused();
+});
+
+test('enlarged phone text keeps filters separate and shift actions on screen', async ({ page, backend }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, location: 'Registration tent' }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  await page.addStyleTag({ content: 'html { font-size: 32px !important }' });
+  await expect(page.getByRole('button', { name: 'Sign Up', exact: true })).toBeVisible();
+  const filters = page.getByRole('button', { name: 'Filters' });
+  const search = await page.getByRole('searchbox', { name: 'Search shifts' }).boundingBox();
+  expect((await filters.boundingBox()).y).toBeGreaterThanOrEqual(search.y + search.height);
+  await filters.press('Enter');
+  await expect(page.locator('.toggle-icon')).toHaveCSS('transition-duration', '0s');
+  const brand = await page.locator('.nav-title').boundingBox();
+  const menu = await page.getByRole('button', { name: 'Toggle menu' }).boundingBox();
+  expect(brand.x + brand.width).toBeLessThanOrEqual(menu.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

@@ -63,7 +63,6 @@ test('signup and the shift list show the meetup and the course map', async ({ pa
   await expect(page.locator('.role-summary')).not.toContainText('Map of the road race course');
 
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   const card = page.locator('.role-card.compact').filter({ hasText: 'BSC Course Marshal' });
   await expect(card).toContainText(hearst);
   await expect(card).toContainText('Meet at: Registration, Ohlone Park at McGee');
