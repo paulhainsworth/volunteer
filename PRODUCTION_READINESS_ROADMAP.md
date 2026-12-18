@@ -61,7 +61,7 @@ As of this review, the offline suite and audit links are merged. The login and s
 
 The [offline phone rehearsal](TEST_PLAN.md#offline-race-day-rehearsal) covers the volunteer sequence with fixtures. The restored [Vercel staging frontend](https://volunteer-git-omnium2026-paul-hainsworths-projects.vercel.app/) uses `volunteer-staging`. A synthetic administrator completed sign-in and dashboard reload there. The organizers completed the hosted race-day rehearsal on December 8, 2026.
 
-Before promotion, record the Vercel and Supabase targets, verify migration and function versions, confirm the intended access and scheduler settings, run the build and key-route smoke checks, and document rollback. The [test plan](TEST_PLAN.md) lists remaining pure-logic and build smoke coverage.
+Before promotion, record the Vercel and Supabase targets, verify migration and function versions, confirm the intended access and scheduler settings, run the build and key-route smoke checks, and document rollback. The local release suite checks preview startup, JavaScript and CSS responses, and the link to the full shift list. The [test plan](TEST_PLAN.md) tracks clean installs and hosted routing checks separately.
 
 ## Phase 4 · Reduce maintenance cost
 

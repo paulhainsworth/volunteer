@@ -1,6 +1,6 @@
 # Volunteer app test plan
 
-**Status:** Approved. P0 and P1 coverage implemented as listed below. P2 and P3 remain open.
+**Status:** Approved. Tests cover P0 and P1 as listed below. P2 remains open. The P3 checks cover local preview startup and selected routes. Clean installs and hosted routing still need verification.
 
 ## Scope and existing setup
 
@@ -174,8 +174,8 @@ Run `npx --no-install playwright test tests/rehearsals --trace on` to save a tra
 
 | ID | Behavior | Type and proposed file | Mocks | Pass criteria | Status |
 | --- | --- | --- | --- | --- | --- |
-| P3-01 | Clean lockfile install, supported Node runtime, production build, and local preview boot. | Smoke · `tests/smoke/build.spec.js` | Synthetic build-time environment and blocked provider traffic. | Vite creates the build. The preview serves its assets and renders the app without startup errors. | Run the build locally. Automated preview boot remains open. |
-| P3-02 | Key route rendering, internal links, static assets, and Vercel rewrite configuration. | Smoke · `tests/smoke/routes.spec.js` | Explicit REST and Auth responses. External URLs are checked as references only. | Home, login, volunteer, kids, and organizer entry paths render in the built preview. Internal links and assets resolve. Rewrite assertions cover `/volunteer`, `/kids`, `/board`, and `/contacts`, and confirm unknown paths are not rewritten to the app shell. | Open. |
+| P3-01 | Clean lockfile install, supported Node runtime, production build, and local preview boot. | Smoke · `tests/smoke/preview.spec.js` | Synthetic build-time environment and blocked provider traffic. | Vite creates the build. The preview serves its assets and renders the app without startup errors. | The release suite checks startup and asset responses. Verify a clean install separately. |
+| P3-02 | Key route rendering, internal links, static assets, and Vercel rewrite configuration. | Browser · `tests/volunteer/browse-roles.spec.js` and the release suite | Explicit REST and Auth responses. External URLs are checked as references only. | Home, login, volunteer, kids, and organizer entry paths render in the built preview. Internal links and assets resolve. Rewrite assertions cover `/volunteer`, `/kids`, `/board`, and `/contacts`, and confirm unknown paths are not rewritten to the app shell. | Local tests cover the full shift list link and rewrite configuration. Verify hosted routes separately. |
 
 ## MG · Minor volunteers and parent/guardian consent
 
@@ -234,13 +234,14 @@ npx --no-install playwright test tests/auth tests/integration tests/volunteer te
 npm run test:report
 ```
 
-When P2 and P3 land, the component commands will be available individually as well.
+Run the release suite or just the preview startup check. Each command builds the app with synthetic settings.
 
 ```sh
-node --test tests/unit/*.test.js
-npm run build
-npx --no-install playwright test tests/smoke
+npm run test:release
+npx --no-install playwright test --config playwright.release.config.js tests/smoke
 ```
+
+The planned P2 unit test command is `node --test tests/unit/*.test.js`.
 
 ## Baseline run results
 
