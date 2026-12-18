@@ -20,7 +20,6 @@ test('race-day shifts say to meet at that day\'s registration and others keep th
   shifts(backend);
   const meet = page.getByText('Meet at: Registration, Orinda BART parking lot');
   await page.goto('/#/volunteer?race=bhrr');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   await expect(meet.first()).toBeVisible();
   await expect(page.getByText('Corner 3').first()).toBeVisible();
 

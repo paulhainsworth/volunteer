@@ -19,7 +19,6 @@ test('visitors find a friend’s exact shift using their public name', async ({ 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/volunteer');
-  await page.getByRole('button', { name: /General Opportunities/ }).click();
   const marshal = page.locator('.role-card.compact').filter({ hasText: role.name });
   const water = page.locator('.role-card.compact').filter({ hasText: other.name });
   await expect(marshal).toContainText('Jamie R.');

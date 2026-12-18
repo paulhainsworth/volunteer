@@ -281,4 +281,18 @@
       transform: none;
     }
   }
+
+  @container (max-width: 20rem) {
+    .role-card {
+      padding: 0.5rem;
+    }
+
+    .role-actions-compact {
+      flex-direction: column;
+    }
+
+    .status-badge {
+      white-space: normal;
+    }
+  }
 </style>
