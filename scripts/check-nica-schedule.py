@@ -11,6 +11,9 @@ WORKFLOW = "nica-coach-digest-cron.yml"
 DIGEST_STEP = "POST send-nica-coach-digest"
 REQUEST_FAILED = 2
 METADATA_UNAVAILABLE = 4
+# The workflow runs twice a day, about 23 hours apart overnight. Thirty hours
+# allows a late GitHub start and still fails when a calendar day is missed.
+MAX_SCHEDULE_GAP = timedelta(hours=30)
 
 
 def check_gap(current, previous, latest):
@@ -26,8 +29,9 @@ def check_gap(current, previous, latest):
     gap = current - previous
     metric = "Latest scheduled NICA run age" if latest else "NICA schedule gap"
     minutes = int(gap.total_seconds() // 60)
-    if gap > timedelta(minutes=45):
-        print(f"{metric} exceeded 45 minutes ({minutes} minutes).", file=sys.stderr)
+    if gap > MAX_SCHEDULE_GAP:
+        limit_hours = int(MAX_SCHEDULE_GAP.total_seconds() // 3600)
+        print(f"{metric} exceeded {limit_hours} hours ({minutes} minutes).", file=sys.stderr)
         return 1
     print(f"{metric} was {minutes} minutes.")
     return 0
