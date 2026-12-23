@@ -48,11 +48,17 @@ class NicaScheduleMonitorTests(unittest.TestCase):
         self.assertIn("schedule", self.calls[0])
         self.assertEqual(self.calls[1], ("run", "view", "123", "--repo", "fixture/project", "--json", "jobs"))
 
+    def test_overnight_gap_within_the_daily_schedule(self):
+        status, stdout, stderr = self.run_monitor([scheduled_run(23 * 60)], completed_digest_step("success"))
+        self.assertEqual(status, 0)
+        self.assertIn("request completed successfully", stdout)
+        self.assertEqual(stderr, "")
+
     def test_stale_schedule_is_distinct_from_successful_request(self):
-        status, stdout, stderr = self.run_monitor([scheduled_run(60)], completed_digest_step("success"))
+        status, stdout, stderr = self.run_monitor([scheduled_run(31 * 60)], completed_digest_step("success"))
         self.assertEqual(status, 1)
         self.assertIn("request completed successfully", stdout)
-        self.assertIn("run age exceeded 45 minutes", stderr)
+        self.assertIn("run age exceeded 30 hours", stderr)
 
     def test_failed_or_skipped_request_is_reported_on_a_fresh_schedule(self):
         for conclusion in ("failure", "skipped", "cancelled"):
@@ -93,23 +99,23 @@ class NicaScheduleMonitorTests(unittest.TestCase):
                 self.assertNotIn("fixture private output", stderr)
 
     def test_schedule_delay_is_retained_when_request_fails_or_cannot_be_verified(self):
-        status, _, stderr = self.run_monitor([scheduled_run(60)], completed_digest_step("failure"))
+        status, _, stderr = self.run_monitor([scheduled_run(31 * 60)], completed_digest_step("failure"))
         self.assertEqual(status, 1 | schedule.REQUEST_FAILED)
         self.assertIn("run age exceeded", stderr)
         self.assertIn("request did not complete successfully", stderr)
 
-        status, _, stderr = self.run_monitor([scheduled_run(60)], ValueError())
+        status, _, stderr = self.run_monitor([scheduled_run(31 * 60)], ValueError())
         self.assertEqual(status, 1 | schedule.METADATA_UNAVAILABLE)
         self.assertIn("run age exceeded", stderr)
         self.assertIn("Could not verify NICA workflow metadata", stderr)
 
     def test_existing_workflow_mode_measures_the_gap_to_its_previous_run(self):
-        previous = {**scheduled_run(70), "databaseId": 122}
+        previous = {**scheduled_run(31 * 60), "databaseId": 122}
         with patch.object(sys, "argv", ["check-nica-schedule.py", "123"]):
             with patch.object(schedule.json, "load", return_value=[scheduled_run(5), previous]):
                 with contextlib.redirect_stderr(io.StringIO()) as stderr:
                     self.assertEqual(schedule.main(), 1)
-        self.assertIn("NICA schedule gap exceeded 45 minutes", stderr.getvalue())
+        self.assertIn("NICA schedule gap exceeded 30 hours", stderr.getvalue())
 
 
 if __name__ == "__main__":
