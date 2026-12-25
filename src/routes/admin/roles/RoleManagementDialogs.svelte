@@ -94,7 +94,7 @@
       return;
     }
     if (domainVolunteers.length === 0) {
-      emailError = 'No volunteers to email in this domain.';
+      emailError = 'No volunteers to email in this team.';
       return;
     }
     sendingEmail = true;
@@ -140,7 +140,7 @@
     use:modalDialog={{ onClose: closeDomainLeaderModal, lightDismiss: false }}
   >
     <div class="modal-header">
-      <h2 id="domain-leader-modal-title">Assign Domain Leader</h2>
+      <h2 id="domain-leader-modal-title">Assign Team Leader</h2>
       <button class="modal-close" on:click={closeDomainLeaderModal} aria-label="Close">
         ×
       </button>
@@ -194,7 +194,7 @@
     on:cancel={(event) => sendingEmail && event.preventDefault()}
   >
     <div class="modal-header">
-      <h2 id="email-domain-modal-title">Send Email to This Domain's Volunteers</h2>
+      <h2 id="email-domain-modal-title">Send Email to This Team's Volunteers</h2>
       <button class="modal-close" on:click={closeEmailModal} aria-label="Close" disabled={sendingEmail}>×</button>
     </div>
     <div class="modal-body">
@@ -202,7 +202,7 @@
         <p>Loading volunteers…</p>
       {:else}
         <p class="email-domain-info">
-          This will send an email to {domainVolunteers.length} volunteer{domainVolunteers.length !== 1 ? 's' : ''} across the selected domain's roles.
+          This will send an email to {domainVolunteers.length} volunteer{domainVolunteers.length !== 1 ? 's' : ''} across the selected team's roles.
         </p>
         {#if emailError}
           <div class="alert alert-error">{emailError}</div>
@@ -262,7 +262,7 @@
       {#if pendingDomainForNewLeader}
         <div class="domain-summary">
           <h3>{pendingDomainForNewLeader.name}</h3>
-          <p>{pendingDomainForNewLeader.description || 'No description provided for this domain.'}</p>
+          <p>{pendingDomainForNewLeader.description || 'No description provided for this team.'}</p>
         </div>
       {/if}
 
@@ -338,7 +338,7 @@
       {/if}
 
       <p class="helper-text">
-        We’ll email them a sign-in link. They’ll be added as volunteer leader for this domain automatically.
+        We’ll email them a sign-in link. They’ll be added as volunteer leader for this team automatically.
       </p>
     </div>
     <div class="modal-footer">

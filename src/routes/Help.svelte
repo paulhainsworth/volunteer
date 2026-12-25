@@ -119,8 +119,8 @@
     <section aria-labelledby="help-admin">
       <h2 id="help-admin">If you’re an administrator, start from the page that matches the job</h2>
       <ul>
-        <li><a href="#/admin/roles">Roles</a>: add or edit shifts and assign volunteers.</li>
-        <li><a href="#/admin/domains">Domains</a>: set up teams and choose who leads them.</li>
+        <li><a href="#/admin/roles">Roles</a>: add or edit shifts, assign volunteers, and set up teams and their leaders.</li>
+        <li><a href="#/admin/domains">Teams</a>: move several roles into a team at once.</li>
         <li><a href="#/admin/volunteers">Users</a>: find a volunteer, see their shift history, or start a new season.</li>
         <li><a href="#/admin/events">Events</a>: create a club’s event and choose its owners.</li>
         <li><a href="#/admin/communications">Communications</a>: email volunteers, send waiver reminders, and turn shift reminders on or off.</li>

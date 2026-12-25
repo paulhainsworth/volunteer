@@ -1,15 +1,15 @@
 <script>
   import Icon from '../../lib/components/Icon.svelte';
   import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
+  import ShiftRoster from '../../lib/components/ShiftRoster.svelte';
+  import StaffingMeter from '../../lib/components/StaffingMeter.svelte';
+  import { describeStaffing } from '../../lib/utils/staffing';
   import { activeShiftQuery, readVolunteerSeason } from '../../lib/volunteerSeason';
   import { onMount, onDestroy, tick } from 'svelte';
   import { auth } from '../../lib/stores/auth';
   import { assignVolunteerAsLeader } from '../../lib/organizerVolunteerSignup';
-  import { removeVolunteerFromShift } from '../../lib/rosterWrites';
-  import { fetchEmergencyContacts } from '../../lib/profileAccess';
   import { affiliations } from '../../lib/stores/affiliations';
   import { supabase } from '../../lib/supabaseClient';
-  import { confirmAction } from '../../lib/stores/notifications';
   import { push } from 'svelte-spa-router';
   import {
     formatRoleScheduleDate,
@@ -31,8 +31,6 @@ let addStates = {};
 let volunteerSuggestions = {};
 let suggestionLoading = {};
 const suggestionTimers = {};
-let editingStates = {};
-let editForms = {};
 let shareMessages = {};
 const shareTimers = {};
   let showEmailForm = false;
@@ -40,11 +38,7 @@ const shareTimers = {};
   let emailBody = '';
   let sendingEmail = false;
   let emailSuccess = '';
-  let emergencyContact = null;
-  let emergencyContactRequest = 0;
 
-  // Above this many spots, one block per spot gets too wide and a bar takes over.
-  const MAX_SPOT_BLOCKS = 12;
   const shiftFilters = [
     { id: 'all', label: 'All shifts', empty: '' },
     { id: 'needs-people', label: 'Needs people', empty: 'No shifts need people right now.' },
@@ -54,23 +48,6 @@ const shareTimers = {};
   /** Shift ids that are open. Null until the first shifts load and the default is chosen. */
   let openShifts = null;
   let addFormRoleId = null;
-
-  async function openEmergencyContact(signup) {
-    closeActionMenu();
-    const request = ++emergencyContactRequest;
-    emergencyContact = { signupId: signup.id, loading: true };
-    try {
-      const [contact] = await fetchEmergencyContacts([signup.volunteer.id]);
-      if (request === emergencyContactRequest) emergencyContact = { signupId: signup.id, contact };
-    } catch {
-      if (request === emergencyContactRequest) emergencyContact = { signupId: signup.id, error: true };
-    }
-  }
-
-  function closeEmergencyContact() {
-    emergencyContactRequest++;
-    emergencyContact = null;
-  }
 
   function waitForAuthReady() {
     return new Promise(resolve => {
@@ -86,7 +63,6 @@ const shareTimers = {};
 
   let popstateUnsubscribe = null;
   let refreshing = false;
-  let openActionMenu = { roleId: null, signupId: null };
 
   onMount(async () => {
     const authState = await waitForAuthReady();
@@ -112,17 +88,9 @@ const shareTimers = {};
     window.addEventListener('hashchange', handleNavigation);
     window.addEventListener('popstate', handleNavigation);
 
-    const handleGlobalClick = (event) => {
-      if (event.target instanceof Element && event.target.closest('.actions-menu-wrapper')) return;
-      closeActionMenu();
-    };
-
-    window.addEventListener('click', handleGlobalClick);
-
     popstateUnsubscribe = () => {
       window.removeEventListener('hashchange', handleNavigation);
       window.removeEventListener('popstate', handleNavigation);
-      window.removeEventListener('click', handleGlobalClick);
     };
   });
 
@@ -256,20 +224,6 @@ const shareTimers = {};
     document.getElementById(`add-volunteer-${roleId}`)?.focus();
   }
 
-  /** What a shift row shows about staffing. A shift without a limit has no open spots to count. */
-  function describeStaffing(role) {
-    const ended = hasShiftEnded(role);
-    const filled = role.positions_filled;
-    const total = role.positions_total > 0 ? role.positions_total : null;
-    const open = total === null ? 0 : Math.max(0, total - filled);
-    const full = total !== null && open === 0;
-    let label = `${open} of ${total} open`;
-    if (total === null) label = `${filled} signed up`;
-    else if (full) label = 'Full';
-    else if (ended) label = `${filled} of ${total} filled`;
-    return { ended, filled, total, open, full, label, needsPeople: open > 0 && !ended };
-  }
-
   function matchesFilter(role, filter) {
     const staffing = describeStaffing(role);
     if (filter === 'needs-people') return staffing.needsPeople;
@@ -292,11 +246,6 @@ const shareTimers = {};
     return [...all.filter((day) => !day.past), ...all.filter((day) => day.past)];
   }
 
-  function initialsOf(name) {
-    const words = name.split(/\s+/).filter(Boolean);
-    return [words[0], words.length > 1 ? words[words.length - 1] : ''].map((word) => [...word][0] ?? '').join('').toUpperCase();
-  }
-
   // A shift stays listed while its add form or its result message is showing, even if it
   // no longer matches the filter (adding the last volunteer makes it full).
   $: shownRoles = sortedRoles.filter((role) =>
@@ -307,13 +256,6 @@ const shareTimers = {};
     const datePart = formatRoleScheduleDate(role, 'short');
     const timePart = formatTimeRange(role);
     return [datePart, timePart].filter(Boolean).join(' • ') || '—';
-  }
-
-  function formatVolunteerName(signup) {
-    const first = signup.volunteer?.first_name?.trim();
-    const last = signup.volunteer?.last_name?.trim();
-    const email = signup.volunteer?.email;
-    return [first, last].filter(Boolean).join(' ') || email || 'Volunteer';
   }
 
   function compareRoles(a, b) {
@@ -339,8 +281,6 @@ const shareTimers = {};
     const states = {};
     const suggestions = {};
     const loadingMap = {};
-    const editMap = {};
-    const editFormMap = {};
 
     roles.forEach(role => {
       forms[role.id] = volunteerForms[role.id] || {
@@ -359,16 +299,12 @@ const shareTimers = {};
 
       suggestions[role.id] = volunteerSuggestions[role.id] || [];
       loadingMap[role.id] = suggestionLoading[role.id] || false;
-      editMap[role.id] = editingStates[role.id] || {};
-      editFormMap[role.id] = editForms[role.id] || {};
     });
 
     volunteerForms = forms;
     addStates = states;
     volunteerSuggestions = suggestions;
     suggestionLoading = loadingMap;
-    editingStates = editMap;
-    editForms = editFormMap;
   }
 
   function updateVolunteerForm(roleId, field, value) {
@@ -499,27 +435,6 @@ const shareTimers = {};
       popstateUnsubscribe();
     }
   });
-
-  function toggleActionMenu(roleId, signupId) {
-    if (openActionMenu.roleId === roleId && openActionMenu.signupId === signupId) {
-      openActionMenu = { roleId: null, signupId: null };
-      return;
-    }
-
-    openActionMenu = { roleId, signupId };
-  }
-
-  function closeActionMenu() {
-    if (openActionMenu.roleId !== null || openActionMenu.signupId !== null) {
-      openActionMenu = { roleId: null, signupId: null };
-    }
-  }
-
-  function handleMenuKeydown(event) {
-    if (event.key !== 'Escape' || openActionMenu.signupId === null) return;
-    closeActionMenu();
-    event.currentTarget.querySelector('.icon-button')?.focus();
-  }
 
   async function fetchVolunteerSuggestions(roleId, form) {
     try {
@@ -789,51 +704,6 @@ const shareTimers = {};
     }
   }
 
-  async function deleteVolunteerFromRole(role, signup) {
-    closeActionMenu();
-    const confirmed = await confirmAction({
-      title: `Remove ${signup.volunteer?.first_name || 'this volunteer'} from ${role.name}?`,
-      confirmLabel: 'Remove volunteer'
-    });
-    if (!confirmed) return;
-
-    const roleId = role.id;
-    addStates = {
-      ...addStates,
-      [roleId]: {
-        loading: true,
-        error: '',
-        success: ''
-      }
-    };
-
-    try {
-      await removeVolunteerFromShift(signup.id);
-
-      await fetchMyRoles();
-      addStates = {
-        ...addStates,
-        [roleId]: {
-          loading: false,
-          error: '',
-          success: 'Volunteer removed.'
-        }
-      };
-      clearRoleMessage(roleId, 'success');
-    } catch (err) {
-      console.error('Delete volunteer error:', err);
-      addStates = {
-        ...addStates,
-        [roleId]: {
-          loading: false,
-          error: err.message || 'Failed to delete volunteer.',
-          success: ''
-        }
-      };
-      clearRoleMessage(roleId, 'error');
-    }
-  }
-
   function toggleEmailForm() {
     showEmailForm = !showEmailForm;
     if (!showEmailForm) {
@@ -914,159 +784,6 @@ const shareTimers = {};
       error = `Failed to send email: ${err.message}`;
     } finally {
       sendingEmail = false;
-    }
-  }
-
-  function startEditing(roleId, signup) {
-    closeActionMenu();
-    const roleEdits = editingStates[roleId] || {};
-    const roleForms = editForms[roleId] || {};
-
-    editingStates = {
-      ...editingStates,
-      [roleId]: {
-        ...roleEdits,
-        [signup.id]: true
-      }
-    };
-
-    editForms = {
-      ...editForms,
-      [roleId]: {
-        ...roleForms,
-        [signup.id]: {
-          first_name: signup.volunteer?.first_name || '',
-          last_name: signup.volunteer?.last_name || '',
-          email: signup.volunteer?.email || '',
-          phone: signup.phone || signup.volunteer?.phone || ''
-        }
-      }
-    };
-  }
-
-  function cancelEditing(roleId, signupId) {
-    const roleEdits = { ...(editingStates[roleId] || {}) };
-    const roleForms = { ...(editForms[roleId] || {}) };
-    delete roleEdits[signupId];
-    delete roleForms[signupId];
-
-    editingStates = {
-      ...editingStates,
-      [roleId]: roleEdits
-    };
-
-    editForms = {
-      ...editForms,
-      [roleId]: roleForms
-    };
-  }
-
-  function updateEditForm(roleId, signupId, field, value) {
-    const roleForms = editForms[roleId] || {};
-    const current = roleForms[signupId] || {
-      first_name: '',
-      last_name: '',
-      email: '',
-      phone: ''
-    };
-
-    editForms = {
-      ...editForms,
-      [roleId]: {
-        ...roleForms,
-        [signupId]: {
-          ...current,
-          [field]: value
-        }
-      }
-    };
-  }
-
-  async function saveEditedVolunteer(role, signup) {
-    const roleId = role.id;
-    const signupId = signup.id;
-    const form = editForms[roleId]?.[signupId];
-
-    if (!form) return;
-
-    const { first_name, last_name, email, phone } = form;
-
-    if (!first_name.trim() || !last_name.trim()) {
-      addStates = {
-        ...addStates,
-        [roleId]: {
-          ...(addStates[roleId] || {}),
-          error: 'First and last name are required to save.'
-        }
-      };
-      clearRoleMessage(roleId, 'error');
-      return;
-    }
-
-    if (!validateEmail(email.trim())) {
-      addStates = {
-        ...addStates,
-        [roleId]: {
-          ...(addStates[roleId] || {}),
-          error: 'Please enter a valid email address.'
-        }
-      };
-      clearRoleMessage(roleId, 'error');
-      return;
-    }
-
-    addStates = {
-      ...addStates,
-      [roleId]: {
-        loading: true,
-        error: '',
-        success: ''
-      }
-    };
-
-    try {
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({
-          first_name: first_name.trim(),
-          last_name: last_name.trim(),
-          email: email.trim(),
-          phone: phone.trim() || null
-        })
-        .eq('id', signup.volunteer.id);
-
-      if (profileError) throw profileError;
-
-      const { error: signupError } = await supabase
-        .from('signups')
-        .update({ phone: phone.trim() || null })
-        .eq('id', signupId);
-
-      if (signupError) throw signupError;
-
-      cancelEditing(roleId, signupId);
-      await fetchMyRoles();
-
-      addStates = {
-        ...addStates,
-        [roleId]: {
-          loading: false,
-          error: '',
-          success: 'Volunteer updated.'
-        }
-      };
-      clearRoleMessage(roleId, 'success');
-    } catch (err) {
-      console.error('Edit volunteer error:', err);
-      addStates = {
-        ...addStates,
-        [roleId]: {
-          loading: false,
-          error: err.message || 'Failed to update volunteer.',
-          success: ''
-        }
-      };
-      clearRoleMessage(roleId, 'error');
     }
   }
 
@@ -1226,18 +943,7 @@ Examples:
                     <span class="shift-name">{role.name}</span>
                     {#if role.domain?.name}<span class="shift-team">{role.domain.name}</span>{/if}
                   </span>
-                  <span class="staffing" class:needs-people={staffing.needsPeople} class:full={staffing.full}>
-                    {#if staffing.total !== null}
-                      {#if staffing.total <= MAX_SPOT_BLOCKS}
-                        <span class="spots" aria-hidden="true">
-                          {#each { length: staffing.total } as _, spot}<span class="spot" class:filled={spot < staffing.filled}></span>{/each}
-                        </span>
-                      {:else}
-                        <span class="fill-bar" aria-hidden="true"><span style="width: {Math.min(100, (staffing.filled / staffing.total) * 100)}%"></span></span>
-                      {/if}
-                    {/if}
-                    <span class="staffing-label">{staffing.label}</span>
-                  </span>
+                  <span class="shift-staffing"><StaffingMeter {staffing} /></span>
                   <span class="chevron"><Icon name="chevron" /></span>
                 </button>
               </h3>
@@ -1249,90 +955,7 @@ Examples:
                   {#if role.confirmedSignups.length === 0}
                     <p class="no-volunteers">No volunteers yet.{staffing.ended ? '' : ' Share the invite link to fill this shift.'}</p>
                   {:else}
-                    <ul class="roster">
-                      {#each role.confirmedSignups as signup (signup.id)}
-                        {@const name = formatVolunteerName(signup)}
-                        {@const phone = signup.phone || signup.volunteer?.phone}
-                        {@const menuOpen = openActionMenu.roleId === role.id && openActionMenu.signupId === signup.id}
-                        <li>
-                          {#if editingStates[role.id]?.[signup.id]}
-                            {@const editForm = editForms[role.id][signup.id]}
-                            <form class="volunteer-form" novalidate on:submit|preventDefault={() => saveEditedVolunteer(role, signup)}>
-                              <div class="fields">
-                                {#each [['first_name', 'First name', 'text'], ['last_name', 'Last name', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel']] as [field, label, type] (field)}
-                                  <div class="field">
-                                    <label for="edit-{field}-{signup.id}">{label}</label>
-                                    <input
-                                      id="edit-{field}-{signup.id}"
-                                      {type}
-                                      value={editForm[field] || ''}
-                                      on:input={(event) => updateEditForm(role.id, signup.id, field, event.currentTarget.value)}
-                                      aria-label={`Edit ${label.toLowerCase()} for ${signup.volunteer?.email || ''}`}
-                                    />
-                                  </div>
-                                {/each}
-                              </div>
-                              <div class="shift-actions">
-                                <button type="submit" class="btn btn-primary" disabled={addState?.loading}>Save</button>
-                                <button type="button" class="btn btn-secondary" on:click={() => cancelEditing(role.id, signup.id)}>Cancel</button>
-                              </div>
-                            </form>
-                          {:else}
-                            <div class="person">
-                              <span class="initials" aria-hidden="true">{initialsOf(name)}</span>
-                              <span class="person-name">{name}</span>
-                              {#if signup.volunteer?.email}
-                                <a class="contact contact-email" href="mailto:{signup.volunteer.email}">
-                                  <Icon name="mail" /><span class="visually-hidden">Email {name}: </span><span class="contact-text">{signup.volunteer.email}</span>
-                                </a>
-                              {/if}
-                              {#if phone}
-                                <a class="contact contact-phone" href="tel:{phone}">
-                                  <Icon name="phone" /><span class="visually-hidden">Call {name}: </span><span class="contact-text">{phone}</span>
-                                </a>
-                              {/if}
-                              <!-- svelte-ignore a11y-no-static-element-interactions -->
-                              <div class="actions-menu-wrapper" on:keydown={handleMenuKeydown}>
-                                <button
-                                  type="button"
-                                  class="icon-button"
-                                  on:click={() => toggleActionMenu(role.id, signup.id)}
-                                  aria-label={`Open volunteer actions for ${name}`}
-                                  aria-expanded={menuOpen}
-                                ><Icon name="more" /></button>
-                                {#if menuOpen}
-                                  <div class="actions-menu">
-                                    {#if signup.volunteer?.id}
-                                      <button type="button" on:click={() => openEmergencyContact(signup)}>View emergency contact</button>
-                                    {/if}
-                                    <button type="button" on:click={() => startEditing(role.id, signup)}>Edit volunteer</button>
-                                    <button type="button" class="danger" on:click={() => deleteVolunteerFromRole(role, signup)}>Remove volunteer</button>
-                                  </div>
-                                {/if}
-                              </div>
-                            </div>
-                            {#if emergencyContact?.signupId === signup.id}
-                              <div class="emergency" aria-live="polite">
-                                {#if emergencyContact.loading}
-                                  <p>Loading emergency contact…</p>
-                                {:else if emergencyContact.error}
-                                  <p>Could not load emergency contact.</p>
-                                {:else if emergencyContact.contact?.emergency_contact_name}
-                                  {@const contact = emergencyContact.contact}
-                                  <p><strong>Emergency contact:</strong> {contact.emergency_contact_name}{contact.emergency_contact_relationship ? ` (${contact.emergency_contact_relationship})` : ''}</p>
-                                  {#if contact.emergency_contact_phone}
-                                    <p><a class="emergency-phone" href="tel:{contact.emergency_contact_phone}">{contact.emergency_contact_phone}</a></p>
-                                  {/if}
-                                {:else}
-                                  <p>No emergency contact available.</p>
-                                {/if}
-                                <button type="button" class="btn btn-secondary" on:click={closeEmergencyContact}>Hide emergency contact</button>
-                              </div>
-                            {/if}
-                          {/if}
-                        </li>
-                      {/each}
-                    </ul>
+                    <ShiftRoster {role} signups={role.confirmedSignups} on:changed={fetchMyRoles} />
                   {/if}
 
                   {#if addFormRoleId === role.id && addForm}
@@ -1438,8 +1061,7 @@ Examples:
   .btn-primary { border-color: var(--primary-button-bg); background: var(--primary-button-bg); color: #ffffff; }
   .btn:disabled { opacity: 0.6; cursor: default; }
 
-  button:focus-visible,
-  a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 
   .filters { display: flex; gap: var(--spacing-xs); margin-top: var(--spacing-lg); }
   .filters button {
@@ -1486,98 +1108,15 @@ Examples:
   .shift-team { display: block; color: var(--text-secondary); font-size: 0.9375rem; font-weight: 400; }
   .shift-name { display: block; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
 
-  .staffing { display: grid; justify-items: end; gap: 0.375rem; color: var(--text-secondary); font-size: 0.9375rem; font-weight: 600; }
-  .staffing.needs-people { color: var(--warning-text); }
-  .staffing.full { color: var(--success-text); }
-  .spots { display: flex; gap: 3px; }
-  .spot { width: 14px; height: 8px; border: 1px solid var(--input-border); border-radius: 2px; }
-  .spot.filled { border-color: var(--text-secondary); background: var(--text-secondary); }
-  .full .spot.filled { border-color: var(--success-color); background: var(--success-color); }
-  .fill-bar { width: 8rem; height: 8px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-tertiary); }
-  .fill-bar span { display: block; height: 100%; background: var(--text-secondary); }
-  .full .fill-bar span { background: var(--success-color); }
-
   .chevron { display: flex; color: var(--text-secondary); font-size: 1.125rem; transition: transform 150ms var(--ease-out); }
   .shift-toggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 
   /* Lines up with the shift name: row padding, the time column and its gap. */
   .shift-body { padding: 0 1.25rem 1.25rem 9.5rem; }
   .description { margin-bottom: var(--spacing-md); max-width: 70ch; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
-  .no-volunteers { padding: var(--spacing-md) 0; border-top: 1px solid var(--border-color); color: var(--text-secondary); }
-
-  .roster { list-style: none; }
-  .roster li { border-top: 1px solid var(--border-color); }
-  .person {
-    display: grid;
-    grid-template: 'initials name email phone menu' minmax(56px, auto) / 36px minmax(0, 1fr) minmax(0, 15rem) 8.5rem 44px;
-    column-gap: 0.75rem;
-    align-items: center;
-  }
-  .initials {
-    display: grid;
-    grid-area: initials;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--bg-tertiary);
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-  .person-name { grid-area: name; font-weight: 600; overflow-wrap: anywhere; }
-  .contact { display: flex; align-items: center; min-width: 0; min-height: 44px; font-size: 0.9375rem; }
-  .contact-email { grid-area: email; }
-  .contact-phone { grid-area: phone; }
-  .contact-text { overflow-wrap: anywhere; }
-  .contact :global(.icon) { display: none; }
-
-  .actions-menu-wrapper { position: relative; grid-area: menu; }
-  .icon-button {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--text-secondary);
-    font-size: 1.125rem;
-  }
-  .icon-button :global(.icon) { stroke-width: 3; }
-  .actions-menu {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    z-index: 10;
-    width: 13.5rem;
-    padding: var(--spacing-xs);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: var(--bg-primary);
-    box-shadow: var(--shadow-lg);
-  }
-  .actions-menu button {
-    display: block;
-    width: 100%;
-    min-height: 44px;
-    padding: 0 0.75rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-primary);
-    font-size: 0.9375rem;
-    text-align: left;
-  }
-  .actions-menu button.danger { color: var(--danger-text); }
-
-  .emergency { display: grid; justify-items: start; gap: var(--spacing-xs); padding: 0 0 var(--spacing-md) 3rem; }
-  .emergency-phone { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+  .no-volunteers { padding: var(--spacing-md) 0; border-block: 1px solid var(--border-color); color: var(--text-secondary); }
 
   .shift-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); padding-top: var(--spacing-md); }
-  .roster + .shift-actions,
-  .no-volunteers + .shift-actions,
-  .roster + .volunteer-form,
-  .no-volunteers + .volunteer-form { border-top: 1px solid var(--border-color); }
 
   .volunteer-form { padding: var(--spacing-md) 0; }
   .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
@@ -1639,8 +1178,6 @@ Examples:
   @media (hover: hover) and (pointer: fine) {
     .shift-toggle:hover .shift-name { color: var(--primary-color); }
     .btn-secondary:hover:not(:disabled),
-    .icon-button:hover,
-    .actions-menu button:hover,
     .suggestion:hover { background: var(--bg-tertiary); }
     .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
   }
@@ -1665,17 +1202,10 @@ Examples:
     .shift-time { grid-area: time; }
     .shift-end { display: inline; }
     .shift-title { grid-area: title; }
-    .staffing { display: flex; grid-area: staffing; align-items: center; gap: 0.625rem; }
+    .shift-staffing { grid-area: staffing; }
     .chevron { grid-area: chevron; }
     .shift-body { padding: 0 var(--spacing-md) var(--spacing-md); }
 
-    /* The address and number become one-tap icons. Their text stays for screen readers. */
-    .person { grid-template-columns: 36px minmax(0, 1fr) 44px 44px 44px; column-gap: 0.25rem; }
-    .person-name { padding-left: var(--spacing-sm); }
-    .contact { justify-content: center; font-size: 1.125rem; }
-    .contact :global(.icon) { display: block; }
-    .contact-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .emergency { padding-left: 0; }
     .shift-actions .btn { flex: 1; padding: 0 0.625rem; }
     .fields { grid-template-columns: minmax(0, 1fr); }
   }

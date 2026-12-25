@@ -99,7 +99,7 @@
         <li><code>description</code> - Role description</li>
         <li><code>location</code> - Meeting point or location</li>
         <li><code>critical_positions_required</code> - number of must-fill spots in this role, from <code>0</code> to <code>positions_total</code></li>
-        <li><code>domain_name</code> - Domain name (e.g., "Course Marshals", "Registration & Check-in")</li>
+        <li><code>domain_name</code> - Team name (e.g., "Course Marshals", "Registration & Check-in")</li>
         <li><code>leader_email</code> - Direct leader assignment (email address of volunteer leader)</li>
       </ul>
       <p class="info-note">
@@ -110,7 +110,7 @@
       </p>
       <p class="info-note">
         <strong>Note:</strong> If both <code>domain_name</code> and <code>leader_email</code> are provided, 
-        the domain assignment takes precedence (recommended approach).
+        the team takes precedence (recommended approach).
       </p>
     </div>
   </div>

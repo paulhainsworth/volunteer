@@ -27,7 +27,7 @@ test('an admin edits a user and focus returns to the roster control', async ({ p
   expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(1);
 });
 
-test('an admin can dismiss and reopen the domain email dialog with a fresh draft', async ({ page, backend }) => {
+test('an admin can dismiss and reopen the team email dialog with a fresh draft', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
@@ -35,44 +35,50 @@ test('an admin can dismiss and reopen the domain email dialog with a fresh draft
   backend.reply('GET', '/rest/v1/signups', [{ volunteer: profile }]);
 
   await page.goto('/#/admin/roles');
-  const opener = page.getByRole('button', { name: "Email this domain's volunteers" });
-  await opener.click();
-  const dialog = page.getByRole('dialog', { name: "Send Email to This Domain's Volunteers" });
+  const menu = page.getByRole('button', { name: 'Open team actions for No team' });
+  const emailVolunteers = page.getByRole('button', { name: 'Email volunteers', exact: true });
+  await menu.click();
+  await emailVolunteers.click();
+  const dialog = page.getByRole('dialog', { name: "Send Email to This Team's Volunteers" });
   await expect(dialog.getByText(/send an email to 1 volunteer/)).toBeVisible();
   await dialog.getByLabel('Subject').fill('Fixture subject');
   await dialog.getByLabel('Message').fill('Fixture message');
   await expect(dialog.getByRole('button', { name: 'Send Email to 1 Volunteer' })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(opener).toBeFocused();
+  await expect(menu).toBeFocused();
 
-  await opener.click();
+  await menu.click();
+  await emailVolunteers.click();
   await expect(dialog.getByLabel('Subject')).toHaveValue('');
   await expect(dialog.getByLabel('Message')).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Send Email to 1 Volunteer' })).toBeDisabled();
 });
 
-test('an admin can switch from assigning a domain leader to adding one', async ({ page, backend }) => {
-  const domain = { id: 'fixture-domain', name: 'Fixture Course Domain' };
+test('an admin can switch from changing a team’s leader to adding one', async ({ page, backend }) => {
+  const leader = { id: 'fixture-leader', first_name: 'Maya', last_name: 'Chen', email: 'maya@example.invalid' };
+  const team = { id: 'fixture-domain', name: 'Fixture Course Team', leader };
   await signInFixture(page, backend, 'admin');
-  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, domain_id: domain.id, domain }]);
-  backend.reply('GET', '/rest/v1/volunteer_leader_domains', [domain]);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, domain_id: team.id, domain: team }]);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', [team]);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   backend.reply('GET', '/rest/v1/profiles', [profile]);
 
   await page.goto('/#/admin/roles');
-  await page.getByRole('button', { name: 'Add leader', exact: true }).click();
-  const assign = page.getByRole('dialog', { name: 'Assign Domain Leader' });
-  const leader = assign.getByLabel('Select a leader');
-  await leader.selectOption(profile.id);
+  await page.getByRole('button', { name: `Open team actions for ${team.name}` }).click();
+  await expect(page.getByRole('link', { name: 'Email Maya Chen' })).toHaveAttribute('href', 'mailto:maya@example.invalid');
+  await page.getByRole('button', { name: 'Change leader', exact: true }).click();
+  const assign = page.getByRole('dialog', { name: 'Assign Team Leader' });
+  const picker = assign.getByLabel('Select a leader');
+  await picker.selectOption(profile.id);
   await expect(assign.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
-  await leader.focus();
-  await leader.selectOption('__add_new__');
+  await picker.focus();
+  await picker.selectOption('__add_new__');
 
   const add = page.getByRole('dialog', { name: 'Add Volunteer Leader' });
-  await expect(add.getByRole('heading', { name: domain.name })).toBeVisible();
+  await expect(add.getByRole('heading', { name: team.name })).toBeVisible();
   await add.getByRole('button', { name: 'Cancel' }).click();
   await expect(add).toHaveCount(0);
-  await expect(leader).toBeFocused();
-  await expect(leader).toHaveValue('');
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveValue('');
 });

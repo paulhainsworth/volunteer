@@ -1,5 +1,6 @@
 <script>
-  import { createEventDispatcher, onDestroy } from 'svelte';
+  /** Adds a volunteer to a role from the Roles page, which supplies the shared form styles. */
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { supabase } from '../supabaseClient';
 
   export let role;
@@ -22,7 +23,7 @@
   let suggestionLoading = false;
   let loading = false;
   let error = '';
-  let success = '';
+  let firstNameInput;
   let suggestionTimer = null;
 
   $: assignedVolunteerIds = new Set(
@@ -33,24 +34,13 @@
 
   $: roleIsFull = Number(role?.positions_filled || 0) >= Number(role?.positions_total || 0);
 
-  function resetMessages() {
-    error = '';
-    success = '';
-  }
-
-  function resetForm() {
-    form = { ...EMPTY_FORM };
-    suggestions = [];
-    suggestionLoading = false;
-  }
-
   function validateEmail(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   }
 
   function updateField(field, value) {
     form = { ...form, [field]: value };
-    resetMessages();
+    error = '';
 
     if (
       form.existing_profile_id &&
@@ -151,7 +141,7 @@
     };
     suggestions = [];
     suggestionLoading = false;
-    resetMessages();
+    error = '';
   }
 
   async function getActiveSession() {
@@ -192,7 +182,7 @@
   async function addVolunteer() {
     if (loading) return;
 
-    resetMessages();
+    error = '';
 
     if (roleIsFull) {
       error = 'This role is already full.';
@@ -242,12 +232,10 @@
       if (data?.error) throw new Error(data.error);
 
       const displayName = data?.volunteer?.display_name || [firstName, lastName].filter(Boolean).join(' ').trim() || email;
-      success = data?.createdNewProfile
-        ? `Added ${displayName}. Their account was created and they were assigned to this role.`
-        : `Added ${displayName} to this role.`;
-
-      resetForm();
       dispatch('added', {
+        message: data?.createdNewProfile
+          ? `Added ${displayName}. Their account was created and they were assigned to this role.`
+          : `Added ${displayName} to this role.`,
         roleId: role.id,
         volunteerId: data?.volunteerId || data?.volunteer?.id || null,
       });
@@ -259,330 +247,109 @@
     }
   }
 
-  function handleKeydown(event) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      addVolunteer();
-    }
-  }
-
+  onMount(() => firstNameInput.focus());
   onDestroy(() => {
     if (suggestionTimer) clearTimeout(suggestionTimer);
   });
 </script>
 
-<div class="admin-role-inline-add">
-  <div class="admin-role-inline-add__header">
-    <div>
-      <h4>Add volunteer directly to this role</h4>
-      <p>Type a new volunteer or choose an existing profile below.</p>
-    </div>
-    {#if roleIsFull}
-      <span class="admin-role-inline-add__status">Role is full</span>
-    {/if}
-  </div>
-
-  <div class="admin-role-inline-add__grid">
-    <label class="field">
-      <span>First name</span>
+<form class="add-volunteer" novalidate on:submit|preventDefault={addVolunteer}>
+  {#if roleIsFull}<p class="note">This role is full.</p>{/if}
+  <div class="fields">
+    <div class="field">
+      <label for="add-first-name-{role.id}">First name</label>
       <input
+        id="add-first-name-{role.id}"
         type="text"
+        autocomplete="off"
+        bind:this={firstNameInput}
         value={form.first_name}
         on:input={(event) => updateField('first_name', event.currentTarget.value)}
-        on:keydown={handleKeydown}
         disabled={loading || roleIsFull}
         aria-label={`First name for ${role.name}`}
       />
-    </label>
-    <label class="field">
-      <span>Last name</span>
+    </div>
+    <div class="field">
+      <label for="add-last-name-{role.id}">Last name</label>
       <input
+        id="add-last-name-{role.id}"
         type="text"
+        autocomplete="off"
         value={form.last_name}
         on:input={(event) => updateField('last_name', event.currentTarget.value)}
-        on:keydown={handleKeydown}
         disabled={loading || roleIsFull}
         aria-label={`Last name for ${role.name}`}
       />
-    </label>
-    <label class="field">
-      <span>Email address</span>
+    </div>
+    <div class="field">
+      <label for="add-email-{role.id}">Email</label>
       <input
+        id="add-email-{role.id}"
         type="email"
+        autocomplete="off"
         value={form.email}
         on:input={(event) => updateField('email', event.currentTarget.value)}
-        on:keydown={handleKeydown}
         disabled={loading || roleIsFull}
         aria-label={`Email for ${role.name}`}
       />
-    </label>
-    <label class="field">
-      <span>Phone (optional)</span>
+    </div>
+    <div class="field">
+      <label for="add-phone-{role.id}">Phone (optional)</label>
       <input
+        id="add-phone-{role.id}"
         type="tel"
+        autocomplete="off"
         value={form.phone}
         on:input={(event) => updateField('phone', event.currentTarget.value)}
-        on:keydown={handleKeydown}
         disabled={loading || roleIsFull}
-        aria-label={`Phone for ${role.name}`}
+        aria-label={`Phone (optional) for ${role.name}`}
       />
-    </label>
-    <label class="field">
-      <span>Team/Club <span aria-hidden="true">*</span></span>
+    </div>
+    <div class="field">
+      <label for="add-affiliation-{role.id}">Team or club</label>
       <select
+        id="add-affiliation-{role.id}"
         value={form.team_club_affiliation_id}
         on:change={(event) => updateField('team_club_affiliation_id', event.currentTarget.value)}
         disabled={loading || roleIsFull}
-        aria-label={`Team/club for ${role.name}`}
+        aria-label={`Team or club for ${role.name}`}
         aria-required="true"
       >
-        <option value="">Select a team or club</option>
+        <option value="">Choose a team or club</option>
         {#each affiliations as affiliation (affiliation.id)}
           <option value={affiliation.id}>{affiliation.name}</option>
         {/each}
       </select>
-    </label>
-    <button
-      type="button"
-      class="admin-role-inline-add__button"
-      on:click={addVolunteer}
-      disabled={loading || roleIsFull}
-    >
-      {loading ? 'Adding…' : '+ Add'}
-    </button>
+    </div>
   </div>
 
   {#if suggestionLoading}
-    <div class="admin-role-inline-add__loading">Searching existing volunteers…</div>
+    <p class="note">Searching existing volunteers…</p>
   {:else if suggestions.length > 0}
-    <div class="admin-role-inline-add__suggestions">
-      <span class="admin-role-inline-add__suggestions-intro">Select an existing volunteer:</span>
-      <div class="admin-role-inline-add__suggestions-list">
-        {#each suggestions as person (person.id)}
-          <button
-            type="button"
-            class="admin-role-inline-add__suggestion-chip"
-            on:click={() => selectExistingVolunteer(person)}
-            disabled={loading}
-          >
-            <span class="name">{person.first_name || 'No'} {person.last_name || 'Name'}</span>
-            <span class="email">{person.email}</span>
-            {#if person.phone}
-              <span class="phone">{person.phone}</span>
-            {/if}
-            {#if person.role}
-              <span class="badge">{person.role === 'volunteer_leader' ? 'Leader' : person.role === 'admin' ? 'Admin' : 'Volunteer'}</span>
-            {/if}
-          </button>
-        {/each}
-      </div>
+    <p class="note">Select an existing volunteer:</p>
+    <div class="suggestions">
+      {#each suggestions as person (person.id)}
+        <button type="button" class="suggestion" on:click={() => selectExistingVolunteer(person)} disabled={loading}>
+          <span class="suggestion-name">{person.first_name || 'No'} {person.last_name || 'Name'}</span>
+          <span>{person.email}</span>
+          {#if person.phone}<span>{person.phone}</span>{/if}
+          {#if person.role}
+            <span>{person.role === 'volunteer_leader' ? 'Leader' : person.role === 'admin' ? 'Admin' : 'Volunteer'}</span>
+          {/if}
+        </button>
+      {/each}
     </div>
   {/if}
 
-  {#if error}
-    <div class="inline-alert error">{error}</div>
-  {/if}
+  {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
-  {#if success}
-    <div class="inline-alert success">{success}</div>
-  {/if}
-</div>
+  <div class="actions">
+    <button type="submit" class="btn btn-primary" disabled={loading || roleIsFull}>{loading ? 'Adding…' : 'Add volunteer'}</button>
+    <button type="button" class="btn" disabled={loading} on:click={() => dispatch('cancel')}>Cancel</button>
+  </div>
+</form>
 
 <style>
-  .admin-role-inline-add {
-    container-type: inline-size;
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border-color);
-  }
-
-  .admin-role-inline-add__header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .admin-role-inline-add__header h4 {
-    margin: 0 0 0.2rem;
-    font-size: 1rem;
-  }
-
-  .admin-role-inline-add__header p {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-
-  .admin-role-inline-add__status {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.25rem 0.6rem;
-    border-radius: 999px;
-    background: var(--warning-surface);
-    border: 1px solid var(--warning-border);
-    color: var(--warning-text);
-    font-size: 0.8rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .admin-role-inline-add__grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
-    align-items: end;
-  }
-
-  .field {
-    display: grid;
-    gap: 0.375rem;
-    min-width: 0;
-    color: var(--text-primary);
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
-  .field input,
-  .field select {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0.5rem 0.625rem;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    border: 1px solid var(--input-border);
-    border-radius: 6px;
-    font-size: 1rem;
-  }
-
-  .admin-role-inline-add__button {
-    min-height: 44px;
-    padding: 0.5rem 0.75rem;
-    background: #0056b3;
-    color: white;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .admin-role-inline-add__button:hover:enabled {
-      background: #00458e;
-    }
-  }
-
-  .field input:focus-visible,
-  .field select:focus-visible,
-  .admin-role-inline-add__button:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
-  }
-
-  .field input:disabled,
-  .field select:disabled,
-  .admin-role-inline-add__button:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .admin-role-inline-add__loading {
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-    font-style: italic;
-  }
-
-  .admin-role-inline-add__suggestions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .admin-role-inline-add__suggestions-intro {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-  }
-
-  .admin-role-inline-add__suggestions-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .admin-role-inline-add__suggestion-chip {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.15rem;
-    min-width: 180px;
-    padding: 0.55rem 0.75rem;
-    border: 1px solid var(--input-border);
-    border-radius: 8px;
-    background: var(--bg-primary);
-    cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .admin-role-inline-add__suggestion-chip:hover:enabled {
-      border-color: var(--primary-color);
-      box-shadow: 0 4px 12px rgba(13, 110, 253, 0.12);
-      transform: translateY(-1px);
-    }
-  }
-
-  .admin-role-inline-add__suggestion-chip .name {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .admin-role-inline-add__suggestion-chip .email {
-    color: var(--primary-color);
-  }
-
-  .admin-role-inline-add__suggestion-chip .phone,
-  .admin-role-inline-add__suggestion-chip .badge {
-    color: var(--text-secondary);
-    font-size: 0.8rem;
-  }
-
-  .inline-alert {
-    border-radius: 10px;
-    padding: 0.75rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 500;
-  }
-
-  .inline-alert.error {
-    background: var(--danger-surface);
-    color: var(--danger-text);
-    border: 1px solid var(--danger-border);
-  }
-
-  .inline-alert.success {
-    background: var(--success-surface);
-    color: var(--success-text);
-    border: 1px solid var(--success-border);
-  }
-
-  @container (min-width: 58rem) {
-    .admin-role-inline-add__grid {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.25fr) auto;
-    }
-  }
-
-  @container (max-width: 28rem) {
-    .admin-role-inline-add__header {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .admin-role-inline-add__grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
+  .add-volunteer { padding-top: var(--spacing-md); }
+  .note { margin-top: 0.75rem; color: var(--text-secondary); font-size: 0.9375rem; }
 </style>

@@ -21,6 +21,7 @@
     share: 'M12 15V3M8 7l4-4 4 4M5 12v8h14v-8',
     plus: 'M12 5v14M5 12h14',
     chevron: 'M6 9l6 6 6-6',
+    home: 'M3 11l9-8 9 8M6 9v11h12V9',
     more: 'M12 5h.01M12 12h.01M12 19h.01',
   };
 </script>
