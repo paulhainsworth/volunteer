@@ -51,6 +51,14 @@
       "destination": "/bike-race-volunteers.html"
     },
     {
+      "source": "/bike-race-volunteer-timeline",
+      "destination": "/bike-race-volunteer-timeline.html"
+    },
+    {
+      "source": "/bike-race-volunteer-timeline/",
+      "destination": "/bike-race-volunteer-timeline.html"
+    },
+    {
       "source": "/privacy",
       "destination": "/index.html"
     },

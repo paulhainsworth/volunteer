@@ -23,6 +23,7 @@ export default defineConfig({
         board: 'board.html',
         forClubs: 'for-clubs.html',
         bikeRaceVolunteers: 'bike-race-volunteers.html',
+        bikeRaceVolunteerTimeline: 'bike-race-volunteer-timeline.html',
       },
     },
   },

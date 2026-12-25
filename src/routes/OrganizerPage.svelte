@@ -4,8 +4,15 @@
   import { location } from 'svelte-spa-router';
   import forClubs from '../lib/content/for-clubs.html?raw';
   import bikeRaceVolunteers from '../lib/content/bike-race-volunteers.html?raw';
+  import volunteerTimeline from '../lib/content/bike-race-volunteer-timeline.html?raw';
 
-  $: content = $location === '/for-clubs' ? forClubs : bikeRaceVolunteers;
+  const pages = {
+    '/for-clubs': forClubs,
+    '/bike-race-volunteers': bikeRaceVolunteers,
+    '/bike-race-volunteer-timeline': volunteerTimeline,
+  };
+
+  $: content = pages[$location] ?? '';
 </script>
 
 <article class="organizer-page">
