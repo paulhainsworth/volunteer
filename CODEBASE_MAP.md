@@ -121,9 +121,9 @@ Function names in the table refer to `supabase/functions/<name>/index.ts`.
 
 - Route and component files use PascalCase. State generally lives in Svelte stores. [src/app.css](src/app.css) defines global styles, and components use scoped CSS. [jsconfig.json](jsconfig.json) configures editor JavaScript checking. [package.json](package.json) defines no lint or format scripts.
 - Supabase setup spans the bootstrap schema, manual SQL patches, and timestamped migrations. Which patches have already run in production needs confirmation. Use the tracked `.env.example` and Node 22 selector for local development.
-- `npm audit --package-lock-only` reported 11 affected packages (one critical, eight high, two moderate), including jsPDF, Vite, and Svelte. Production reachability remains unverified.
+- On December 25, 2026, `npm audit --package-lock-only` reported one high advisory: `dompurify` below 3.5.0, pulled in by jsPDF ([GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j), a `SAFE_FOR_TEMPLATES` bypass). The app does not call DOMPurify with that option; a lockfile update clears it.
 - [RoleManagementDialogs.svelte](src/routes/admin/roles/RoleManagementDialogs.svelte) renders leader dialogs and owns the domain email workflow. [VolunteerManagementDialogs.svelte](src/routes/admin/volunteers/VolunteerManagementDialogs.svelte) owns the Users page dialogs for editing, creating, and assigning volunteers.
-- `src/routes/auth/Signup.svelte` and `src/routes/auth/ResetPassword.svelte` are absent from the current route table. Organizer-created signup notifications use the server-owned Slack sender.
+- Login is magic-link only; [Login.svelte](src/routes/auth/Login.svelte) is the only auth route. Organizer-created signup notifications use the server-owned Slack sender.
 
 ## Testing
 

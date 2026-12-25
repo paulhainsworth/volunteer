@@ -1,6 +1,6 @@
 # Volunteer codebase audit
 
-Reviewed application source at `cd8597b` and read `CODEBASE_MAP.md` from the documentation branch first. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
+Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
 ## Audit scope and evidence
 
@@ -40,7 +40,7 @@ Reviewed application source at `cd8597b` and read `CODEBASE_MAP.md` from the doc
 
 | ID · Category | Evidence | Problem and consequence | Impact / effort | Proposed fix | Tests before fix |
 | --- | --- | --- | --- | --- | --- |
-| [SEC-07](https://github.com/paulhainsworth/volunteer/issues/22) · Dependency advisories | [Manifest](package.json), [lockfile](package-lock.json), [PDF regression](tests/organizer/pdf-export.spec.js) | Upgraded jsPDF and refreshed affected dependencies within compatible ranges. The production build includes the PDF export implementation. | 3 / 2 | npm audit reported zero advisories after the update. | Offline suite and production preview, including PDF export, passed. |
+| [SEC-07](https://github.com/paulhainsworth/volunteer/issues/22) · Dependency advisories | [Manifest](package.json), [lockfile](package-lock.json), [PDF regression](tests/organizer/pdf-export.spec.js) | Upgraded jsPDF and refreshed affected dependencies within compatible ranges. The production build includes the PDF export implementation. | 3 / 2 | npm audit reported zero advisories after the update. On December 25, 2026 it reported one new high advisory, `dompurify` below 3.5.0 through jsPDF ([GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j)); the app doesn't use the affected `SAFE_FOR_TEMPLATES` option, and a lockfile update clears it. | Offline suite and production preview, including PDF export, passed. |
 | [SEC-08](https://github.com/paulhainsworth/volunteer/issues/23) · Security | `supabase/migrations/20261118000100_make_clinic_registration_retry_safe.sql`, `tests/edge/kids-clinic.test.ts` | The signup branch serializes clinic deduplication and request limits, and tracks mail delivery separately from registration. Local database and handler checks cover retries, parent limits, and provider failure. | 2 / 2 | Review and deploy the verified change via the signup PR. | Offline regression coverage passes. |
 | [DEP-03](https://github.com/paulhainsworth/volunteer/issues/12) · Build and deploy | `scripts/sql/CLEANUP_TEST_USERS.sql:5–6`, `scripts/sql/REMOVE_CLOWN_ROLES.sql:11`, `scripts/sql/REMOVE_VOLUNTEERS_BY_EMAIL.sql:13–18,52–79`, `supabase/bootstrap/SUPABASE_SCHEMA.sql:35–38,47–50` | Manual SQL can delete real records and cascade to signups or waivers if run against the wrong project. Several scripts already include preview steps. No scheduled or deploy invocation was found. | 2 / 2 | Add transaction-wrapped previews and target verification to the remaining scripts, and document the backup and rollback procedure for destructive maintenance. | Yes. Verify scope and cascade behavior on disposable data. |
 | [REL-04](https://github.com/paulhainsworth/volunteer/issues/11) · Auth | `src/routes/volunteer/MySignups.svelte:25–28`, `src/App.svelte:62–77`, `tests/integration/full-auth-flow.spec.js` | Reloading My Signups can redirect a signed-in volunteer to login before session restoration. Reproduced in Chromium with synthetic Auth responses. | 2 / 2 | Wait for auth bootstrap before making the route redirect decision. | Yes. The reload regression passes with the login fix. The signed-out redirect also passes. |
@@ -60,7 +60,7 @@ Reviewed application source at `cd8597b` and read `CODEBASE_MAP.md` from the doc
 
 ## Issue work log
 
-Updated November 18, 2026. Merged code and local checks are recorded here. The combined offline suite had 44 passes, one expected bootstrap failure, and zero unexpected failures. The frontend build passed. Deployment is a separate verification step.
+Started November 18, 2026, with later dated entries. Merged code and local checks are recorded here. The combined offline suite had 44 passes, one expected bootstrap failure, and zero unexpected failures. The frontend build passed. Deployment is a separate verification step.
 
 | Issue | What landed | Result or remaining work |
 | --- | --- | --- |
@@ -77,6 +77,7 @@ Updated November 18, 2026. Merged code and local checks are recorded here. The c
 | Supabase security advisor, December 6, 2026 (no issue) | Production `admin_daily_summary_runs` had row-level security off, so the public key could read, change or delete it. Staging had it switched on by hand. A migration now enables it and revokes table access for `anon` and `authenticated`. | A fresh-database test checks that every public table has row-level security; it fails without the migration. Production still needs the migration applied. |
 | [#13](https://github.com/paulhainsworth/volunteer/issues/13), December 8, 2026 | An hourly hosted check (`send-delivery-alerts` with `delivery_health_problems`) emails the club's chosen recipient about a missed daily summary or NICA digest, unconfirmed clinic registrations, and missing or failing scheduler jobs. The recipient is a Supabase secret, not in the repository. | 23 database and 6 Edge Function checks passed, including a provider rejection that releases the claim and a failed scheduler run. Remaining: deploy, schedule and a production test alert. A stop of pg_cron itself is not detected by this check. |
 | [#14](https://github.com/paulhainsworth/volunteer/issues/14) | Shared admin assignment operation in [PR #36](https://github.com/paulhainsworth/volunteer/pull/36). | Admin and leader creation share the same assignment request. Offline tests cover leader creation, reactivation, repeat submission, and delivery failure. The Phase 4 follow-up moved the admin dialogs out of both route files. Verified locally with 52 focused browser tests, including 28 axe scans and three dialog regressions. The accessibility baseline remains open. |
+| Documentation drift, December 25, 2026 (no issue) | Corrected the dependency audit result in this file and the codebase map, the README's Communications, auth and table descriptions, the January 2026 priority matrix, and the roadmap date, and added the clinic-year rollout to the roadmap. | Docs only. Every issue linked here was confirmed closed on GitHub. Production checks still open from #6 (migration ledger) and #16 (shared admin account review) stay in the roadmap. The `dompurify` advisory needs a lockfile update. |
 
 ## Minor and guardian consent verification
 
@@ -141,8 +142,10 @@ Fifty supporting browser checks and eight disposable PostgreSQL checks passed, i
 
 ## Five-line summary
 
-1. Profile policy and public directory access are the highest data-exposure risks. Live grants still need verification.
-2. The generic email relay lacks function-side authorization, putting delivery quota and sender reputation at risk.
-3. Signup can confirm a roster entry without reliably recording required waiver consent or enforcing capacity.
-4. First PR to open is security containment for profile access, the public directory, and the default admin setup, with access checks.
-5. Follow with a dedicated email security PR and add signup regression tests before restructuring the workflow.
+Updated December 25, 2026. The November summary named profile access, the email relay and signup integrity as the top risks; all three are fixed (#5, #17 to #21), and the access and relay changes were verified on staging.
+
+1. No finding from this audit remains open in code. Every linked issue is closed.
+2. Production still needs the migration ledger compared with the repository (#6) and a check that no historical shared admin account remains (#16).
+3. One high dependency advisory (`dompurify` through jsPDF) needs a lockfile update; the affected option is unused.
+4. Delivery problems now raise an hourly alert (#13). The first shift reminders go out on 2027-01-13 and need a check.
+5. New work since this audit, such as events for other clubs, is tracked in the roadmap and test plan rather than here.
