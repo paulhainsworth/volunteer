@@ -524,3 +524,73 @@ test('an owner emails their event’s confirmed volunteers, and a retry reuses t
   expect(sends[2]).toMatchObject({ roleId: null, subject: 'Thanks' });
   expect(sends[2].draftId).not.toBe(sends[0].draftId);
 });
+
+test('an owner names a leader for a team and a shift after confirming, and removes one', async ({ page, backend }) => {
+  const team = { id: '00000000-0000-4000-8000-0000000000b1', name: 'Course', description: null, leader: null };
+  const shift = {
+    id: '00000000-0000-4000-8000-0000000000a1', name: 'Start marshal', description: null, event_date: '2027-06-05', completion_month: null,
+    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 3, domain_id: null, signups: [], leader: null,
+  };
+  const calls = [];
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_request, url) => {
+    expect(url.searchParams.get('select')).toContain('leader:profiles!leader_id');
+    return { body: [team] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    expect(url.searchParams.get('select')).toContain('leader:profiles!leader_id');
+    return { body: [shift] };
+  });
+  backend.handle('POST', '/functions/v1/set-event-leader', (request) => {
+    const body = request.postDataJSON();
+    calls.push(body);
+    if (body.email === 'taken@example.invalid') return { status: 400, body: { error: 'That email can’t lead this event.' } };
+    const row = body.kind === 'team' ? team : shift;
+    row.leader = body.email ? { id: 'p1', first_name: body.kind === 'team' ? 'Ada' : null, last_name: body.kind === 'team' ? 'Lead' : null, email: body.email } : null;
+    return { body: { success: true, leader: row.leader } };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const section = page.getByRole('region', { name: 'Leaders' });
+  await expect(section.getByText('No leaders yet.')).toBeVisible();
+  const save = section.getByRole('button', { name: 'Save leader' });
+  await expect(section.getByLabel('Leader’s email')).toBeDisabled();
+
+  await section.getByLabel('Team or shift').selectOption(`team:${team.id}`);
+  await section.getByLabel('Leader’s email').fill('ada@example.invalid');
+  await save.click();
+  await expect(section.getByText('ada@example.invalid will lead Course and see its confirmed volunteers’ details, emergency contacts included.')).toBeVisible();
+  await section.getByRole('button', { name: 'Keep editing' }).click();
+  expect(calls).toHaveLength(0);
+  await save.click();
+  await section.getByRole('button', { name: 'Confirm leader' }).click();
+  await expect(section.getByRole('status')).toHaveText('Ada Lead now leads Course.');
+  await expect(section.getByRole('listitem').filter({ hasText: 'Course (team)' })).toContainText('Ada Lead · ada@example.invalid');
+
+  await section.getByLabel('Team or shift').selectOption(`shift:${shift.id}`);
+  await section.getByLabel('Leader’s email').fill('taken@example.invalid');
+  await save.click();
+  await section.getByRole('button', { name: 'Confirm leader' }).click();
+  await expect(section.getByRole('alert')).toHaveText('That email can’t lead this event.');
+
+  await section.getByLabel('Team or shift').selectOption(`shift:${shift.id}`);
+  await section.getByLabel('Leader’s email').fill('sam@example.invalid');
+  await save.click();
+  await section.getByRole('button', { name: 'Confirm leader' }).click();
+  await expect(section.getByRole('status')).toHaveText('sam@example.invalid now leads Start marshal.');
+
+  await section.getByRole('button', { name: 'Remove leader of Course' }).click();
+  await expect(section.getByRole('status')).toHaveText('Course has no leader now.');
+  await expect(section.getByRole('listitem').filter({ hasText: 'Course (team)' })).toHaveCount(0);
+
+  expect(calls).toEqual([
+    { eventId: club.id, kind: 'team', id: team.id, email: 'ada@example.invalid' },
+    { eventId: club.id, kind: 'shift', id: shift.id, email: 'taken@example.invalid' },
+    { eventId: club.id, kind: 'shift', id: shift.id, email: 'sam@example.invalid' },
+    { eventId: club.id, kind: 'team', id: team.id, email: '' },
+  ]);
+});
