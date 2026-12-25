@@ -6,12 +6,14 @@
   import bikeRaceVolunteers from '../lib/content/bike-race-volunteers.html?raw';
   import volunteerTimeline from '../lib/content/bike-race-volunteer-timeline.html?raw';
   import shiftDescription from '../lib/content/volunteer-shift-description.html?raw';
+  import reminderEmails from '../lib/content/volunteer-reminder-emails.html?raw';
 
   const pages = {
     '/for-clubs': forClubs,
     '/bike-race-volunteers': bikeRaceVolunteers,
     '/bike-race-volunteer-timeline': volunteerTimeline,
     '/volunteer-shift-description': shiftDescription,
+    '/volunteer-reminder-emails': reminderEmails,
   };
 
   $: content = pages[$location] ?? '';

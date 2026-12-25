@@ -591,6 +591,8 @@ test('homepage states how proceeds are used and serves a favicon', async ({ page
     '/bike-race-volunteer-timeline/',
     '/volunteer-shift-description',
     '/volunteer-shift-description/',
+    '/volunteer-reminder-emails',
+    '/volunteer-reminder-emails/',
     '/privacy',
     '/privacy/',
     '/contacts',

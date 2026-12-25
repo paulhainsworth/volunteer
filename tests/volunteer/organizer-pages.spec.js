@@ -7,6 +7,7 @@ const pages = [
   { path: '/bike-race-volunteers', heading: 'How many volunteers does a bike race need?', title: 'How Many Volunteers Does a Bike Race Need? Our 2027 Plan', text: '290 volunteer spots across 89 shifts', link: '/for-clubs' },
   { path: '/bike-race-volunteer-timeline', heading: 'When to line up volunteers for a bike race', title: 'Bike Race Volunteer Timeline: What to Staff and When', text: 'the first volunteer job is on January 20', link: '/bike-race-volunteers' },
   { path: '/volunteer-shift-description', heading: 'How to write a volunteer shift description', title: 'How to Write a Volunteer Shift Description, With Examples', text: 'Answer five questions in about 100 words', link: '/bike-race-volunteers' },
+  { path: '/volunteer-reminder-emails', heading: 'What to email volunteers before race day', title: 'Volunteer Reminder Emails: What to Send and When', text: 'Send four emails', link: '/volunteer-shift-description' },
 ];
 
 for (const { path, heading, title, text, link } of pages) {
