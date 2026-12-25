@@ -96,6 +96,43 @@ test('dashboard waiver shortcut selects eligible recipients without starting a s
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 });
 
+test('Berkeley Omnium’s volunteer lists leave out shifts and volunteers from other clubs’ events', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/admin$/);
+  mockAdminReads(backend);
+  const clubShift = { ...role, id: 'fixture-club-shift', name: 'Club marshal', event_id: '00000000-0000-4000-8000-0000000000c6' };
+  backend.reply('GET', '/rest/v1/profiles', [
+    { ...profile, signups: [{ status: 'confirmed', role }], waivers: [] },
+    {
+      ...profile,
+      id: 'fixture-club-only',
+      email: 'club-only@example.invalid',
+      signups: [{ status: 'confirmed', role: clubShift }],
+      waivers: [],
+    },
+    {
+      ...profile,
+      id: 'fixture-both-events',
+      email: 'both@example.invalid',
+      signups: [{ status: 'confirmed', role }, { status: 'confirmed', role: clubShift }],
+      waivers: [],
+    },
+  ]);
+  backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: true });
+
+  await page.goto('/#/admin/communications?recipient=waiver_unsigned');
+  await expect(page.getByRole('radio', { name: /All Volunteers \(2\)/ })).toBeAttached();
+  const picker = page.getByLabel('Waiver reminder recipients');
+  await expect(picker.getByRole('option', { name: /both@example.invalid/ })).toBeAttached();
+  await expect(picker.getByRole('option', { name: /club-only@example.invalid/ })).toHaveCount(0);
+
+  await page.goto('/#/admin/volunteers');
+  await expect(page.getByText('both@example.invalid').first()).toBeVisible();
+  await expect(page.getByText('club-only@example.invalid')).toHaveCount(0);
+  await expect(page.getByText('Club marshal')).toHaveCount(0);
+  expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
+});
+
 test('admin updates the event year and publishes website messages', async ({ page, backend }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
   const endpoint = '/rest/v1/website_messages';
