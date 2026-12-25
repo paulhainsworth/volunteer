@@ -76,7 +76,7 @@
   {#if leadsOmnium}
     <section aria-labelledby="help-leader">
       <h2 id="help-leader">If you lead shifts, run them from My Roles</h2>
-      <p><a href="#/leader">My Roles</a> lists each shift you lead with its volunteers and open spots.</p>
+      <p><a href="#/leader">My Roles</a> lists each shift you lead with its volunteers and open spots. If you lead a team, choose its roles there too.</p>
       <ul>
         <li>To fill a spot, open the shift and choose <strong>Share invite link</strong> or <strong>Add volunteer</strong>.</li>
         <li>To email the volunteers on all your shifts at once, use the email button at the top.</li>
@@ -119,8 +119,7 @@
     <section aria-labelledby="help-admin">
       <h2 id="help-admin">If you’re an administrator, start from the page that matches the job</h2>
       <ul>
-        <li><a href="#/admin/roles">Roles</a>: add or edit shifts, assign volunteers, and set up teams and their leaders.</li>
-        <li><a href="#/admin/domains">Teams</a>: move several roles into a team at once.</li>
+        <li><a href="#/admin/roles">Roles</a>: add or edit shifts, assign volunteers, set up teams and their leaders, and move roles between teams.</li>
         <li><a href="#/admin/volunteers">Users</a>: find a volunteer, see their shift history, or start a new season.</li>
         <li><a href="#/admin/events">Events</a>: create a club’s event and choose its owners.</li>
         <li><a href="#/admin/communications">Communications</a>: email volunteers, send waiver reminders, and turn shift reminders on or off.</li>

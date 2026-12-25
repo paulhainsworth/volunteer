@@ -3,6 +3,8 @@
   import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import ShiftRoster from '../../lib/components/ShiftRoster.svelte';
   import StaffingMeter from '../../lib/components/StaffingMeter.svelte';
+  import TeamRolesDialog from '../admin/roles/TeamRolesDialog.svelte';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
   import { describeStaffing } from '../../lib/utils/staffing';
   import { activeShiftQuery, readVolunteerSeason } from '../../lib/volunteerSeason';
   import { onMount, onDestroy, tick } from 'svelte';
@@ -26,6 +28,12 @@
   let myRoles = [];
   let sortedRoles = [];
   let roleSeasonYear = null;
+  /** The Berkeley Omnium teams this person leads. Owners choose the roles on a club event's teams. */
+  let myTeams = [];
+  let managedTeam = null;
+  /** Roles this person can add to their team, or null while they load. */
+  let availableRoles = null;
+  let availableRolesError = '';
 let volunteerForms = {};
 let addStates = {};
 let volunteerSuggestions = {};
@@ -148,8 +156,9 @@ const shareTimers = {};
 
     const { data: leaderDomains, error: domainsError } = await supabase
       .from('volunteer_leader_domains')
-      .select('id, name, description, leader_id')
-      .eq('leader_id', $auth.user.id);
+      .select('id, name, description, leader_id, event_id')
+      .eq('leader_id', $auth.user.id)
+      .order('name', { ascending: true });
 
     if (domainsError) throw domainsError;
 
@@ -181,6 +190,7 @@ const shareTimers = {};
       }
     });
 
+    myTeams = (leaderDomains || []).filter((team) => team.event_id === BERKELEY_OMNIUM_EVENT_ID);
     roleSeasonYear = activeYear;
     myRoles = combinedRoles.map(role => {
       const confirmedSignups = role.signups?.filter(s => s.status === 'confirmed') || [];
@@ -196,6 +206,44 @@ const shareTimers = {};
     if (openShifts === null && sortedRoles.length > 0) {
       const nextShift = findNextShift(sortedRoles);
       openShifts = new Set(nextShift ? [nextShift.id] : []);
+    }
+  }
+
+  /** This season's roles that have no team and no other leader. */
+  async function fetchAvailableRoles() {
+    const { data, error: rolesError } = await activeShiftQuery(
+      supabase.from('volunteer_roles').select('id, name, event_date, completion_month, start_time, end_time'),
+      roleSeasonYear
+    )
+      .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
+      .is('domain_id', null)
+      .or(`leader_id.is.null,leader_id.eq.${$auth.user.id}`);
+    if (rolesError) throw rolesError;
+    availableRoles = data.toSorted(compareRoles);
+  }
+
+  async function openTeamRoles(team) {
+    managedTeam = team;
+    availableRoles = null;
+    availableRolesError = '';
+    try {
+      await fetchAvailableRoles();
+    } catch (err) {
+      console.error('Failed to load roles without a team:', err);
+      availableRolesError = 'We couldn’t load these roles. Close this window and try again.';
+    }
+  }
+
+  async function setTeamRole(role, onTeam) {
+    const { error: moveError } = await supabase.rpc('set_my_team_role', {
+      p_role_id: role.id, p_team_id: managedTeam.id, p_on_team: onTeam
+    });
+    if (moveError) throw moveError;
+    try {
+      await Promise.all([fetchMyRoles(), fetchAvailableRoles()]);
+    } catch (err) {
+      console.error('Failed to refresh roles after a move:', err);
+      throw new Error('The change was saved, but the lists did not refresh. Reload the page.');
     }
   }
 
@@ -903,7 +951,7 @@ Examples:
         <h2>No Roles Assigned Yet</h2>
         <p>You haven't been assigned to lead any volunteer roles yet.</p>
       {/if}
-      <p>Contact an administrator to get assigned roles.</p>
+      <p>{myTeams.length > 0 ? 'Add roles to your team below, or ask an administrator to assign you some.' : 'Contact an administrator to get assigned roles.'}</p>
     </div>
   {:else}
     <div class="filters" role="group" aria-label="Show shifts">
@@ -1032,8 +1080,36 @@ Examples:
       </section>
     {/each}
   {/if}
+  {#if !loading && myTeams.length > 0}
+    <section class="day" aria-labelledby="my-teams">
+      <h2 id="my-teams">{myTeams.length === 1 ? 'Your team' : 'Your teams'}</h2>
+      <div class="shift-list">
+        {#each myTeams as team (team.id)}
+          {@const count = myRoles.filter((role) => role.domain_id === team.id).length}
+          <div class="shift team">
+            <div>
+              <h3 class="shift-name">{team.name}</h3>
+              <span class="shift-team">{count} {count === 1 ? 'role' : 'roles'}</span>
+            </div>
+            <button type="button" class="btn btn-secondary" aria-label={`Add or remove roles on ${team.name}`} on:click={() => openTeamRoles(team)}>Add or remove roles</button>
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/if}
   <MeetingPointsEditor collapsible />
 </div>
+
+{#if managedTeam}
+  <TeamRolesDialog
+    team={managedTeam}
+    teamRoles={sortedRoles.filter((role) => role.domain_id === managedTeam.id)}
+    {availableRoles}
+    loadError={availableRolesError}
+    onMove={setTeamRole}
+    onClose={() => (managedTeam = null)}
+  />
+{/if}
 
 <style>
   .leader-dashboard { max-width: 960px; margin: 0 auto; padding-bottom: 4rem; }
@@ -1085,6 +1161,8 @@ Examples:
   .shift-list { border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-primary); }
   .shift + .shift { border-top: 1px solid var(--border-color); }
   .shift h3 { font-size: 1rem; }
+  .team { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); padding: var(--spacing-md) 1.25rem; }
+  .team .shift-name { margin: 0; font-size: 1.125rem; }
 
   .shift-toggle {
     display: grid;
@@ -1206,6 +1284,8 @@ Examples:
     .chevron { grid-area: chevron; }
     .shift-body { padding: 0 var(--spacing-md) var(--spacing-md); }
 
+    .team { display: block; padding: var(--spacing-md); }
+    .team .btn { width: 100%; margin-top: 0.75rem; }
     .shift-actions .btn { flex: 1; padding: 0 0.625rem; }
     .fields { grid-template-columns: minmax(0, 1fr); }
   }

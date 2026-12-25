@@ -113,6 +113,12 @@ Adds `failed_at` to `event_mail_sends` and replaces `claim_event_mail` so a send
 
 Drops the policy "Users, admins, or leaders can update profiles", which let any volunteer leader change a profile. Only production had it; elsewhere this does nothing. Volunteers still edit their own profile and administrators edit any. Deploy the frontend first: the older My Roles page saves a leader's name and email edits to the profile, and without the policy it would report them saved when they weren't.
 
+## Leaders choose team roles
+
+**File:** `20261230110000_leaders_choose_team_roles.sql`
+
+Adds `set_my_team_role(role, team, on team)`, which lets a signed-in leader add a role to, or remove it from, a Berkeley Omnium team they lead. They can add only a role in the current season with no team and no other leader. The table policies are unchanged; they refuse both moves when a leader updates the table directly. Apply it before deploying the My Roles page that calls it. The current frontend doesn't use it.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

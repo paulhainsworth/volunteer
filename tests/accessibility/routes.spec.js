@@ -24,7 +24,6 @@ const routes = [
   { path: '/admin', account: 'admin', ready: 'Quick Actions' },
   { path: '/admin/roles', account: 'admin', ready: role.name },
   { path: '/admin/volunteers', account: 'admin', ready: profile.email },
-  { path: '/admin/domains', account: 'admin', ready: 'No teams yet' },
   { path: '/admin/events', account: 'admin', ready: 'Create an event' },
   { path: '/events', account: 'admin', ready: 'Berkeley Omnium' },
   { path: '/events/:id', account: 'admin', ready: 'Waiver text' },

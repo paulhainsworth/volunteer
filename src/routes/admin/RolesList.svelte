@@ -20,6 +20,7 @@ import AssignLeaderForm from './roles/AssignLeaderForm.svelte';
 import RoleManagementDialogs from './roles/RoleManagementDialogs.svelte';
 import RoleRow from './roles/RoleRow.svelte';
 import TeamDialog from './roles/TeamDialog.svelte';
+import TeamRolesDialog from './roles/TeamRolesDialog.svelte';
 import './roles/roles-ui.css';
 import { searchLeaderCandidates } from '../../lib/leaderSearch';
 import { confirmAction, notify } from '../../lib/stores/notifications';
@@ -72,8 +73,6 @@ import {
   let addVolunteerSuggestionLoading = false;
   let addVolunteerSuggestionTimer = null;
   let defaultDomainId = null;
-  let returnToPath = '';
-  let returnDomainId = '';
   let roleDialogs;
 
   const NO_TEAM = 'no-team';
@@ -94,6 +93,8 @@ import {
   let assigningLeaderTo = null;
   /** The team in the create or edit dialog; { team: null } creates one. */
   let teamDialog = null;
+  /** The team whose roles are being moved in the dialog. */
+  let movingRolesOn = null;
 
   onMount(async () => {
     const a = await auth.ensureAdminRouteReady();
@@ -106,8 +107,6 @@ import {
     const searchParams = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1));
     const domainParam = searchParams.get('domainId');
     defaultDomainId = domainParam && domainParam !== 'null' ? domainParam : null;
-    returnToPath = searchParams.get('returnTo') || '';
-    returnDomainId = searchParams.get('returnDomainId') || '';
     const requestedRoster = searchParams.get('roster');
 
     if (params.id === 'new') {
@@ -237,16 +236,7 @@ import {
   }
 
   function navigateAfterForm() {
-    if (returnToPath) {
-      let target = returnToPath;
-      if (returnDomainId) {
-        const separator = target.includes('?') ? '&' : '?';
-        target = `${target}${separator}manageDomain=${returnDomainId}`;
-      }
-      push(target);
-    } else {
-      push('/admin/roles');
-    }
+    push('/admin/roles');
   }
 
   function normalizeRoleFormData(formData) {
@@ -488,6 +478,11 @@ import {
     notify(team ? `Moved ${role.name} to ${team.name}.` : `${role.name} no longer has a team.`);
   }
 
+  async function setTeamRole(teamId, role, onTeam) {
+    await roles.updateRole(role.id, { domain_id: onTeam ? teamId : null });
+    await refreshTeams();
+  }
+
   function exportToCSV() {
     const headers = ['Role Name', 'Event Date', 'Start Time', 'End Time', 'Location', 'Total Positions', 'Filled Positions', 'Fill %'];
     const rows = $roles.map(role => {
@@ -642,6 +637,7 @@ import {
 
   $: teams = buildTeams($roles, $domains);
   $: teamChoices = teams.filter((team) => team.domain).map(({ id, name }) => ({ id, name }));
+  $: managedTeam = teams.find((team) => team.id === movingRolesOn);
   $: openSpots = teams.reduce((sum, team) => sum + team.open, 0);
   $: criticalSpots = teams.reduce((sum, team) => sum + team.critical, 0);
   $: remainingRoles = teams.reduce((sum, team) => sum + team.remaining, 0);
@@ -731,6 +727,7 @@ import {
       emailVolunteers,
       ...(leader?.email ? [{ label: `Email ${fullName(leader)}`, href: `mailto:${leader.email}` }] : []),
       ...(leader?.phone ? [{ label: `Call ${fullName(leader)}`, href: `tel:${leader.phone}` }] : []),
+      { label: 'Move roles', onSelect: () => (movingRolesOn = team.id) },
       { label: 'Add role', href: `#/admin/roles/new?domainId=${encodeURIComponent(team.id)}` },
       leader
         ? { label: 'Change leader', onSelect: () => openDomainLeaderModal(team.domain) }
@@ -1120,6 +1117,16 @@ import {
 
 {#if teamDialog}
   <TeamDialog team={teamDialog.team} onSave={saveTeam} onClose={() => (teamDialog = null)} />
+{/if}
+
+{#if managedTeam}
+  <TeamRolesDialog
+    team={managedTeam}
+    teamRoles={managedTeam.roles}
+    availableRoles={teams.find((team) => team.id === NO_TEAM)?.roles ?? []}
+    onMove={(role, onTeam) => setTeamRole(managedTeam.id, role, onTeam)}
+    onClose={() => (movingRolesOn = null)}
+  />
 {/if}
 
 <RoleManagementDialogs

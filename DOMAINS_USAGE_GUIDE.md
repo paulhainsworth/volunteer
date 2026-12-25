@@ -2,7 +2,7 @@
 
 ## Overview
 
-The app used to call teams "domains". The database table, the page address `#/admin/domains` and the `domain_name` CSV column still use that name.
+The app used to call teams "domains". The database table and the `domain_name` CSV column still use that name. The old Teams page address, `#/admin/domains`, opens Roles.
 
 The team system organizes volunteer roles into logical groupings (e.g., "Course Marshals", "Registration & Check-in") and assigns a leader to each team. This creates a clear hierarchy for managing volunteers.
 
@@ -22,10 +22,14 @@ Open **Roles** in the admin menu. Each team is a panel with its leader, roles an
 - **Create a team** - **More → Create team**
 - **Assign a leader** - **Assign leader** on a team without one, or **Change leader** in the team's three-dot menu
 - **Move one role** - Open the role and choose another team under **Team**
-- **Move several roles** - Open **Teams** in the admin menu, then **Manage roles** for the team
+- **Move several roles** - **Move roles** in the team's three-dot menu, then **Add** or **Remove** each role
 - **Edit or delete a team** - The team's three-dot menu. Move its roles to another team before deleting it
 
 Administrators keep their admin access when assigned to lead a team or shift. Use **My Roles** to see the shifts you lead.
+
+#### What a team leader can change
+
+A leader opens **My Roles** and selects **Add or remove roles** under **Your team**. They can add roles from the current season that have no team and no other leader, and remove roles from their own team. Adding a role shows them the people signed up for it. Only administrators can create, rename or delete a team or choose its leader.
 
 ### 2. Creating Roles with Teams
 
@@ -93,8 +97,8 @@ You can create additional teams as needed!
    - Select **Assign leader** and add a volunteer leader (e.g., John Smith)
 
 2. **Move Roles to the Team**
-   - Open **Teams**, then **Manage roles** on Course Marshals
-   - Select **+ Add** on each course marshal position in the unassigned list
+   - Open the three-dot menu on Course Marshals, then **Move roles**
+   - Select **Add** on each course marshal position in the unassigned list
 
 3. **Or Create New Roles with Team**
    - Create a new role: "Course Marshal - Corner 1"
@@ -116,9 +120,9 @@ You can create additional teams as needed!
 - Make sure you've assigned a leader to the team on the Roles page
 - If using direct assignment, ensure the email matches a volunteer leader account
 
-### Can't see the Teams menu
-- Only admins see it
-- Make sure your account has the "admin" role
+### Can't find the Teams menu
+- Teams are on the **Roles** page, which only admins see
+- Leaders choose their team's roles in **My Roles**
 
 ## Questions?
 
