@@ -14,6 +14,7 @@ const routes = [
   { path: '/roles/follow-car', ready: 'Duties' },
   { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
   { path: '/privacy', ready: 'Only the people running the event see your details' },
+  { path: '/privacy', host: 'volunteer.club.example', label: '/privacy on an event domain', ready: 'This site doesn’t use analytics or advertising cookies' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },
   { path: '/profile', account: 'volunteer', ready: 'Emergency Contact Name' },
   { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
@@ -29,8 +30,8 @@ const routes = [
 ];
 
 for (const theme of ['light', 'dark']) {
-  for (const { path, account, ready } of routes) {
-    test(`${path} in ${theme} mode`, async ({ page, backend }, testInfo) => {
+  for (const { path, account, ready, host, label = path } of routes) {
+    test(`${label} in ${theme} mode`, async ({ page, backend }, testInfo) => {
       await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
       backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
         body: url.searchParams.has('id') ? role : [role],
@@ -54,6 +55,12 @@ for (const theme of ['light', 'dark']) {
         id: 'b0000000-0000-4000-8000-000000000001', slug: 'berkeley-omnium', name: 'Berkeley Omnium', status: 'live',
         event_owners: [{ profile_id: 'fixture-owner', profiles: { first_name: 'Olive', last_name: 'Owner', email: 'olive@example.invalid' } }],
       }]);
+
+      if (host) {
+        // An event's own domain, through the development-only address override.
+        await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), host);
+        backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'live' }]);
+      }
 
       if (path === '/events/:id') {
         backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
@@ -109,7 +116,7 @@ for (const theme of ['light', 'dark']) {
         contentType: 'application/json',
       });
       expect(findings, 'New violations must be fixed. Remove baseline entries for verified fixes.')
-        .toEqual(baseline[`${path} in ${theme} mode`] ?? []);
+        .toEqual(baseline[`${label} in ${theme} mode`] ?? []);
     });
   }
 }

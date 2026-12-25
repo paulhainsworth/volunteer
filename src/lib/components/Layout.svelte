@@ -226,6 +226,9 @@
       </nav>
       <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
     {:else}
+      <nav class="footer-links" aria-label="About this site">
+        <a href="/privacy">Privacy</a>
+      </nav>
       <p>{$siteEvent.name}</p>
     {/if}
     <AnalyticsPreferences />

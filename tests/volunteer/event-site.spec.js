@@ -6,6 +6,8 @@
 // @covers src/routes/volunteer/SignWaiver.svelte
 // @covers src/routes/events/EventShiftList.svelte
 // @covers src/routes/volunteer/Signup.svelte
+// @covers src/routes/Privacy.svelte
+// @covers src/lib/components/Layout.svelte
 import { readFile } from 'node:fs/promises';
 import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
 
@@ -80,6 +82,30 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
     await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
   }
+});
+
+test('an event’s own domain links to a privacy notice naming its organizers and the club, with no analytics', async ({ page, backend }) => {
+  handleClubEvent(backend, 'live');
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+
+  await openAs(page, clubHost);
+  const footer = page.getByRole('contentinfo');
+  await expect(footer.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/privacy');
+  await footer.getByRole('link', { name: 'Privacy', exact: true }).click();
+  await expect(page).toHaveURL(/#\/privacy$/);
+
+  const notice = page.getByRole('article');
+  await expect(notice.getByRole('heading', { name: 'Privacy notice', level: 1 })).toBeVisible();
+  await expect(notice.getByText('Club Crit 2027’s organizers use the Berkeley Bicycle Club’s volunteer hub to staff their event.')).toBeVisible();
+  await expect(notice.getByRole('heading', { name: 'The event’s organizers and the club’s hub staff see your details' })).toBeVisible();
+  await expect(notice.getByText('They don’t see your emergency contact.', { exact: false })).toBeVisible();
+  await expect(notice.getByRole('heading', { name: 'This site doesn’t use analytics or advertising cookies' })).toBeVisible();
+  await expect(notice.getByRole('link', { name: 'contact the Berkeley Bicycle Club' })).toHaveAttribute('href', /berkeleybikeclub\.org/);
+  // Berkeley Omnium's notice, with its analytics and kids' clinic sections, isn't shown here.
+  await expect(notice.getByText('Google Analytics is optional', { exact: false })).toHaveCount(0);
+  await expect(notice.getByText('Kids’ clinic', { exact: false })).toHaveCount(0);
+  await expect(notice.getByText('volunteer.berkeleyomnium.com', { exact: false })).toHaveCount(0);
 });
 
 test('a draft event lists its shifts without a signup link', async ({ page, backend }) => {
