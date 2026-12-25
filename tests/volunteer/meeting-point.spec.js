@@ -92,6 +92,8 @@ test('an admin edits a race-day meeting point and shift pages show the new place
   });
   await signInFixture(page, backend, 'admin');
   const card = page.getByRole('region', { name: 'Race-day meeting points' });
+  await expect(card).toContainText('Sat: Registration, Orinda BART parking lot');
+  await card.getByRole('button', { name: 'Edit race-day meeting points' }).click();
   const roadRaceForm = card.getByRole('form', { name: /Road race/ });
   await expect(roadRaceForm.getByLabel('Meeting place')).toHaveValue('Registration, Orinda BART parking lot');
   await roadRaceForm.getByLabel('Meeting place').fill('Registration tent');

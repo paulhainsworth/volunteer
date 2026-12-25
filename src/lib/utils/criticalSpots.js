@@ -18,23 +18,6 @@ export function normalizeCriticalPositionsInput(value, positionsTotal) {
   return clamp(Number(value) || 0, 0, safeTotal);
 }
 
-export function hasCriticalRequirement(role) {
-  return getCriticalPositionsRequired(role) > 0;
-}
-
-export function getCriticalPositionsFilled(role) {
-  const positionsFilled = Math.max(Number(role?.positions_filled) || 0, 0);
-  return Math.min(positionsFilled, getCriticalPositionsRequired(role));
-}
-
 export function getCriticalOpenSpots(role) {
   return Math.max(getCriticalPositionsRequired(role) - (Number(role?.positions_filled) || 0), 0);
-}
-
-export function getNiceToHaveOpenSpots(role) {
-  const positionsTotal = Math.max(Number(role?.positions_total) || 0, 0);
-  const positionsFilled = Math.max(Number(role?.positions_filled) || 0, 0);
-  const criticalPositionsRequired = getCriticalPositionsRequired(role);
-
-  return Math.max(positionsTotal - Math.max(positionsFilled, criticalPositionsRequired), 0);
 }
