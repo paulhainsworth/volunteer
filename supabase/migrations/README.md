@@ -117,7 +117,7 @@ Drops the policy "Users, admins, or leaders can update profiles", which let any 
 
 **File:** `20261230110000_leaders_choose_team_roles.sql`
 
-Adds `set_my_team_role(role, team, on team)`, which lets a signed-in leader add a role to, or remove it from, a Berkeley Omnium team they lead. They can add only a role in the current season with no team and no other leader. The table policies are unchanged; they refuse both moves when a leader updates the table directly. Apply it before deploying the My Roles page that calls it. The current frontend doesn't use it.
+Adds `set_my_team_role(role, team, on team)`, which lets a signed-in leader add a role to, or remove it from, a Berkeley Omnium team they lead. They can add only a role in the current season with no team and no other leader. The table policies are unchanged; they refuse both moves when a leader updates the table directly. Applied to staging and production on 2026-12-25, before the My Roles page that calls it.
 
 ## Event domains
 
