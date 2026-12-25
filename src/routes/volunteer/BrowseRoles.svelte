@@ -5,7 +5,7 @@
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { roles } from '../../lib/stores/roles';
@@ -158,6 +158,10 @@
   let piiError = '';
   let awaitingVerification = false;
 
+  // Sign-in passes through this page, so a slow answer must not redirect someone who has moved on.
+  let onThisPage = true;
+  onDestroy(() => { onThisPage = false; });
+
   onMount(async () => {
     // ?race=bhrr or ?race=bsc opens the list on one race, e.g. from a signup confirmation.
     const linkedRace = new URLSearchParams(window.location.hash.split('?')[1] || '').get('race');
@@ -172,6 +176,7 @@
     if ($auth.user && $auth.profile?.emergency_contact_name && $auth.profile?.role === 'volunteer') {
       try {
         const status = await waiverStore.checkWaiverStatus();
+        if (!onThisPage) return;
         if (status.needsToSign) {
           push('/volunteer/waiver?return=' + encodeURIComponent('/volunteer'));
           return;
@@ -183,6 +188,7 @@
 
     personalSummaryReady = true;
     const rolesData = await loadShiftList();
+    if (!onThisPage) return;
 
     // If arrived with ?info=ROLE_ID (e.g. from homepage featured role) → open Role Info modal
     // If arrived with ?signup=ROLE_ID (e.g. from shared link or confirmation email) → open PII modal

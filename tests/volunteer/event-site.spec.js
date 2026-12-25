@@ -516,3 +516,57 @@ test('on Berkeley Omnium’s site, Leading lists every club event’s shifts the
   await expect(start.getByText('No one is confirmed yet.')).toBeVisible();
   expect(backend.calls('POST', emergencyContacts)).toBe(0);
 });
+
+test('Berkeley Omnium’s My Signups also lists a club event’s shift, by event name and without Omnium details', async ({ page, backend }) => {
+  await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
+  const clubSignup = { id: 'club-signup', role_id: copiedMarshal.id, status: 'confirmed', role: { ...copiedMarshal, name: 'SAG course marshal', event: { name: club.name } } };
+  await signInFixture(page, backend, 'volunteer', { signups: [clubSignup] });
+  // They signed only the club's waiver, so Berkeley Omnium's must not stand in the way.
+  backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', false);
+  await page.goto('/#/my-signups');
+  await page.reload();
+  const card = page.locator('.signup-card');
+  await expect(card.getByRole('heading', { name: 'SAG course marshal' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
+  await expect(card.getByText(club.name, { exact: true })).toBeVisible();
+  await expect(card.getByRole('link', { name: /Shift details/ })).toHaveAttribute('href', `#/signup/${copiedMarshal.id}`);
+  await expect(card.getByRole('button', { name: 'Hand off shift' })).toBeVisible();
+  await expect(card.getByText(/Orinda|BART|Three Bears|Meet at|reimburses/)).toHaveCount(0);
+
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Add to Calendar' }).click();
+  expect(await readFile(await (await download).path(), 'utf8')).not.toMatch(/Orinda|BART/);
+
+  await page.evaluate(() => { navigator.share = async (data) => { window.sharedShift = data; }; });
+  await card.getByRole('button', { name: /Invite a friend/ }).click();
+  await expect.poll(() => page.evaluate(() => window.sharedShift?.text)).toContain(`Volunteer with me at ${club.name} for SAG course marshal`);
+
+  // With a Berkeley Omnium shift as well, its waiver is required again.
+  backend.reply('GET', '/rest/v1/signups', [clubSignup, { id: 'omnium-signup', role_id: role.id, status: 'confirmed', role }]);
+  await page.reload();
+  await expect(page).toHaveURL(/#\/volunteer\/waiver\?return=/);
+});
+
+test('a waiver check from the shift list doesn’t pull someone off the page they moved on to', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'club-signup', role_id: copiedMarshal.id, status: 'confirmed', role: { ...copiedMarshal, event_date: '2099-04-17', event: { name: club.name } } }],
+  });
+  await expect(page.getByText(club.name, { exact: true })).toBeVisible();
+  let answer;
+  const held = new Promise((resolve) => { answer = resolve; });
+  await page.route('**/rest/v1/rpc/volunteer_waiver_is_current', async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: 'false' });
+  });
+  const asked = page.waitForRequest('**/rest/v1/rpc/volunteer_waiver_is_current');
+  await page.goto('/#/volunteer');
+  await asked;
+  await page.goto('/#/my-signups');
+  await expect(page.getByText(club.name, { exact: true })).toBeVisible();
+  const answered = page.waitForResponse('**/rest/v1/rpc/volunteer_waiver_is_current');
+  answer();
+  await (await answered).finished();
+  await page.waitForTimeout(300); // Give a late redirect the chance to happen.
+  await expect(page).toHaveURL(/#\/my-signups$/);
+});
