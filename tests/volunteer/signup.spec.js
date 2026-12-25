@@ -62,6 +62,12 @@ test('a returning volunteer sees the existing signup instead of a second checkou
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: 1 }]);
   await page.goto(`/#/signup/${role.id}`);
   await expect(page.getByText("You're signed up!")).toBeVisible();
+  // Reminder emails link here. A full shift must not send its own volunteers to another one.
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: role.id, cnt: role.positions_total }]);
+  await page.reload();
+  await expect(page.getByText("You're signed up!")).toBeVisible();
+  await expect(page.getByText(`0 of ${role.positions_total} open`)).toBeVisible();
+  await expect(page.getByText('This shift is full.', { exact: false })).toHaveCount(0);
   expect(backend.calls('POST', confirmation)).toBe(0);
 });
 
