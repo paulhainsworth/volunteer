@@ -110,7 +110,10 @@ test('an admin edits a race-day meeting point and shift pages show the new place
 test('a leader can edit meeting points from the leader dashboard', async ({ page, backend }) => {
   backend.handle('PATCH', '/rest/v1/race_meeting_points', () => ({ body: { race: 'bsc' } }));
   await signInFixture(page, backend, 'volunteer_leader');
-  const criterium = page.getByRole('region', { name: 'Race-day meeting points' }).getByRole('form', { name: /Criterium/ });
+  const points = page.getByRole('region', { name: 'Race-day meeting points' });
+  await expect(points.getByRole('form')).toHaveCount(0);
+  await points.getByRole('button', { name: 'Edit race-day meeting points' }).click();
+  const criterium = points.getByRole('form', { name: /Criterium/ });
   await criterium.getByLabel('Street address').fill('1600 Hearst Ave, Berkeley');
   await criterium.getByRole('button', { name: 'Save meeting point' }).click();
   await expect(criterium.getByRole('status')).toContainText('Saved');

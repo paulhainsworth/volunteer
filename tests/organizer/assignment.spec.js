@@ -51,7 +51,7 @@ test('the leader dashboard displays roles assigned to the leader', async ({ page
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   await page.getByRole('link', { name: 'My Roles', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Volunteer Leader Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
 });
 
@@ -134,12 +134,14 @@ for (const outcome of ['sent', 'delivery failed', 'assignment rejected', 'reacti
     });
 
     await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+    await page.getByRole('button', { name: 'Add volunteer', exact: true }).click();
+    await expect(page.getByLabel(`First name for ${role.name}`)).toBeFocused();
     await page.getByLabel(`First name for ${role.name}`).fill('Test');
     await page.getByLabel(`Last name for ${role.name}`).fill('Volunteer');
     await page.getByLabel(`Email for ${role.name}`).fill(emailAddress);
     await expect.poll(() => backend.calls('GET', contacts)).toBeGreaterThan(0);
-    await page.getByLabel(`Team/club for ${role.name}`).selectOption('fixture-team');
-    await page.getByRole('button', { name: '+ Add', exact: true }).click();
+    await page.getByLabel(`Team or club for ${role.name}`).selectOption('fixture-team');
+    await page.getByRole('button', { name: 'Add volunteer', exact: true }).click();
     if (outcome !== 'reactivated') {
       try {
         await expect(page.getByRole('button', { name: 'Adding…' })).toBeDisabled();
@@ -159,6 +161,9 @@ for (const outcome of ['sent', 'delivery failed', 'assignment rejected', 'reacti
         ? /Please notify them manually/
         : /sent a welcome email/;
       await expect(page.getByText(message)).toBeVisible();
+      // The form closes and focus returns to the button that opened it.
+      await expect(page.getByLabel(`First name for ${role.name}`)).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add volunteer', exact: true })).toBeFocused();
       expect(backend.calls('POST', email)).toBe(1);
     }
     if (outcome === 'reactivated') {

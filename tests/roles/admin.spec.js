@@ -666,7 +666,7 @@ test('an admin can lead a team and still use the admin dashboard', async ({ page
   expect(domain.leader_id).toBe(admin.id);
 
   await page.getByRole('link', { name: 'My Roles', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Volunteer Leader Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Admin Dashboard' })).toBeVisible();
