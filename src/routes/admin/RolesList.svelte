@@ -115,6 +115,8 @@ import {
         await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
         affiliations.fetchAffiliations().catch(() => {});
         openTeams = teamsOpenAtFirst();
+        const requestedFilter = searchParams.get('show');
+        if (roleFilters.some((filter) => filter.id === requestedFilter)) setFilter(requestedFilter);
         const requestedRole = $roles.find((role) => role.id === requestedRoster);
         if (requestedRole) {
           openTeams = new Set([...openTeams, requestedRole.domain?.id ?? NO_TEAM]);

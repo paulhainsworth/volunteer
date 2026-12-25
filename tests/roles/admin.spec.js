@@ -12,18 +12,17 @@ function mockAdminReads(backend) {
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
 }
 
-test('admin dashboard loads role statistics and opens the new role form', async ({ page, backend }) => {
+test('admin dashboard follows the theme and opens the new role form', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
   backend.reply('GET', roles, [role]);
   await page.goto('/#/admin');
-  await expect(page.getByRole('heading', { name: 'Admin Dashboard' })).toBeVisible();
-  await expect(page.getByText('Total Roles', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
   const themeToggle = page.getByRole('button', { name: 'Switch to light mode' });
-  await expect(page.locator('.stat-card').first()).toHaveCSS('background-color', 'rgb(27, 30, 36)');
+  await expect(page.locator('.admin-dashboard .panel').first()).toHaveCSS('background-color', 'rgb(27, 30, 36)');
   await themeToggle.click();
-  await expect(page.locator('.stat-card').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('.admin-dashboard .panel').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await page.getByRole('link', { name: /create role/i }).click();
   await expect(page.getByRole('heading', { name: 'Create New Role' })).toBeVisible();
 });
@@ -51,8 +50,9 @@ test('dashboard staffing shortcuts open and focus only the selected roster', asy
   // Sign-in already opened the dashboard with empty data; leave and return to load the fixtures.
   await page.goto('/#/my-signups');
   await page.goto('/#/admin');
-  await expect(page.getByRole('link', { name: `Open roster for ${upcoming.name}` })).toBeVisible();
-  await page.getByRole('link', { name: `Open roster for ${role.name}` }).click();
+  const urgent = page.getByRole('region', { name: 'Fill these first' });
+  await expect(urgent.getByRole('link', { name: new RegExp(upcoming.name) })).toBeVisible();
+  await urgent.getByRole('link', { name: new RegExp(role.name) }).click();
   await expect(page).toHaveURL(`/#/admin/roles?roster=${role.id}`);
   const selected = page.getByRole('button', { name: new RegExp(role.name) });
   await expect(selected).toHaveAttribute('aria-expanded', 'true');
@@ -78,8 +78,10 @@ test('dashboard waiver shortcut selects eligible recipients without starting a s
   ]);
   backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: true });
 
+  // Sign-in already opened the dashboard with empty data; leave and return to load the fixtures.
+  await page.goto('/#/my-signups');
   await page.goto('/#/admin');
-  await page.getByRole('link', { name: 'Waiver Reminders', exact: true }).click();
+  await page.getByRole('link', { name: 'Send reminder', exact: true }).click();
   await expect(page.getByRole('radio', { name: /haven't signed the current waiver/ })).toBeChecked();
   const picker = page.getByLabel('Waiver reminder recipients');
   await expect(picker.getByRole('option')).toHaveCount(2);
@@ -618,7 +620,7 @@ test('an admin can lead a team and still use the admin dashboard', async ({ page
   await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Admin Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
   expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(0);
 });
 

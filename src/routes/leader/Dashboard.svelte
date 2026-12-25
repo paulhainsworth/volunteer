@@ -1097,7 +1097,7 @@ Examples:
       </div>
     </section>
   {/if}
-  <MeetingPointsEditor collapsible />
+  <MeetingPointsEditor />
 </div>
 
 {#if managedTeam}

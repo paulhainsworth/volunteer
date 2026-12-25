@@ -153,7 +153,9 @@ The database rule runs in `npm test -- tests/database/migrations.spec.js`. A pas
 
 ## Admin dashboard shortcuts
 
-Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "dashboard|waiver reminders|expands and collapses a role"` for the dashboard and its destination controls. A staffing link must expand and focus only the selected shift roster. The waiver shortcut must select eligible recipients, start with a blank message, and make no mail requests when opened.
+Run `npx --no-install playwright test tests/roles/admin-dashboard.spec.js` for the dashboard. The first load must show the shifts to fill first (critical, then under half full within 14 days), each day's Pacific date and staffing, the unsigned-waiver count for volunteers with a confirmed shift, and teams without a leader. A failed waiver check must offer a retry without hiding the rest.
+
+Run `npx --no-install playwright test tests/roles/admin.spec.js --grep "dashboard|waiver reminders|expands and collapses a role"` for its destination controls. A staffing link must expand and focus only the selected shift roster. The waiver shortcut must select eligible recipients, start with a blank message, and make no mail requests when opened.
 
 ## Offline race-day rehearsal
 

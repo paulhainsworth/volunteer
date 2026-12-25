@@ -23,7 +23,7 @@ const routes = [
   { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
   { path: '/leader', account: 'volunteer_leader', ready: role.name },
   { path: '/leading', account: 'volunteer', ready: 'No one is confirmed yet.' },
-  { path: '/admin', account: 'admin', ready: 'Quick Actions' },
+  { path: '/admin', account: 'admin', ready: 'Fill these first' },
   { path: '/admin/roles', account: 'admin', ready: role.name },
   { path: '/admin/volunteers', account: 'admin', ready: profile.email },
   { path: '/admin/events', account: 'admin', ready: 'Create an event' },
@@ -97,10 +97,10 @@ for (const theme of ['light', 'dark']) {
         await expect(main.getByRole('region', { name: 'Teammate shifts' }).getByText('Jamie R.')).toBeVisible();
       }
       if (path === '/admin') {
-        // Dashboard tiles use the shared line icons, not emoji.
-        await expect(main.locator('.stat-icon svg, .action-icon svg').first()).toBeVisible();
-        const iconText = (await main.locator('.stat-icon, .action-icon').allTextContents()).join('');
-        expect(iconText).not.toMatch(/\p{Extended_Pictographic}/u);
+        // Check the opened day and the meeting point form as well.
+        await main.getByRole('region', { name: 'Day by day' }).getByRole('button').first().click();
+        await main.getByRole('button', { name: 'Edit race-day meeting points' }).click();
+        await expect(main.getByRole('form').first()).toBeVisible();
       }
 
       // Hover and theme transitions change colors briefly. Without this, contrast checks
