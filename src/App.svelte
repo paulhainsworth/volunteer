@@ -34,6 +34,9 @@
           if (sessionStorage.getItem(jobGuideReloadKey) !== requestedUrl) {
             sessionStorage.setItem(jobGuideReloadKey, requestedUrl);
             window.location.reload();
+            // Stay on the loading state until the reload replaces this page, so the
+            // unavailable message doesn't flash first.
+            return new Promise(() => {});
           }
         } catch {
           // The manual retry is still available when session storage is blocked.
