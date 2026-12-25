@@ -112,3 +112,42 @@ test('a hand-off opened by the wrong account or after it lapsed explains why', a
   await page.reload();
   await expect(page.getByRole('status').filter({ hasText: "You're signed up." })).toBeVisible();
 });
+
+test('a club event’s shift accepted on Berkeley Omnium’s site opens and signs that event’s waiver', async ({ page, backend }) => {
+  const club = { id: '00000000-0000-4000-8000-0000000000c6', name: 'Club Crit 2027' };
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  backend.reply('POST', '/rest/v1/rpc/event_waiver_is_current', false);
+  backend.reply('POST', '/rest/v1/rpc/get_shift_handoff', { ...details, eventId: club.id });
+  backend.reply('POST', '/rest/v1/rpc/accept_shift_handoff', { code: 'P0001', message: 'Sign the current waiver before accepting this shift', hint: 'waiver_required', details: null }, 400);
+  backend.reply('GET', '/rest/v1/events', [{ name: club.name }]);
+  backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
+    expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
+    return { body: { version: 3, waiver_text: 'Club terms' } };
+  });
+  backend.handle('POST', '/rest/v1/rpc/sign_event_waiver', (request) => {
+    expect(request.postDataJSON()).toMatchObject({ p_event_id: club.id, p_consent: { version: 3, is_minor: false } });
+    return { body: '00000000-0000-4000-8000-0000000000e1' };
+  });
+
+  await page.goto(`/#/handoff/${handoffId}`);
+  await page.getByRole('button', { name: 'Accept this shift' }).click();
+  await page.getByRole('link', { name: 'Sign the waiver' }).click();
+  await expect(page.getByText('You need to sign the Club Crit 2027 waiver before taking this shift.')).toBeVisible();
+  await expect(page.getByText('Club terms')).toBeVisible();
+  await page.getByLabel('I am 18 or older today').check();
+  await page.getByRole('checkbox', { name: /I have read/i }).check();
+  await page.getByRole('button', { name: 'Sign waiver', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/handoff/${handoffId}$`));
+  expect(backend.calls('POST', '/rest/v1/rpc/sign_event_waiver')).toBe(1);
+});
+
+test('the cancel dialog points to the club’s contact page when a shift has no leader', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role: { ...role, domain: null, direct_leader: null } }],
+  });
+  await page.getByRole('button', { name: 'Cancel Signup' }).click();
+  await page.getByRole('button', { name: /Contact My Leader First/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Contact Your Volunteer Leader' });
+  await expect(dialog.getByRole('link', { name: 'Contact the Berkeley Bicycle Club' })).toHaveAttribute('href', 'https://berkeleybikeclub.org/contact');
+  await expect(dialog.getByText(/mailinator/)).toHaveCount(0);
+});

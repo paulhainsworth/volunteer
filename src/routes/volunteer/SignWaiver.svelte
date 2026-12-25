@@ -4,6 +4,7 @@
   import { auth } from '../../lib/stores/auth';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
+  import { supabase } from '../../lib/supabaseClient';
   import { push } from 'svelte-spa-router';
 
   let loading = true;
@@ -15,12 +16,16 @@
   let waiverVersion;
   let submitting = false;
   let returnUrl = '/my-signups';
+  /** Set when a hand-off is for another event than this site's. */
+  let otherEventId = null;
+  let otherEventName = '';
   let ageDeclaration = '';
   $: isMinor = ageDeclaration === 'minor';
   let parentGuardianName = '';
   let parentGuardianEmail = '';
   let parentGuardianPhone = '';
   let parentSignatureName = '';
+  const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   $: emailValue = parentGuardianEmail.trim();
@@ -63,15 +68,21 @@
       const params = new URLSearchParams(hash.slice(queryIndex));
       const r = params.get('return');
       if (r && r.startsWith('/')) returnUrl = r;
+      const event = params.get('event');
+      if (UUID.test(event ?? '') && event !== $siteEvent.id) otherEventId = event;
     }
 
     try {
-      const status = await waiverStore.checkWaiverStatus();
+      const status = await waiverStore.checkWaiverStatus(null, otherEventId);
       if (!status.needsToSign) {
         push(returnUrl);
         return;
       }
-      const current = await waiverStore.fetchCurrentWaiver();
+      if (otherEventId) {
+        const { data } = await supabase.from('events').select('name').eq('id', otherEventId).maybeSingle();
+        otherEventName = data?.name ?? '';
+      }
+      const current = await waiverStore.fetchCurrentWaiver(otherEventId);
       waiverVersion = current?.version;
       waiverText = current?.waiver_text ?? current?.text ?? '';
       signatureName = [$auth.profile?.first_name, $auth.profile?.last_name].filter(Boolean).join(' ').trim() || '';
@@ -98,7 +109,7 @@
           parent_guardian_phone: parentGuardianPhone.trim() || null,
           parent_signature_name: parentSignatureName.trim()
         })
-      });
+      }, otherEventId);
       if (isMinor && parentGuardianEmail?.trim()) {
         sendVolunteerNotification('guardian_waiver', waiverId).catch((err) => console.error('Parent/guardian confirmation email failed:', err));
       }
@@ -115,7 +126,9 @@
   <div class="header">
     <h1>Sign the volunteer waiver</h1>
     <p>
-      {#if $siteEvent.isOmnium}
+      {#if otherEventId}
+        You need to sign the {otherEventName || 'event'} waiver before taking this shift.
+      {:else if $siteEvent.isOmnium}
         You need to sign the liability waiver before using the volunteer hub.
       {:else}
         You need to sign the {$siteEvent.name} waiver before taking a shift.

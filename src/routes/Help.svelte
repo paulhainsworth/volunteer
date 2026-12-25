@@ -104,7 +104,7 @@
       <ol>
         <li>Save your event’s volunteer waiver. You can’t publish without one.</li>
         <li>Add your teams and shifts, or edit the ones copied in for you.</li>
-        <li>Choose a leader for a team or shift by email. The hub doesn’t email new leaders yet, so tell them yourself.</li>
+        <li>Choose a leader for a team or shift by email. Leave the invitation ticked, and the hub emails them what they lead and where to see it.</li>
         <li>Connect your own web address if you have one. DNS changes can take a few hours.</li>
         <li>Choose <strong>Publish event</strong>, then share the link.</li>
       </ol>
