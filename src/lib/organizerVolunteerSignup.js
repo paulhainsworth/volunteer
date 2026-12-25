@@ -18,32 +18,15 @@ export async function createOrganizerSignup(body, headers) {
 export async function assignVolunteerAsLeader({ roleId, email, firstName, lastName, phone, affiliationId }) {
   const { data: existingProfile, error: profileLookupError } = await supabase
     .from('profiles')
-    .select('id, first_name, last_name, email, phone, team_club_affiliation_id')
+    .select('id')
     .ilike('email', email)
     .maybeSingle();
 
   if (profileLookupError) throw profileLookupError;
 
   if (existingProfile) {
-    const volunteerId = existingProfile.id;
-    const updates = {};
-    if (!existingProfile.first_name && firstName) updates.first_name = firstName;
-    if (!existingProfile.last_name && lastName) updates.last_name = lastName;
-    if (phone && phone !== existingProfile.phone) updates.phone = phone;
-
-    if (affiliationId && existingProfile.team_club_affiliation_id !== affiliationId) {
-      updates.team_club_affiliation_id = affiliationId;
-    }
-    if (Object.keys(updates).length > 0) {
-      const { error: updateProfileError } = await supabase
-        .from('profiles')
-        .update(updates)
-        .eq('id', volunteerId);
-
-      if (updateProfileError) throw updateProfileError;
-    }
-
-    await assignVolunteerToShift({ volunteerId, roleId, phone });
+    // The phone number goes on this signup. Only the volunteer or an administrator can change their profile.
+    await assignVolunteerToShift({ volunteerId: existingProfile.id, roleId, phone });
     return;
   }
 

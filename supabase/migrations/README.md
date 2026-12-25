@@ -107,6 +107,12 @@ Replaces `accept_shift_handoff` so it checks the waiver of the shift's own event
 
 Adds `failed_at` to `event_mail_sends` and replaces `claim_event_mail` so a send that reached no one (`failed_at` set and never delivered) no longer counts toward an event's 10 messages in 24 hours. A send still going out, one that reached someone, and one delivered on a retry all still count. Retrying a send that reached no one is checked against the limit again. Grants are unchanged. Apply it before deploying the `send-event-email` that writes `failed_at`; the current function keeps working with it.
 
+## Leaders cannot edit profiles
+
+**File:** `20261230100000_leaders_cannot_edit_profiles.sql`
+
+Drops the policy "Users, admins, or leaders can update profiles", which let any volunteer leader change a profile. Only production had it; elsewhere this does nothing. Volunteers still edit their own profile and administrators edit any. Deploy the frontend first: the older My Roles page saves a leader's name and email edits to the profile, and without the policy it would report them saved when they weren't.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

@@ -80,7 +80,7 @@
       <ul>
         <li>To fill a spot, open the shift and choose <strong>Share invite link</strong> or <strong>Add volunteer</strong>.</li>
         <li>To email the volunteers on all your shifts at once, use the email button at the top.</li>
-        <li>To see someone’s emergency contact, open the ⋮ menu beside their name. You can also edit or remove a volunteer there.</li>
+        <li>To see someone’s emergency contact, open the ⋮ menu beside their name. You can also change the phone number for that shift or remove the volunteer there. Only the volunteer or an administrator can change a name or email.</li>
         <li>To change where volunteers meet, edit <strong>Race-day meeting points</strong> at the bottom of the page. It changes the meeting place for everyone on that race day, not only your team.</li>
       </ul>
     </section>
