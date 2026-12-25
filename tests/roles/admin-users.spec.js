@@ -153,6 +153,20 @@ test('a failed assignment keeps the form open, and a full shift can’t be chose
   await expect(page.getByRole('button', { name: 'Assign a shift' })).toBeFocused();
 });
 
+test('a saved change isn’t reported as failed when the list can’t refresh', async ({ page, backend }) => {
+  await openUsers(page, backend, [person('ann', 'Ann', 'Able')]);
+  await rows(page).getByRole('button').click();
+  backend.handle('POST', '/rest/v1/rpc/set_volunteer_profile_role', () => {
+    backend.reply('GET', profiles, { message: 'fixture failure' }, 400);
+    return { body: null };
+  });
+  await page.getByLabel('Access', { exact: true }).selectOption('volunteer_leader');
+  await page.getByRole('button', { name: 'Make Leader' }).click();
+  const notices = page.getByRole('region', { name: 'Notifications' });
+  await expect(notices).toContainText('Saved, but the list couldn’t refresh.');
+  await expect(notices).not.toContainText('Could not change access');
+});
+
 test('both views fit a 320px phone', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/nica_coaches', [{ id: 'coach', first_name: 'Alexandria', last_name: 'Montgomery-Whitfield', team_club_affiliation_id: 'nica', email_end_date: '2020-01-31' }]);
   backend.reply('GET', '/rest/v1/email_digest_settings', {});

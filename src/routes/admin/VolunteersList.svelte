@@ -7,6 +7,7 @@
   import { affiliations } from '../../lib/stores/affiliations';
   import { auth } from '../../lib/stores/auth';
   import { activeRosterYear, archivedVolunteers, volunteers } from '../../lib/stores/volunteers';
+  import { notify } from '../../lib/stores/notifications';
   import { waiver } from '../../lib/stores/waiver';
   import { downloadFile, shiftRosterCsv, volunteerListCsv } from '../../lib/volunteerExports';
   import { hasCurrentWaiver, volunteersNeedingWaiver } from '../../lib/waiverReminders';
@@ -120,7 +121,13 @@
 
   async function reloadAfterChange(id) {
     changedPeople = new Set([...changedPeople, id]);
-    await reload();
+    try {
+      await reload();
+    } catch (err) {
+      // The change itself was saved, so this must not read as a failed save.
+      console.error('Failed to refresh the volunteers:', err);
+      notify('Saved, but the list couldn’t refresh. Reload the page to see the change.', { tone: 'error' });
+    }
   }
 
   function exportList() {
