@@ -99,7 +99,8 @@ test('an event’s own domain links to a privacy notice naming its organizers an
   await expect(notice.getByRole('heading', { name: 'Privacy notice', level: 1 })).toBeVisible();
   await expect(notice.getByText('Club Crit 2027’s organizers use the Berkeley Bicycle Club’s volunteer hub to staff their event.')).toBeVisible();
   await expect(notice.getByRole('heading', { name: 'The event’s organizers and the club’s hub staff see your details' })).toBeVisible();
-  await expect(notice.getByText('They don’t see your emergency contact.', { exact: false })).toBeVisible();
+  await expect(notice.getByText('Once you’re confirmed for a shift, they also see your emergency contact', { exact: false })).toBeVisible();
+  await expect(notice.getByText('A leader of one of the event’s shifts or teams sees the same details', { exact: false })).toBeVisible();
   await expect(notice.getByRole('heading', { name: 'This site doesn’t use analytics or advertising cookies' })).toBeVisible();
   await expect(notice.getByRole('link', { name: 'contact the Berkeley Bicycle Club' })).toHaveAttribute('href', /berkeleybikeclub\.org/);
   // Berkeley Omnium's notice, with its analytics and kids' clinic sections, isn't shown here.
