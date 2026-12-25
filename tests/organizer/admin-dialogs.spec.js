@@ -55,30 +55,47 @@ test('an admin can dismiss and reopen the team email dialog with a fresh draft',
   await expect(dialog.getByRole('button', { name: 'Send Email to 1 Volunteer' })).toBeDisabled();
 });
 
-test('an admin can switch from changing a team’s leader to adding one', async ({ page, backend }) => {
-  const leader = { id: 'fixture-leader', first_name: 'Maya', last_name: 'Chen', email: 'maya@example.invalid' };
-  const team = { id: 'fixture-domain', name: 'Fixture Course Team', leader };
+test('changing a team’s leader makes the new person a leader and emails them', async ({ page, backend }) => {
+  const maya = { id: 'fixture-leader', first_name: 'Maya', last_name: 'Chen', email: 'maya@example.invalid' };
+  const next = { ...profile, first_name: 'Sam', last_name: 'Okafor', email: 'sam@example.invalid', phone: '510-555-0100', role: 'volunteer' };
+  let team = { id: 'fixture-domain', name: 'Fixture Course Team', leader: maya };
   await signInFixture(page, backend, 'admin');
-  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, domain_id: team.id, domain: team }]);
-  backend.reply('GET', '/rest/v1/volunteer_leader_domains', [team]);
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [{ ...role, domain_id: team.id, domain: team }] }));
+  backend.handle('GET', '/rest/v1/volunteer_leader_domains', () => ({ body: [team] }));
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
-  backend.reply('GET', '/rest/v1/profiles', [profile]);
+  backend.reply('GET', '/rest/v1/volunteer_contacts', []);
+  backend.reply('GET', '/rest/v1/profiles', [next]);
+  // create-leader gives the account leader access, which a direct change to the team can't do.
+  backend.handle('POST', '/functions/v1/create-leader', (request) => {
+    expect(request.postDataJSON()).toEqual({
+      domainId: team.id, first_name: 'Sam', last_name: 'Okafor', email: next.email, phone: next.phone,
+    });
+    team = { ...team, leader: next };
+    return { body: { success: true, userId: next.id } };
+  });
+  backend.handle('POST', '/functions/v1/send-email', (request) => {
+    expect(request.postDataJSON().to).toBe(next.email);
+    return { body: { success: true } };
+  });
 
   await page.goto('/#/admin/roles');
-  await page.getByRole('button', { name: `Open team actions for ${team.name}` }).click();
+  const menu = page.getByRole('button', { name: `Open team actions for ${team.name}` });
+  const teamToggle = page.locator('.team-toggle').filter({ hasText: team.name });
+  const form = page.getByRole('form', { name: `Assign a leader to ${team.name}` });
+  await menu.click();
   await expect(page.getByRole('link', { name: 'Email Maya Chen' })).toHaveAttribute('href', 'mailto:maya@example.invalid');
   await page.getByRole('button', { name: 'Change leader', exact: true }).click();
-  const assign = page.getByRole('dialog', { name: 'Assign Team Leader' });
-  const picker = assign.getByLabel('Select a leader');
-  await picker.selectOption(profile.id);
-  await expect(assign.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
-  await picker.focus();
-  await picker.selectOption('__add_new__');
+  await expect(form).toContainText('This person will replace Maya Chen as the team’s leader.');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(teamToggle).toBeFocused();
 
-  const add = page.getByRole('dialog', { name: 'Add Volunteer Leader' });
-  await expect(add.getByRole('heading', { name: team.name })).toBeVisible();
-  await add.getByRole('button', { name: 'Cancel' }).click();
-  await expect(add).toHaveCount(0);
-  await expect(picker).toBeFocused();
-  await expect(picker).toHaveValue('');
+  await menu.click();
+  await page.getByRole('button', { name: 'Change leader', exact: true }).click();
+  await form.getByLabel('First name').fill('Sam');
+  await form.getByRole('button', { name: /sam@example\.invalid/ }).click();
+  await form.getByRole('button', { name: 'Assign leader' }).click();
+  await expect(teamToggle).toContainText('Led by Sam Okafor');
+  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Sam Okafor now leads Fixture Course Team. We emailed the invitation to sam@example.invalid.');
+  expect(backend.calls('PATCH', '/rest/v1/volunteer_leader_domains')).toBe(0);
 });

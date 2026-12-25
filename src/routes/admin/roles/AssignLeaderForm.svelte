@@ -1,9 +1,11 @@
 <script>
-  /** Names a leader for a team that has none: pick someone who has volunteered before, or add a new person. */
+  /** Names a team's leader, or replaces the one it has: pick someone who has volunteered before, or add a new person. */
   import { onDestroy, onMount } from 'svelte';
   import { searchLeaderCandidates } from '../../../lib/leaderSearch';
 
   export let team;
+  /** Name of the leader being replaced, if there is one. */
+  export let currentLeader = '';
   /** Saves the leader; rejects with a message to show. */
   export let onAssign;
   export let onCancel;
@@ -84,7 +86,7 @@
 </script>
 
 <form class="assign-leader" novalidate aria-label={`Assign a leader to ${team.name}`} on:submit|preventDefault={submit}>
-  <p>Start typing to find someone who has volunteered before, or add a new person. We’ll email them an invitation.</p>
+  <p>{#if currentLeader}This person will replace {currentLeader} as the team’s leader. {/if}Start typing to find someone who has volunteered before, or add a new person. We’ll email them an invitation.</p>
   <div class="fields">
     <div class="field">
       <label for="leader-first-{team.id}">First name</label>

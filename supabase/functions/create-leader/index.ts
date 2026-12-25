@@ -117,8 +117,9 @@ serve(async (req) => {
     }
 
     if (existingProfile?.role !== 'admin') {
+      // Without a phone number in the request, keep the one already saved.
       const profileFields = existingProfile
-        ? { first_name, last_name, phone: phone || null, updated_at: new Date().toISOString() }
+        ? { first_name, last_name, ...(phone ? { phone } : {}), updated_at: new Date().toISOString() }
         : {}
       const { data: promoted, error: promotionError } = await supabaseAdmin
         .from('profiles')
