@@ -24,6 +24,7 @@ export default defineConfig({
         forClubs: 'for-clubs.html',
         bikeRaceVolunteers: 'bike-race-volunteers.html',
         bikeRaceVolunteerTimeline: 'bike-race-volunteer-timeline.html',
+        volunteerShiftDescription: 'volunteer-shift-description.html',
       },
     },
   },
