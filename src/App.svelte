@@ -88,6 +88,7 @@
     '/board': load(() => import('./routes/Board.svelte')),
     '/for-clubs': organizerPage,
     '/bike-race-volunteers': organizerPage,
+    '/bike-race-volunteer-timeline': organizerPage,
     '/help': load(() => import('./routes/Help.svelte')),
     '/privacy': load(() => import('./routes/Privacy.svelte')),
     '/kids': load(() => import('./routes/KidsClinic.svelte')),
