@@ -227,13 +227,13 @@
   </div>
 
   <div class="form-group">
-    <label for="domain_id">Domain (Recommended)</label>
+    <label for="domain_id">Team (recommended)</label>
     <select
       id="domain_id"
       bind:value={formData.domain_id}
       disabled={loading}
     >
-      <option value={null}>No domain</option>
+      <option value={null}>No team</option>
       {#each $domains as domain}
         <option value={domain.id}>
           {domain.name}
@@ -243,7 +243,7 @@
         </option>
       {/each}
     </select>
-    <small>Assign to a domain (inherits domain's leader)</small>
+    <small>The role gets the team's leader.</small>
   </div>
 
   <div class="form-group">
@@ -260,7 +260,7 @@
         </option>
       {/each}
     </select>
-    <small>Only use if not assigning to a domain</small>
+    <small>Only use this when the role has no team.</small>
   </div>
 
   <div class="form-actions">

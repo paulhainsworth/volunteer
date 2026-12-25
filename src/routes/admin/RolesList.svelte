@@ -14,15 +14,20 @@ import { getEdgeInvokeErrorMessage } from '../../lib/edgeFunctionError';
 import { push } from 'svelte-spa-router';
 import RoleForm from '../../lib/components/RoleForm.svelte';
 import BulkUpload from '../../lib/components/BulkUpload.svelte';
-import AdminRoleInlineAdd from '../../lib/components/AdminRoleInlineAdd.svelte';
+import ActionsMenu from '../../lib/components/ActionsMenu.svelte';
+import Icon from '../../lib/components/Icon.svelte';
+import AssignLeaderForm from './roles/AssignLeaderForm.svelte';
 import RoleManagementDialogs from './roles/RoleManagementDialogs.svelte';
+import RoleRow from './roles/RoleRow.svelte';
+import TeamDialog from './roles/TeamDialog.svelte';
+import './roles/roles-ui.css';
+import { searchLeaderCandidates } from '../../lib/leaderSearch';
 import { confirmAction, notify } from '../../lib/stores/notifications';
-import { format } from 'date-fns';
 import {
   getCriticalOpenSpots,
-  getCriticalPositionsRequired,
   normalizeCriticalPositionsInput
 } from '../../lib/utils/criticalSpots';
+import { describeStaffing } from '../../lib/utils/staffing';
 import {
   flexibleSentinel,
   isFlexibleTime,
@@ -53,14 +58,6 @@ import {
   let loadingLeaders = false;
   let assigningLeader = false;
   let domainModalError = '';
-  let groupedRoles = [];
-  let leaderFormValues = {};
-  let creatingLeaderFor = null;
-  let leaderAddSuccess = null;
-  let leaderAddSuccessTimeout = null;
-  let leaderSuggestions = {};
-  let leaderSuggestionLoading = {};
-  let leaderSuggestionTimers = {};
   let pendingDomainForNewLeader = null;
   let showAddVolunteerModal = false;
   let addVolunteerForm = {
@@ -78,6 +75,25 @@ import {
   let returnToPath = '';
   let returnDomainId = '';
   let roleDialogs;
+
+  const NO_TEAM = 'no-team';
+  const roleFilters = [
+    { id: 'all', label: 'All' },
+    { id: 'needs-people', label: 'Needs people' },
+    { id: 'critical', label: 'Critical' },
+    { id: 'no-leader', label: 'No leader' }
+  ];
+  let roleFilter = 'all';
+  let query = '';
+  /** Team ids that are open. */
+  let openTeams = new Set();
+  /** While a search or filter opens every matching team, the ones closed by hand. */
+  let closedMatches = new Set();
+  /** Roles just changed, kept on screen even if they no longer match the filter. */
+  let changedRoles = new Set();
+  let assigningLeaderTo = null;
+  /** The team in the create or edit dialog; { team: null } creates one. */
+  let teamDialog = null;
 
   onMount(async () => {
     const a = await auth.ensureAdminRouteReady();
@@ -120,7 +136,10 @@ import {
       try {
         await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
         affiliations.fetchAffiliations().catch(() => {});
-        if ($roles.some((role) => role.id === requestedRoster)) {
+        openTeams = teamsOpenAtFirst();
+        const requestedRole = $roles.find((role) => role.id === requestedRoster);
+        if (requestedRole) {
+          openTeams = new Set([...openTeams, requestedRole.domain?.id ?? NO_TEAM]);
           const loadingRoster = toggleRoleExpansion(requestedRoster);
           loading = false;
           await tick();
@@ -173,23 +192,26 @@ import {
 
       if (fetchError) throw fetchError;
 
-      roleVolunteers[roleId] = data || [];
-      roleVolunteers = { ...roleVolunteers }; // Trigger reactivity
+      roleVolunteers = { ...roleVolunteers, [roleId]: data || [] };
     } catch (err) {
       console.error('Error fetching volunteers:', err);
-      error = 'Failed to load volunteers: ' + err.message;
+      roleVolunteers = { ...roleVolunteers, [roleId]: null };
     }
   }
 
-  async function handleRoleVolunteerAdded(roleId) {
+  function reloadVolunteers(roleId) {
+    const { [roleId]: _failed, ...loaded } = roleVolunteers;
+    roleVolunteers = loaded;
+    return fetchRoleVolunteers(roleId);
+  }
+
+  async function refreshRole(roleId) {
+    keepVisible(roleId);
     try {
-      await Promise.all([
-        roles.fetchRoles(),
-        fetchRoleVolunteers(roleId)
-      ]);
-    } catch (refreshError) {
-      console.error('Failed to refresh roles after inline add:', refreshError);
-      error = refreshError.message || 'Volunteer was added, but the role list did not refresh automatically.';
+      await Promise.all([roles.fetchRoles(), fetchRoleVolunteers(roleId)]);
+    } catch (err) {
+      console.error('Failed to refresh roles after a roster change:', err);
+      error = err.message || 'The volunteer was saved, but the list did not refresh. Reload the page.';
     }
   }
 
@@ -200,6 +222,7 @@ import {
       // Expand all roles
       const allRoleIds = $roles.map(r => r.id);
       expandedRoles = new Set(allRoleIds);
+      openTeams = new Set(teams.map((team) => team.id));
       
       // Fetch volunteers for all roles that haven't been loaded yet
       const fetchPromises = allRoleIds
@@ -208,8 +231,8 @@ import {
       
       await Promise.all(fetchPromises);
     } else {
-      // Collapse all roles
       expandedRoles = new Set();
+      openTeams = teamsOpenAtFirst();
     }
   }
 
@@ -444,28 +467,25 @@ import {
     }
   }
 
-  async function toggleFeatured(role) {
-    try {
-      await roles.updateRole(role.id, { featured: !role.featured });
-    } catch (err) {
-      error = err.message;
-    }
+  async function saveFeatured(role, featured) {
+    await roles.updateRole(role.id, { featured });
   }
 
-  async function updateCriticalPositionsRequired(role, value) {
-    const nextValue = normalizeCriticalPositionsInput(value, role.positions_total);
-    const currentValue = getCriticalPositionsRequired(role);
+  async function saveCriticalPositions(role, count) {
+    keepVisible(role.id);
+    await roles.updateRole(role.id, { critical_positions_required: count, critical: count > 0 });
+  }
 
-    if (nextValue === currentValue) return;
-
-    try {
-      await roles.updateRole(role.id, {
-        critical_positions_required: nextValue,
-        critical: nextValue > 0
-      });
-    } catch (err) {
-      error = err.message;
-    }
+  /** Move a role to another team, or to no team, and keep it open where it lands. */
+  async function moveRole(role, teamId) {
+    await roles.updateRole(role.id, { domain_id: teamId });
+    keepVisible(role.id);
+    openTeams = new Set([...openTeams, teamId ?? NO_TEAM]);
+    await refreshTeams();
+    await tick();
+    document.getElementById(`role-team-${role.id}`)?.focus();
+    const team = $domains.find((candidate) => candidate.id === teamId);
+    notify(team ? `Moved ${role.name} to ${team.name}.` : `${role.name} no longer has a team.`);
   }
 
   function exportToCSV() {
@@ -594,228 +614,188 @@ import {
     return user.email || 'Unnamed user';
   }
 
-  function groupRolesList(rolesList) {
-    const domainMap = new Map();
-
-    rolesList.forEach(role => {
-      const domainId = role.domain?.id || 'no-domain';
-      if (!domainMap.has(domainId)) {
-        domainMap.set(domainId, {
-          id: domainId,
-          name: role.domain?.name || 'No Domain',
-          leader: role.domain?.leader || null,
-          domain: role.domain || null,
-          roles: []
-        });
+  /** Every team with its roles, by name. Roles without a team come last. Finished roles follow the rest. */
+  function buildTeams(rolesList, domainList) {
+    const byId = new Map(domainList.map((domain) => [domain.id, { id: domain.id, domain, roles: [] }]));
+    const withoutTeam = { id: NO_TEAM, domain: null, roles: [] };
+    for (const role of rolesList) {
+      if (role.domain && !byId.has(role.domain.id)) {
+        byId.set(role.domain.id, { id: role.domain.id, domain: role.domain, roles: [] });
       }
-
-      domainMap.get(domainId).roles.push(role);
+      (byId.get(role.domain?.id) ?? withoutTeam).roles.push(role);
+    }
+    return [...byId.values(), ...(withoutTeam.roles.length ? [withoutTeam] : [])].map(({ id, domain, roles: teamRoles }) => {
+      const staffed = teamRoles.map((role) => ({ role, staffing: describeStaffing(role) }));
+      const remaining = staffed.filter(({ staffing }) => !staffing.ended);
+      return {
+        id,
+        domain,
+        name: domain?.name ?? 'No team',
+        leader: domain?.leader ?? null,
+        roles: [...remaining, ...staffed.filter(({ staffing }) => staffing.ended)].map(({ role }) => role),
+        remaining: remaining.length,
+        open: remaining.reduce((sum, { staffing }) => sum + staffing.open, 0),
+        critical: remaining.reduce((sum, { role }) => sum + getCriticalOpenSpots(role), 0),
+      };
     });
-
-    return Array.from(domainMap.values());
   }
 
-  $: groupedRoles = groupRolesList($roles);
+  $: teams = buildTeams($roles, $domains);
+  $: teamChoices = teams.filter((team) => team.domain).map(({ id, name }) => ({ id, name }));
+  $: openSpots = teams.reduce((sum, team) => sum + team.open, 0);
+  $: criticalSpots = teams.reduce((sum, team) => sum + team.critical, 0);
+  $: remainingRoles = teams.reduce((sum, team) => sum + team.remaining, 0);
+  $: opensMatches = query.trim() !== '' || roleFilter === 'needs-people' || roleFilter === 'critical';
+  $: shownTeams = teams
+    .map((team) => ({ ...team, matches: matchingRoles(team, query, roleFilter, changedRoles) }))
+    .filter((team) => team.matches.length > 0 || (team.roles.length === 0 && matchesEmptyTeam(team, query, roleFilter)));
 
-  function setLeaderForm(domainId, updates) {
-    const existing = leaderFormValues[domainId] || {
-      first_name: '',
-      last_name: '',
-      email: '',
-      error: '',
-      success: ''
-    };
-
-    leaderFormValues = {
-      ...leaderFormValues,
-      [domainId]: {
-        ...existing,
-        ...updates
-      }
-    };
+  /** Teams missing critical people start open, and so does the only team. */
+  function teamsOpenAtFirst() {
+    const all = buildTeams($roles, $domains);
+    return new Set(all.filter((team) => team.critical > 0 || all.length === 1).map((team) => team.id));
   }
 
-  function handleLeaderFormInput(domainId, field, value) {
-    const existing = leaderFormValues[domainId] || {};
-    const updatedForm = { ...existing, [field]: value };
-    setLeaderForm(domainId, { [field]: value });
-    scheduleLeaderSuggestions(domainId, updatedForm);
+  function fullName(person) {
+    return [person?.first_name, person?.last_name].filter(Boolean).join(' ');
   }
 
-  function scheduleLeaderSuggestions(domainId, formSnapshot) {
-    if (leaderSuggestionTimers[domainId]) clearTimeout(leaderSuggestionTimers[domainId]);
-    const form = formSnapshot ?? leaderFormValues[domainId] ?? {};
-    const email = (form.email || '').trim();
-    const first = (form.first_name || '').trim();
-    const last = (form.last_name || '').trim();
-    if (!email && first.length < 2 && last.length < 2) {
-      leaderSuggestions = { ...leaderSuggestions, [domainId]: [] };
-      leaderSuggestionLoading = { ...leaderSuggestionLoading, [domainId]: false };
+  function matchesQuery(text, search) {
+    return text.toLowerCase().includes(search.trim().toLowerCase());
+  }
+
+  function matchingRoles(team, search, filter, kept) {
+    return team.roles.filter((role) => {
+      if (kept.has(role.id)) return true;
+      if (!matchesQuery([role.name, team.name, fullName(team.leader), fullName(role.direct_leader)].join(' '), search)) return false;
+      const { ended, needsPeople } = describeStaffing(role);
+      if (filter === 'needs-people') return needsPeople;
+      if (filter === 'critical') return !ended && getCriticalOpenSpots(role) > 0;
+      if (filter === 'no-leader') return !team.leader && !role.direct_leader;
+      return true;
+    });
+  }
+
+  function matchesEmptyTeam(team, search, filter) {
+    if (!matchesQuery(`${team.name} ${fullName(team.leader)}`, search)) return false;
+    return filter === 'all' || (filter === 'no-leader' && !team.leader);
+  }
+
+  function keepVisible(roleId) {
+    changedRoles = new Set([...changedRoles, roleId]);
+  }
+
+  function resetMatches() {
+    closedMatches = new Set();
+    changedRoles = new Set();
+  }
+
+  function setFilter(id) {
+    roleFilter = id;
+    resetMatches();
+  }
+
+  function setQuery(value) {
+    query = value;
+    resetMatches();
+  }
+
+  function toggled(set, id) {
+    const next = new Set(set);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  }
+
+  function toggleTeam(teamId) {
+    if (opensMatches) closedMatches = toggled(closedMatches, teamId);
+    else openTeams = toggled(openTeams, teamId);
+  }
+
+  function describeTeam(team) {
+    const count = `${team.roles.length} ${team.roles.length === 1 ? 'role' : 'roles'}`;
+    if (!team.domain) return count;
+    return `${team.leader ? `Led by ${fullName(team.leader)}` : 'No leader yet'} · ${count}`;
+  }
+
+  function teamStatus(team) {
+    if (team.roles.length === 0) return '';
+    if (team.remaining === 0) return 'Finished';
+    return team.open === 0 ? 'All filled' : `${team.open} ${team.open === 1 ? 'spot' : 'spots'} open`;
+  }
+
+  function teamActions(team) {
+    const emailVolunteers = { label: 'Email volunteers', onSelect: () => roleDialogs.openEmailModal(team) };
+    if (!team.domain) return [emailVolunteers];
+    const { leader } = team;
+    return [
+      emailVolunteers,
+      ...(leader?.email ? [{ label: `Email ${fullName(leader)}`, href: `mailto:${leader.email}` }] : []),
+      ...(leader?.phone ? [{ label: `Call ${fullName(leader)}`, href: `tel:${leader.phone}` }] : []),
+      { label: 'Add role', href: `#/admin/roles/new?domainId=${encodeURIComponent(team.id)}` },
+      leader
+        ? { label: 'Change leader', onSelect: () => openDomainLeaderModal(team.domain) }
+        : { label: 'Assign leader', onSelect: () => (assigningLeaderTo = team.id) },
+      { label: 'Edit team', onSelect: () => (teamDialog = { team: team.domain }) },
+      { label: 'Delete team', danger: true, onSelect: () => deleteTeam(team) },
+    ];
+  }
+
+  $: pageActions = [
+    { label: 'Create team', onSelect: () => (teamDialog = { team: null }) },
+    { label: 'Bulk upload', onSelect: showBulkUploadDialog },
+    { label: 'Export CSV', onSelect: exportToCSV },
+    { label: showAllVolunteers ? 'Hide all volunteers' : 'Show all volunteers', onSelect: toggleAllVolunteers },
+  ];
+
+  async function focusTeam(teamId) {
+    await tick();
+    document.getElementById(`team-toggle-${teamId}`)?.focus();
+  }
+
+  async function saveTeam(fields) {
+    const { team } = teamDialog;
+    const saved = team
+      ? await domains.updateDomain(team.id, fields)
+      : await domains.createDomain({ ...fields, leader_id: null });
+    teamDialog = null;
+    notify(team ? `Saved ${fields.name}.` : `Created ${fields.name}.`);
+    if (!team) {
+      setFilter('all');
+      setQuery('');
+      openTeams = new Set([...openTeams, saved.id]);
+    }
+    await refreshTeams();
+    focusTeam(saved.id);
+  }
+
+  /** Reload roles and teams after a team changed. The change itself is already saved. */
+  async function refreshTeams() {
+    try {
+      await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
+    } catch (err) {
+      console.error('Failed to refresh teams:', err);
+      error = err.message || 'The change was saved, but the list did not refresh. Reload the page.';
+    }
+  }
+
+  async function deleteTeam(team) {
+    if (team.roles.length > 0) {
+      const count = team.roles.length === 1 ? 'its role' : `its ${team.roles.length} roles`;
+      notify(`${team.name} still has roles. Move ${count} to another team, then delete it.`, { tone: 'error' });
       return;
     }
-    leaderSuggestionLoading = { ...leaderSuggestionLoading, [domainId]: true };
-    leaderSuggestionTimers[domainId] = setTimeout(() => fetchLeaderSuggestions(domainId, formSnapshot), 300);
-  }
-
-  async function fetchLeaderSuggestions(domainId, formSnapshot) {
-    leaderSuggestionTimers[domainId] = null;
-    const form = formSnapshot ?? leaderFormValues[domainId] ?? {};
+    const confirmed = await confirmAction({
+      title: `Delete ${team.name}?`,
+      message: 'This action cannot be undone.',
+      confirmLabel: 'Delete team'
+    });
+    if (!confirmed) return;
     try {
-      const email = (form.email || '').trim();
-      const first = (form.first_name || '').trim().replace(/[,%]/g, '');
-      const last = (form.last_name || '').trim().replace(/[,%]/g, '');
-
-      let profilesQuery = supabase
-        .from('profiles')
-        .select('id, first_name, last_name, email, phone, role')
-        .in('role', ['volunteer', 'volunteer_leader', 'admin'])
-        .limit(5)
-        .order('first_name');
-      if (email && email.includes('@')) {
-        profilesQuery = profilesQuery.ilike('email', `%${email}%`);
-      } else if (first || last) {
-        const filters = [];
-        if (first) {
-          filters.push(`first_name.ilike.%${first}%`);
-          filters.push(`last_name.ilike.%${first}%`);
-        }
-        if (last) {
-          filters.push(`first_name.ilike.%${last}%`);
-          filters.push(`last_name.ilike.%${last}%`);
-        }
-        if (first && last) filters.push(`and(first_name.ilike.%${first}%,last_name.ilike.%${last}%)`);
-        if (filters.length) profilesQuery = profilesQuery.or(filters.join(','));
-      }
-
-      let contactsQuery = supabase
-        .from('volunteer_contacts')
-        .select('id, first_name, last_name, email, phone')
-        .is('profile_id', null)
-        .limit(5);
-      if (email && email.includes('@')) {
-        contactsQuery = contactsQuery.ilike('email', `%${email}%`);
-      } else if (first || last) {
-        const filters = [];
-        if (first) {
-          filters.push(`first_name.ilike.%${first}%`);
-          filters.push(`last_name.ilike.%${last}%`);
-        }
-        if (last) {
-          filters.push(`first_name.ilike.%${last}%`);
-          filters.push(`last_name.ilike.%${last}%`);
-        }
-        if (first && last) filters.push(`and(first_name.ilike.%${first}%,last_name.ilike.%${last}%)`);
-        if (filters.length) contactsQuery = contactsQuery.or(filters.join(','));
-      } else {
-        contactsQuery = contactsQuery.limit(0);
-      }
-
-      const [profilesRes, contactsRes] = await Promise.all([
-        profilesQuery,
-        email || first || last ? contactsQuery : { data: [] }
-      ]);
-      const profiles = (profilesRes.data || []).filter((p) => p.email).map((p) => ({ ...p, source: 'profile' }));
-      const contacts = (contactsRes.data || []).filter((c) => c.email).map((c) => ({ ...c, source: 'contact' }));
-      const byEmail = new Map();
-      for (const p of profiles) byEmail.set((p.email || '').toLowerCase(), p);
-      for (const c of contacts) {
-        const key = (c.email || '').toLowerCase();
-        if (!byEmail.has(key)) byEmail.set(key, c);
-      }
-      leaderSuggestions = { ...leaderSuggestions, [domainId]: Array.from(byEmail.values()).slice(0, 8) };
+      await domains.deleteDomain(team.id);
+      notify(`Deleted ${team.name}.`);
     } catch (err) {
-      console.error('Leader suggestions error:', err);
-      leaderSuggestions = { ...leaderSuggestions, [domainId]: [] };
-    } finally {
-      leaderSuggestionLoading = { ...leaderSuggestionLoading, [domainId]: false };
+      notify(err.message, { tone: 'error' });
     }
-  }
-
-  function applyLeaderSuggestion(domainId, person) {
-    setLeaderForm(domainId, {
-      first_name: person.first_name || '',
-      last_name: person.last_name || '',
-      email: person.email || '',
-      phone: person.phone || (leaderFormValues[domainId] || {}).phone || ''
-    });
-    leaderSuggestions = { ...leaderSuggestions, [domainId]: [] };
-  }
-
-  async function createLeaderAccount({ first_name, last_name, email, phone = null }) {
-    // Check if user already exists (signUp returns fake user when email exists + confirmations on)
-    const { data: existingProfile } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('email', email)
-      .maybeSingle();
-
-    if (existingProfile) {
-      await supabase
-        .from('profiles')
-        .update({
-          first_name,
-          last_name,
-          phone,
-          role: 'volunteer_leader'
-        })
-        .eq('id', existingProfile.id);
-      return existingProfile.id;
-    }
-
-    const tempPassword = Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12);
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password: tempPassword,
-      options: {
-        data: {
-          first_name,
-          last_name,
-          role: 'volunteer_leader'
-        },
-        emailRedirectTo: `${window.location.origin}/#/volunteer`
-      }
-    });
-
-    if (authError) throw authError;
-    if (!authData?.user?.id) {
-      throw new Error('User creation failed.');
-    }
-
-    const userId = authData.user.id;
-
-    // Wait for handle_new_user trigger to create profile
-    let profileReady = false;
-    for (let i = 0; i < 10; i++) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('id', userId)
-        .maybeSingle();
-      if (profile) {
-        profileReady = true;
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 300));
-    }
-    if (!profileReady) {
-      throw new Error('Profile creation is taking longer than expected. Please try again in a moment.');
-    }
-
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update({
-        first_name,
-        last_name,
-        phone,
-        role: 'volunteer_leader'
-      })
-      .eq('id', userId);
-
-    if (profileError) {
-      console.warn('Profile update warning:', profileError.message);
-    }
-
-    return userId;
   }
 
   async function sendLeaderInviteEmail({ email, first_name, domainName }) {
@@ -823,7 +803,7 @@ import {
       const loginUrl = escapeHtml(`${window.location.origin}/#/auth/login`);
       const domain = escapeHtml(domainName);
 
-      await supabase.functions.invoke('send-email', {
+      const { data, error: sendError } = await supabase.functions.invoke('send-email', {
         body: {
           to: email,
           subject: `You're now the volunteer leader for ${domainName}`,
@@ -843,6 +823,7 @@ import {
           `
         }
       });
+      if (sendError || data?.error) throw new Error(data?.error || sendError.message);
     } catch (err) {
       console.error('Failed to send leader invite email:', err);
       throw new Error('Leader assigned, but the notification email could not be sent. Please contact them manually.');
@@ -894,68 +875,7 @@ import {
   async function fetchAddVolunteerSuggestions() {
     addVolunteerSuggestionTimer = null;
     try {
-      const email = (addVolunteerForm.email || '').trim();
-      const first = (addVolunteerForm.first_name || '').trim().replace(/[,%]/g, '');
-      const last = (addVolunteerForm.last_name || '').trim().replace(/[,%]/g, '');
-
-      let profilesQuery = supabase
-        .from('profiles')
-        .select('id, first_name, last_name, email, phone, role')
-        .in('role', ['volunteer', 'volunteer_leader', 'admin'])
-        .limit(5)
-        .order('first_name');
-      if (email && email.includes('@')) {
-        profilesQuery = profilesQuery.ilike('email', `%${email}%`);
-      } else if (first || last) {
-        const filters = [];
-        if (first) {
-          filters.push(`first_name.ilike.%${first}%`);
-          filters.push(`last_name.ilike.%${first}%`);
-        }
-        if (last) {
-          filters.push(`first_name.ilike.%${last}%`);
-          filters.push(`last_name.ilike.%${last}%`);
-        }
-        if (first && last) filters.push(`and(first_name.ilike.%${first}%,last_name.ilike.%${last}%)`);
-        if (filters.length) profilesQuery = profilesQuery.or(filters.join(','));
-      }
-
-      let contactsQuery = supabase
-        .from('volunteer_contacts')
-        .select('id, first_name, last_name, email, phone')
-        .is('profile_id', null)
-        .limit(5);
-      if (email && email.includes('@')) {
-        contactsQuery = contactsQuery.ilike('email', `%${email}%`);
-      } else if (first || last) {
-        const filters = [];
-        if (first) {
-          filters.push(`first_name.ilike.%${first}%`);
-          filters.push(`last_name.ilike.%${last}%`);
-        }
-        if (last) {
-          filters.push(`first_name.ilike.%${last}%`);
-          filters.push(`last_name.ilike.%${last}%`);
-        }
-        if (first && last) filters.push(`and(first_name.ilike.%${first}%,last_name.ilike.%${last}%)`);
-        if (filters.length) contactsQuery = contactsQuery.or(filters.join(','));
-      } else {
-        contactsQuery = contactsQuery.limit(0);
-      }
-
-      const [profilesRes, contactsRes] = await Promise.all([
-        profilesQuery,
-        email || first || last ? contactsQuery : { data: [] }
-      ]);
-      const profiles = (profilesRes.data || []).filter((p) => p.email).map((p) => ({ ...p, source: 'profile' }));
-      const contacts = (contactsRes.data || []).filter((c) => c.email).map((c) => ({ ...c, source: 'contact' }));
-      const byEmail = new Map();
-      for (const p of profiles) byEmail.set((p.email || '').toLowerCase(), p);
-      for (const c of contacts) {
-        const key = (c.email || '').toLowerCase();
-        if (!byEmail.has(key)) byEmail.set(key, c);
-      }
-      addVolunteerSuggestions = Array.from(byEmail.values()).slice(0, 8);
+      addVolunteerSuggestions = await searchLeaderCandidates(addVolunteerForm);
     } catch (err) {
       console.error('Add leader suggestions error:', err);
       addVolunteerSuggestions = [];
@@ -974,9 +894,36 @@ import {
     addVolunteerSuggestions = [];
   }
 
+  /** Give a team a new leader (their account is created if needed) and email the invitation. */
+  async function createTeamLeader(team, details) {
+    const { data, error: invokeError } = await supabase.functions.invoke('create-leader', {
+      body: { domainId: team.id, ...details }
+    });
+    if (invokeError || data?.error) throw new Error(await getEdgeInvokeErrorMessage(data, invokeError, 'Failed to create leader'));
+    if (!data?.userId) throw new Error('No user ID returned');
+
+    // The person may be new or have a new role, so the leader list loads again when next needed.
+    availableLeaders = [];
+    await refreshTeams();
+
+    const name = fullName(details);
+    sendLeaderInviteEmail({ email: details.email, first_name: details.first_name, domainName: team.name })
+      .then(() => notify(`${name} now leads ${team.name}. We emailed the invitation to ${details.email}.`))
+      .catch((emailErr) => {
+        console.error('Leader invite email failed:', emailErr);
+        notify(`${name} now leads ${team.name}, but we couldn’t send the invitation. Please contact ${details.email} yourself.`, { tone: 'error' });
+      });
+  }
+
+  async function assignFirstLeader(team, details) {
+    await createTeamLeader(team.domain, details);
+    assigningLeaderTo = null;
+    focusTeam(team.id);
+  }
+
   async function createVolunteerLeader() {
     if (!pendingDomainForNewLeader) {
-      addVolunteerError = 'No domain selected.';
+      addVolunteerError = 'No team selected.';
       return;
     }
 
@@ -988,63 +935,15 @@ import {
     addingVolunteer = true;
     addVolunteerError = '';
 
-    const domainId = pendingDomainForNewLeader.id;
-    const domainName = pendingDomainForNewLeader.name;
-    const newLeaderDetails = {
-      first_name: addVolunteerForm.first_name.trim(),
-      last_name: addVolunteerForm.last_name.trim(),
-      email: addVolunteerForm.email.trim(),
-      phone: addVolunteerForm.phone?.trim() || null
-    };
-
     try {
-      const { data, error } = await supabase.functions.invoke('create-leader', {
-        body: {
-          domainId,
-          first_name: newLeaderDetails.first_name,
-          last_name: newLeaderDetails.last_name,
-          email: newLeaderDetails.email,
-          phone: newLeaderDetails.phone
-        }
+      await createTeamLeader(pendingDomainForNewLeader, {
+        first_name: addVolunteerForm.first_name.trim(),
+        last_name: addVolunteerForm.last_name.trim(),
+        email: addVolunteerForm.email.trim(),
+        phone: addVolunteerForm.phone?.trim() || null
       });
-      if (error || data?.error) throw new Error(await getEdgeInvokeErrorMessage(data, error, 'Failed to create leader'));
-      const userId = data?.userId;
-      if (!userId) throw new Error('No user ID returned');
-
-      await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
-
-      availableLeaders = [...availableLeaders, {
-        id: userId,
-        ...newLeaderDetails
-      }].sort((a, b) => {
-        const nameA = `${a.first_name || ''} ${a.last_name || ''}`.trim().toLowerCase();
-        const nameB = `${b.first_name || ''} ${b.last_name || ''}`.trim().toLowerCase();
-        return nameA.localeCompare(nameB);
-      });
-
-      selectedLeaderId = userId;
-
-      showAddVolunteerModal = false;
-      addVolunteerForm = {
-        email: '',
-        first_name: '',
-        last_name: '',
-        phone: ''
-      };
-      pendingDomainForNewLeader = null;
-
-      notify(`${newLeaderDetails.first_name} ${newLeaderDetails.last_name} is now the volunteer leader for ${domainName}.`);
-
-      sendLeaderInviteEmail({
-        email: newLeaderDetails.email,
-        first_name: newLeaderDetails.first_name,
-        domainName
-      }).then(() => {
-        console.info(`Invite email sent to ${newLeaderDetails.email}`);
-      }).catch(emailErr => {
-        console.error('Leader invite email failed:', emailErr);
-        notify(`Leader created, but we couldn't send the invite email automatically. Please contact ${newLeaderDetails.email} manually.`, { tone: 'error' });
-      });
+      closeAddVolunteerModal();
+      closeDomainLeaderModal();
     } catch (err) {
       console.error('Create volunteer leader error:', err);
       addVolunteerError = 'Failed to create volunteer: ' + err.message;
@@ -1052,95 +951,9 @@ import {
       addingVolunteer = false;
     }
   }
-
-  async function handleInlineLeaderSubmit(domain) {
-    const form = leaderFormValues[domain.id] || {};
-    const firstName = form.first_name?.trim() || '';
-    const lastName = form.last_name?.trim() || '';
-    const email = form.email?.trim() || '';
-    const phone = form.phone?.trim() || null;
-
-    if (!firstName || !lastName || !email) {
-      setLeaderForm(domain.id, { error: 'First name, last name, and email are required.' });
-      return;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      setLeaderForm(domain.id, { error: 'Please enter a valid email address.' });
-      return;
-    }
-
-    creatingLeaderFor = domain.id;
-    setLeaderForm(domain.id, { error: '', success: '' });
-
-    try {
-      const { data, error } = await supabase.functions.invoke('create-leader', {
-        body: { domainId: domain.id, first_name: firstName, last_name: lastName, email, phone }
-      });
-      if (error || data?.error) throw new Error(await getEdgeInvokeErrorMessage(data, error, 'Failed to create leader'));
-      const userId = data?.userId;
-      if (!userId) throw new Error('No user ID returned');
-
-      await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
-
-      availableLeaders = [...availableLeaders, {
-        id: userId,
-        first_name: firstName,
-        last_name: lastName,
-        email,
-        phone: null
-      }].sort((a, b) => {
-        const nameA = `${a.first_name || ''} ${a.last_name || ''}`.trim().toLowerCase();
-        const nameB = `${b.first_name || ''} ${b.last_name || ''}`.trim().toLowerCase();
-        return nameA.localeCompare(nameB);
-      });
-
-      setLeaderForm(domain.id, {
-        first_name: '',
-        last_name: '',
-        email: '',
-        error: ''
-      });
-
-      sendLeaderInviteEmail({
-        email,
-        first_name: firstName,
-        domainName: domain.name
-      }).then(() => {
-        console.info(`Invite email sent to ${email}`);
-        leaderAddSuccess = { domainName: domain.name, leaderName: `${firstName} ${lastName}`.trim(), email };
-        if (leaderAddSuccessTimeout) clearTimeout(leaderAddSuccessTimeout);
-        leaderAddSuccessTimeout = setTimeout(() => {
-          leaderAddSuccess = null;
-          leaderAddSuccessTimeout = null;
-        }, 6000);
-      }).catch(emailErr => {
-        console.error('Email invite error:', emailErr);
-        leaderAddSuccess = { domainName: domain.name, leaderName: `${firstName} ${lastName}`.trim(), email, emailFailed: true };
-        if (leaderAddSuccessTimeout) clearTimeout(leaderAddSuccessTimeout);
-        leaderAddSuccessTimeout = setTimeout(() => {
-          leaderAddSuccess = null;
-          leaderAddSuccessTimeout = null;
-        }, 8000);
-      });
-    } catch (err) {
-      console.error('Inline leader creation error:', err);
-      setLeaderForm(domain.id, { error: err.message || 'Failed to create leader.' });
-    } finally {
-      creatingLeaderFor = null;
-    }
-  }
-
-  function handleLeaderFormKeydown(event, domain) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      handleInlineLeaderSubmit(domain);
-    }
-  }
 </script>
 
-<div class="roles-page">
+<div>
   {#if showBulkUpload}
     <div class="form-container">
       <BulkUpload
@@ -1153,7 +966,7 @@ import {
       <h1>{editingRole ? 'Edit Role' : 'Create New Role'}</h1>
       
       {#if error}
-        <div class="alert alert-error">{error}</div>
+        <div class="roles-ui"><div class="alert alert-error" role="alert">{error}</div></div>
       {/if}
 
       {#key editingRole?.id}
@@ -1166,7 +979,7 @@ import {
         />
       {/key}
       {#if editingRole}
-        <div class="form-actions form-actions--edit-footer">
+        <div class="form-footer roles-ui">
           <button
             type="button"
             class="btn btn-secondary"
@@ -1187,355 +1000,127 @@ import {
       {/if}
     </div>
   {:else}
-    <div class="header">
-      <div>
-        <h1>Volunteer Roles</h1>
-        <p>Manage all volunteer opportunities</p>
+    <div class="roles-list roles-ui">
+      <div class="header">
+        <div>
+          <h1>Roles</h1>
+          {#if !loading && $roles.length > 0}
+            <p class="summary">
+              {#if remainingRoles === 0}
+                <strong>All roles are finished.</strong>
+              {:else}
+                <strong>{openSpots === 0 ? 'Every spot is filled.' : `${openSpots} ${openSpots === 1 ? 'spot' : 'spots'} still open${criticalSpots > 0 ? `, ${criticalSpots} critical` : ''}.`}</strong>
+              {/if}
+              {$roles.length} {$roles.length === 1 ? 'role' : 'roles'} in {teamChoices.length} {teamChoices.length === 1 ? 'team' : 'teams'}.
+            </p>
+          {/if}
+        </div>
+        <div class="header-actions">
+          <a href="#/admin/roles/new" class="btn btn-primary"><Icon name="plus" />Create role</a>
+          <ActionsMenu text="More" items={pageActions} />
+        </div>
       </div>
-      
-      <div class="header-actions">
-        <button class="btn btn-secondary" on:click={toggleAllVolunteers}>
-          {showAllVolunteers ? '📋 Hide All Volunteers' : '📋 Show All Volunteers'}
-        </button>
-        <button class="btn btn-secondary" on:click={exportToCSV}>
-          Export CSV
-        </button>
-        <button class="btn btn-info" on:click={showBulkUploadDialog}>
-          📤 Bulk Upload
-        </button>
-        <a href="#/admin/roles/new" class="btn btn-primary">+ Create Role</a>
-      </div>
-    </div>
 
-    {#if error}
-      <div class="alert alert-error">{error}</div>
-    {/if}
+      {#if error}
+        <div class="alert alert-error" role="alert">{error}</div>
+      {/if}
 
-    {#if loading}
-      <div class="loading">Loading roles...</div>
-    {:else if $roles.length === 0}
-      <div class="empty">
-        <h2>No roles yet</h2>
-        <p>Create your first volunteer role to get started</p>
-        <a href="#/admin/roles/new" class="btn btn-primary">Create Role</a>
-      </div>
-    {:else}
-      <div class="roles-table">
-        <section class="leaders-summary">
-          <div class="leaders-summary-header">
-            <div>
-              <h2>Volunteer Leaders</h2>
-              <p>Review domain assignments and contact information</p>
-            </div>
+      {#if loading}
+        <div class="loading">Loading roles...</div>
+      {:else if teams.length === 0}
+        <div class="empty">
+          <h2>No roles yet</h2>
+          <p>Create your first role, or upload a CSV from the More menu.</p>
+        </div>
+      {:else}
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="Search roles, teams or leaders"
+            aria-label="Search roles, teams or leaders"
+            value={query}
+            on:input={(event) => setQuery(event.currentTarget.value)}
+          />
+          <div class="filters" role="group" aria-label="Show roles">
+            {#each roleFilters as filter (filter.id)}
+              <button type="button" aria-pressed={roleFilter === filter.id} on:click={() => setFilter(filter.id)}>{filter.label}</button>
+            {/each}
           </div>
+        </div>
 
-          {#if leaderAddSuccess}
-            <div class="leader-add-success-banner" class:leader-add-success-banner--warn={leaderAddSuccess.emailFailed} role="status">
-              <span>
-                {#if leaderAddSuccess.emailFailed}
-                  Leader added. Email could not be sent to {leaderAddSuccess.email}. Please contact them manually.
-                {:else}
-                  Email sent to {leaderAddSuccess.email} for {leaderAddSuccess.domainName}.
-                {/if}
-              </span>
-              <button type="button" class="leader-add-success-dismiss" on:click={() => { leaderAddSuccess = null; if (leaderAddSuccessTimeout) clearTimeout(leaderAddSuccessTimeout); leaderAddSuccessTimeout = null; }} aria-label="Dismiss">×</button>
-            </div>
-          {/if}
+        {#if shownTeams.length === 0}
+          <p class="no-match" role="status">No roles match. Try another search or filter.</p>
+        {/if}
 
-          {#if $domains.length === 0}
-            <div class="empty-state">No domains configured yet.</div>
-          {:else}
-            <div class="leaders-table-wrapper">
-              <table class="leaders-table">
-                <thead>
-                  <tr>
-                    <th>Domain</th>
-                    <th>Leader</th>
-                    <th>Contact</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each $domains as domain (domain.id)}
-                    {@const form = leaderFormValues[domain.id] || {
-                      first_name: '',
-                      last_name: '',
-                      email: '',
-                      error: '',
-                      success: ''
-                    }}
-                    {@const isCreating = creatingLeaderFor === domain.id}
-                    <tr>
-                      <td>
-                        <strong>{domain.name}</strong>
-                      </td>
-                      <td>
-                        {#if domain.leader}
-                          {domain.leader.first_name} {domain.leader.last_name}
-                        {:else}
-                          <div class="inline-leader-inputs">
-                            <input
-                              class="input-sm"
-                              type="text"
-                              placeholder="First name"
-                              value={form.first_name}
-                              on:input={(e) => handleLeaderFormInput(domain.id, 'first_name', /** @type {HTMLInputElement} */ (e.currentTarget).value)}
-                              on:keydown={(e) => handleLeaderFormKeydown(e, domain)}
-                              disabled={isCreating}
-                            />
-                            <input
-                              class="input-sm"
-                              type="text"
-                              placeholder="Last name"
-                              value={form.last_name}
-                              on:input={(e) => handleLeaderFormInput(domain.id, 'last_name', /** @type {HTMLInputElement} */ (e.currentTarget).value)}
-                              on:keydown={(e) => handleLeaderFormKeydown(e, domain)}
-                              disabled={isCreating}
-                            />
-                          </div>
-                          {#if leaderSuggestionLoading[domain.id]}
-                            <div class="leader-suggestions leader-suggestions--loading">Searching…</div>
-                          {:else if leaderSuggestions[domain.id]?.length}
-                            <div class="leader-suggestions">
-                              {#each leaderSuggestions[domain.id] as person (person.id)}
-                                <button
-                                  type="button"
-                                  class="leader-suggestion-chip"
-                                  on:click={() => applyLeaderSuggestion(domain.id, person)}
-                                >
-                                  <span class="name">{person.first_name || ''} {person.last_name || ''}</span>
-                                  <span class="email">{person.email}</span>
-                                  {#if person.source === 'contact'}
-                                    <span class="badge">Past volunteer</span>
-                                  {/if}
-                                </button>
-                              {/each}
-                            </div>
-                          {/if}
-                        {/if}
-                      </td>
-                      <td>
-                        {#if domain.leader}
-                          <div class="leader-contact">
-                            <a href="mailto:{domain.leader.email}">{domain.leader.email}</a>
-                            {#if domain.leader.phone}
-                              <div class="leader-phone">📱 {domain.leader.phone}</div>
-                            {/if}
-                          </div>
-                        {:else}
-                          <div class="inline-email-input">
-                            <input
-                              class="input-sm"
-                              type="email"
-                              placeholder="Email address"
-                              value={form.email}
-                              on:input={(e) => handleLeaderFormInput(domain.id, 'email', /** @type {HTMLInputElement} */ (e.currentTarget).value)}
-                              on:keydown={(e) => handleLeaderFormKeydown(e, domain)}
-                              disabled={isCreating}
-                            />
-                          </div>
-                        {/if}
-                      </td>
-                      <td class="leader-actions">
-                        {#if domain.leader}
-                          <button
-                            class="btn btn-sm btn-secondary"
-                            type="button"
-                            on:click={() => openDomainLeaderModal(domain)}
-                          >
-                            Change leader
-                          </button>
-                        {:else}
-                          <div class="inline-actions">
-                            <button
-                              class="btn btn-sm btn-primary"
-                              type="button"
-                              on:click={() => handleInlineLeaderSubmit(domain)}
-                              disabled={isCreating}
-                            >
-                              {isCreating ? 'Adding…' : 'Add'}
-                            </button>
-                            {#if form.error}
-                              <div class="form-error-text">{form.error}</div>
-                            {/if}
-                          </div>
-                        {/if}
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          {/if}
-        </section>
-
-        {#each groupedRoles as group (group.id)}
-          <div class="domain-group">
-            <div class="domain-header">
-              <div class="domain-header-info">
-                <h3>{group.name}</h3>
-                {#if group.domain}
-                  {#if group.leader}
-                    <div class="domain-leader-text">Leader: {group.leader.first_name} {group.leader.last_name}</div>
-                  {:else}
-                    <div class="domain-leader-text no-leader">
-                      Leader: —
-                      <button
-                        class="btn btn-sm btn-secondary add-leader-btn"
-                        type="button"
-                        on:click={() => openDomainLeaderModal(group.domain)}
-                      >
-                        Add leader
-                      </button>
-                    </div>
-                  {/if}
-                {:else}
-                  <div class="domain-leader-text no-leader">No domain leader</div>
-                {/if}
-              </div>
-              <div class="domain-header-actions">
+        {#each shownTeams as team (team.id)}
+          {@const isOpen = opensMatches ? !closedMatches.has(team.id) : openTeams.has(team.id)}
+          {@const status = teamStatus(team)}
+          <section class="team" aria-labelledby="team-name-{team.id}">
+            <div class="team-header">
+              <h2>
                 <button
                   type="button"
-                  class="btn btn-sm btn-primary"
-                  on:click={() => roleDialogs.openEmailModal(group)}
-                  title="Send email to all volunteers in this domain"
+                  id="team-toggle-{team.id}"
+                  class="team-toggle"
+                  aria-expanded={isOpen}
+                  aria-controls={isOpen ? `team-${team.id}` : undefined}
+                  on:click={() => toggleTeam(team.id)}
                 >
-                  Email this domain's volunteers
+                  <span class="chevron"><Icon name="chevron" /></span>
+                  <span class="team-title">
+                    <span class="team-name" id="team-name-{team.id}">{team.name}</span>
+                    <span class="team-summary">{describeTeam(team)}</span>
+                  </span>
+                  {#if status}
+                    <span class="team-status" class:needs-people={team.open > 0} class:full={team.remaining > 0 && team.open === 0}>{status}</span>
+                  {/if}
                 </button>
+              </h2>
+              {#if team.domain && !team.leader && assigningLeaderTo !== team.id}
+                <button type="button" class="btn assign-button" aria-label={`Assign leader to ${team.name}`} on:click={() => (assigningLeaderTo = team.id)}>Assign leader</button>
+              {/if}
+              <div class="team-menu"><ActionsMenu label={`Open team actions for ${team.name}`} items={teamActions(team)} /></div>
+            </div>
+
+            {#if assigningLeaderTo === team.id}
+              <AssignLeaderForm
+                team={team.domain}
+                onAssign={(details) => assignFirstLeader(team, details)}
+                onCancel={() => { assigningLeaderTo = null; focusTeam(team.id); }}
+              />
+            {/if}
+
+            {#if isOpen}
+              <div class="team-roles" id="team-{team.id}">
+                {#each team.matches as role (role.id)}
+                  <RoleRow
+                    {role}
+                    teams={teamChoices}
+                    affiliations={$affiliations}
+                    isOpen={expandedRoles.has(role.id)}
+                    volunteers={roleVolunteers[role.id]}
+                    onSaveCritical={saveCriticalPositions}
+                    onSaveFeatured={saveFeatured}
+                    onMove={moveRole}
+                    on:toggle={() => toggleRoleExpansion(role.id)}
+                    on:reload={() => reloadVolunteers(role.id)}
+                    on:changed={() => refreshRole(role.id)}
+                  />
+                {:else}
+                  <p class="no-roles">No roles in this team yet. <a href="#/admin/roles/new?domainId={encodeURIComponent(team.id)}">Add a role</a></p>
+                {/each}
               </div>
-            </div>
-
-            <div class="roles-group-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="th-featured" title="Show on homepage">Featured</th>
-                    <th class="th-critical" title="How many spots in this role are must-fill">Critical Spots</th>
-                    <th>Role Name</th>
-                    <th>Volunteer Leader</th>
-                    <th>Fill Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each group.roles as role (role.id)}
-                    {@const fillPercent = Math.round((role.positions_filled / role.positions_total) * 100)}
-                    {@const isExpanded = expandedRoles.has(role.id)}
-                    {@const volunteers = roleVolunteers[role.id] || []}
-
-                    <tr>
-                      <td class="td-featured">
-                        <button
-                          type="button"
-                          class="featured-toggle {role.featured ? 'featured' : ''}"
-                          title={role.featured ? 'Remove from homepage' : 'Show on homepage'}
-                          on:click={() => toggleFeatured(role)}
-                        >
-                          ★
-                        </button>
-                      </td>
-                      <td class="td-critical">
-                        <div class="critical-control">
-                          <label class="critical-input-wrap" for={"critical-" + role.id}>
-                            <span class:active={getCriticalPositionsRequired(role) > 0}>⚠</span>
-                            <input
-                              id={"critical-" + role.id}
-                              type="number"
-                              min="0"
-                              max={role.positions_total}
-                              value={getCriticalPositionsRequired(role)}
-                              title="Number of must-fill spots in this role"
-                              on:click|stopPropagation={() => {}}
-                              on:change={(e) => updateCriticalPositionsRequired(role, /** @type {HTMLInputElement} */ (e.currentTarget).value)}
-                            />
-                            <span>/ {role.positions_total}</span>
-                          </label>
-                          {#if getCriticalOpenSpots(role) > 0}
-                            <div class="critical-helper">{getCriticalOpenSpots(role)} open critical</div>
-                          {/if}
-                        </div>
-                      </td>
-                      <td>
-                        <button id="role-roster-toggle-{role.id}" type="button" class="role-name-cell" aria-expanded={isExpanded} on:click={() => toggleRoleExpansion(role.id)}>
-                          <span aria-hidden="true" class="expand-arrow {isExpanded ? 'expanded' : ''}">{isExpanded ? '▼' : '▶'}</span>
-                          <span class="role-name-content">
-                            <strong>{role.name}</strong>
-                            {#if role.description}
-                              <span class="role-desc">{role.description.substring(0, 100)}{role.description.length > 100 ? '...' : ''}</span>
-                            {/if}
-                          </span>
-                        </button>
-                      </td>
-                      <td>
-                        {#if role.direct_leader}
-                          {role.direct_leader.first_name} {role.direct_leader.last_name}
-                        {:else if role.domain?.leader}
-                          {role.domain.leader.first_name} {role.domain.leader.last_name}
-                        {:else}
-                          <span class="no-leader">-</span>
-                        {/if}
-                      </td>
-                      <td>
-                        <div class="fill-indicator">
-                          <div class="fill-bar">
-                            <div class="fill-progress" style="width: {fillPercent}%"></div>
-                          </div>
-                          <span class="fill-text">{role.positions_filled}/{role.positions_total} ({fillPercent}%)</span>
-                        </div>
-                      </td>
-                      <td>
-                        <div class="action-buttons">
-                          <a href="#/admin/roles/{role.id}" class="btn btn-sm btn-secondary">Edit</a>
-                        </div>
-                      </td>
-                    </tr>
-
-                    {#if isExpanded}
-                      <tr class="volunteers-row">
-                        <td colspan="6">
-                          <div class="volunteers-container">
-                            {#if volunteers.length > 0}
-                              <h4>Volunteers ({volunteers.length})</h4>
-                              <div class="volunteers-list">
-                                {#each volunteers as signup (signup.id)}
-                                  <div class="volunteer-item">
-                                    <div class="volunteer-info">
-                                      <strong>{signup.volunteer.first_name} {signup.volunteer.last_name}</strong>
-                                      <a href="mailto:{signup.volunteer.email}" class="volunteer-email">{signup.volunteer.email}</a>
-                                      {#if signup.phone || signup.volunteer.phone}
-                                        <span class="volunteer-phone">📱 {signup.phone || signup.volunteer.phone}</span>
-                                      {/if}
-                                    </div>
-                                    <div class="signup-date">
-                                      Signed up: {format(new Date(signup.signed_up_at), 'MMM d, h:mm a')}
-                                    </div>
-                                  </div>
-                                {/each}
-                              </div>
-                            {:else}
-                              <p class="no-volunteers">No volunteers signed up yet</p>
-                            {/if}
-
-                            <AdminRoleInlineAdd
-                              {role}
-                              affiliations={$affiliations}
-                              existingVolunteers={volunteers}
-                              on:added={() => handleRoleVolunteerAdded(role.id)}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    {/if}
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          </div>
+            {/if}
+          </section>
         {/each}
-      </div>
-    {/if}
+      {/if}
+    </div>
   {/if}
 </div>
+
+{#if teamDialog}
+  <TeamDialog team={teamDialog.team} onSave={saveTeam} onClose={() => (teamDialog = null)} />
+{/if}
 
 <RoleManagementDialogs
   bind:this={roleDialogs}
@@ -1564,719 +1149,98 @@ import {
 />
 
 <style>
-  .roles-page {
-    max-width: 1400px;
-    margin: 0 auto;
-  }
+  .form-container { max-width: 800px; margin: 0 auto; }
+  .form-container h1 { margin-bottom: var(--spacing-xl); }
+  .form-footer { display: flex; gap: 0.75rem; margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: 1px solid var(--border-color); }
+  .form-footer .btn-danger { border-color: var(--danger-border); color: var(--danger-text); }
 
-  .header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 2rem;
-    flex-wrap: wrap;
-    gap: 1rem;
-  }
+  .roles-list { max-width: 1040px; margin: 0 auto; padding-bottom: 4rem; }
+  .header { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-lg); }
+  .header h1 { margin: 0; }
+  .header-actions { display: flex; align-items: center; gap: var(--spacing-sm); }
+  .summary { margin: var(--spacing-sm) 0 0; font-size: 1.125rem; color: var(--text-secondary); }
+  .summary strong { font-weight: 600; color: var(--text-primary); }
 
-  .header h1 {
-    margin: 0 0 0.5rem 0;
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); margin: var(--spacing-lg) 0; }
+  .tools input {
+    width: 17rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
     color: var(--text-primary);
+    font-size: 1rem;
   }
-
-  .header p {
+  .tools input::placeholder { color: var(--text-secondary); opacity: 1; }
+  .filters { display: flex; gap: var(--spacing-xs); }
+  .filters button {
+    min-height: 44px;
+    padding: 0 0.875rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
     color: var(--text-secondary);
-    margin: 0;
+    font-size: 0.9375rem;
+    white-space: nowrap;
   }
+  .filters button[aria-pressed='true'] { background: var(--bg-tertiary); color: var(--text-primary); font-weight: 600; }
+  .no-match { color: var(--text-secondary); }
 
-  .header-actions {
-    display: flex;
-    gap: 1rem;
-  }
-
-  .form-container {
-    max-width: 800px;
-    margin: 0 auto;
-  }
-
-  .form-container h1 {
-    margin-bottom: 2rem;
+  .team { border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-primary); }
+  .team + .team { margin-top: var(--spacing-md); }
+  .team-header { display: flex; align-items: center; gap: var(--spacing-sm); padding-right: 0.75rem; }
+  .team-header h2 { flex: 1; min-width: 0; font-size: 1.25rem; }
+  .team-toggle {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: center;
+    width: 100%;
+    padding: var(--spacing-md) var(--spacing-sm) var(--spacing-md) 1.25rem;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
     color: var(--text-primary);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    text-align: left;
   }
-
-  .alert {
-    padding: 1rem;
-    border-radius: 8px;
-    margin-bottom: 1.5rem;
-  }
-
-  .alert-error {
-    background: var(--danger-surface);
-    color: var(--danger-text);
-    border: 1px solid var(--danger-border);
-  }
+  .team-toggle:active { transform: none; }
+  .team-name { display: block; font-size: 1.25rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .team-summary { color: var(--text-secondary); font-weight: 400; overflow-wrap: anywhere; }
+  .team-status { color: var(--text-secondary); font-weight: 600; }
+  .team-status.needs-people { color: var(--warning-text); }
+  .team-status.full { color: var(--success-text); }
+  .chevron { display: flex; color: var(--text-secondary); font-size: 1.125rem; transform: rotate(-90deg); transition: transform 150ms var(--ease-out); }
+  .team-toggle[aria-expanded='true'] .chevron { transform: none; }
+  .no-roles { padding: var(--spacing-md) 1.25rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); }
 
   .loading,
-  .empty {
-    text-align: center;
-    padding: 3rem;
-    color: var(--text-secondary);
-  }
-
-  .empty h2 {
-    color: var(--text-primary);
-    margin-bottom: 0.5rem;
-  }
-
-  .roles-table {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-
-  .leaders-summary {
-    background: var(--bg-primary);
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    padding: 1.5rem;
-  }
-
-  .leaders-summary-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    margin-bottom: 1rem;
-  }
-
-  .leaders-summary h2 {
-    margin: 0 0 0.25rem 0;
-  }
-
-  .leaders-summary p {
-    margin: 0;
-    color: var(--text-secondary);
-  }
-
-  .leaders-table-wrapper {
-    overflow-x: auto;
-  }
-
-  .leaders-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  .leaders-table th,
-  .leaders-table td {
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--border-color);
-    vertical-align: top;
-  }
-
-  .leaders-table th {
-    background: var(--bg-secondary);
-    font-weight: 600;
-    color: var(--text-muted);
-    text-align: left;
-  }
-
+  .empty { padding: 3rem var(--spacing-md); color: var(--text-secondary); text-align: center; }
+  .empty h2 { margin-bottom: var(--spacing-sm); color: var(--text-primary); }
   @media (hover: hover) and (pointer: fine) {
-    .leaders-table tbody tr:hover {
-      background: var(--bg-secondary);
-    }
-  }
-
-  .leader-contact {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .inline-leader-inputs {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .leader-suggestions {
-    margin-top: 0.5rem;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .leader-suggestions--loading {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-  }
-  .leader-suggestion-chip {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-secondary);
-    cursor: pointer;
-    font-size: 0.85rem;
-    text-align: left;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .leader-suggestion-chip:hover {
-      border-color: var(--primary-color);
-      background: var(--info-surface);
-    }
-  }
-  .leader-suggestion-chip .name {
-    font-weight: 600;
-  }
-  .leader-suggestion-chip .email {
-    color: var(--primary-color);
-    font-size: 0.8rem;
-  }
-  .leader-suggestion-chip .badge {
-    font-size: 0.65rem;
-    color: var(--text-secondary);
-    margin-top: 2px;
-  }
-
-  .inline-email-input {
-    max-width: 260px;
-  }
-
-  .input-sm {
-    width: 120px;
-    padding: 0.5rem 0.6rem;
-    border: 1px solid var(--input-border);
-    border-radius: 6px;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-  }
-
-  .inline-email-input .input-sm {
-    width: 220px;
-  }
-
-  .inline-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    align-items: flex-start;
-  }
-
-  .form-error-text {
-    color: var(--danger-color);
-    font-size: 0.85rem;
-  }
-
-  .leader-contact a {
-    color: var(--primary-color);
-    text-decoration: none;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .leader-contact a:hover {
-      text-decoration: underline;
-    }
-  }
-
-  .leader-phone {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .leader-actions {
-    white-space: nowrap;
-  }
-
-  .leader-add-success-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
-    margin-bottom: 1rem;
-    background: var(--success-surface);
-    border: 1px solid var(--success-border);
-    border-radius: 8px;
-    color: var(--success-text);
-    font-size: 0.95rem;
-  }
-  .leader-add-success-dismiss {
-    background: none;
-    border: none;
-    color: var(--success-text);
-    font-size: 1.25rem;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0 0.25rem;
-    opacity: 0.8;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .leader-add-success-dismiss:hover {
-      opacity: 1;
-    }
-  }
-  .leader-add-success-banner--warn {
-    background: var(--warning-surface);
-    border-color: var(--warning-border);
-    color: var(--warning-text);
-  }
-  .leader-add-success-banner--warn .leader-add-success-dismiss {
-    color: var(--warning-text);
-  }
-
-  .leaders-summary .empty-state {
-    padding: 1rem;
-    color: var(--text-secondary);
-  }
-
-  .domain-group {
-    background: var(--bg-primary);
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    overflow: hidden;
-  }
-
-  .domain-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 1.25rem 1.5rem;
-    border-bottom: 1px solid var(--border-color);
-    background: var(--bg-secondary);
-  }
-
-  .domain-header-actions {
-    flex-shrink: 0;
-  }
-
-  .domain-header-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .domain-header-info h3 {
-    margin: 0;
-    font-size: 1.1rem;
-    color: var(--text-primary);
-  }
-
-  .domain-leader-text {
-    font-size: 0.9rem;
-    color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .roles-group-table {
-    overflow-x: auto;
-  }
-
-  .roles-group-table table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  th {
-    text-align: left;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    font-weight: 600;
-    color: var(--text-muted);
-    border-bottom: 2px solid var(--border-color);
-  }
-
-  td {
-    padding: 1rem;
-    border-bottom: 1px solid var(--border-color);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    tr:hover {
-      background: var(--bg-secondary);
-    }
-  }
-
-  .role-desc {
-    display: block;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    margin-top: 0.25rem;
-  }
-
-  .role-name-cell {
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    cursor: pointer;
-    padding: 0.25rem 0;
-    user-select: none;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .role-name-cell:hover {
-      opacity: 0.8;
-    }
-  }
-
-  .expand-arrow {
-    flex-shrink: 0;
-    font-size: 0.85rem;
-    color: var(--primary-color);
-    transition: transform 0.2s;
-    margin-top: 0.2rem;
-  }
-
-  .expand-arrow.expanded {
-    color: var(--success-color);
-  }
-
-  .role-name-content {
-    flex: 1;
-  }
-
-  .volunteers-row {
-    background: var(--bg-secondary);
-  }
-
-  .volunteers-container {
-    padding: 1.5rem 2rem;
-    animation: slideDown 0.2s ease-out;
-  }
-
-  @keyframes slideDown {
-    from {
-      opacity: 0;
-      transform: translateY(-10px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .volunteers-container h4 {
-    margin: 0 0 1rem 0;
-    color: var(--text-muted);
-    font-size: 1rem;
-  }
-
-  .volunteers-list {
-    display: grid;
-    gap: 0.75rem;
-  }
-
-  .volunteer-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1rem;
-    background: var(--bg-primary);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    gap: 1rem;
-  }
-
-  .volunteer-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .volunteer-info strong {
-    color: var(--text-primary);
-    font-size: 0.95rem;
-  }
-
-  .volunteer-email {
-    color: var(--primary-color);
-    text-decoration: none;
-    font-size: 0.85rem;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .volunteer-email:hover {
-      text-decoration: underline;
-    }
-  }
-
-  .volunteer-phone {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .signup-date {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  .no-volunteers {
-    text-align: center;
-    padding: 2rem;
-    color: var(--text-secondary);
-    font-style: italic;
-  }
-
-  .no-leader {
-    color: var(--text-secondary);
-    font-style: italic;
-  }
-
-  .add-leader-btn {
-    margin-left: 0;
-  }
-
-  .fill-indicator {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .fill-bar {
-    height: 8px;
-    background: var(--bg-tertiary);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-
-  .fill-progress {
-    height: 100%;
-    background: linear-gradient(90deg, #28a745, #20c997);
-    transition: width 0.3s;
-  }
-
-  .fill-text {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-  }
-
-  .th-featured,
-  .td-featured {
-    width: 1%;
-    white-space: nowrap;
-    text-align: center;
-    vertical-align: middle;
-  }
-
-  .featured-toggle {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 1.25rem;
-    padding: 0.25rem;
-    color: #dee2e6;
-    transition: color 0.15s;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .featured-toggle:hover {
-      color: #ffc107;
-    }
-  }
-
-  .featured-toggle.featured {
-    color: #ffc107;
-  }
-
-  .th-critical,
-  .td-critical {
-    width: 1%;
-    white-space: nowrap;
-    text-align: center;
-    vertical-align: middle;
-  }
-
-  .critical-control {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2rem;
-  }
-
-  .critical-input-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-  }
-
-  .critical-input-wrap span.active {
-    color: var(--danger-color);
-  }
-
-  .critical-input-wrap input {
-    width: 4.25rem;
-    min-height: 36px;
-    padding: 0.35rem 0.45rem;
-    text-align: center;
-    border: 1px solid var(--input-border);
-    border-radius: 6px;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    font-size: 1rem;
-  }
-
-  .critical-input-wrap input:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
-  }
-
-  .critical-helper {
-    font-size: 0.75rem;
-    color: var(--danger-color);
-  }
-
-  .action-buttons {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .btn {
-    padding: 0.75rem 1.5rem;
-    border: none;
-    border-radius: 6px;
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: none;
-    display: inline-block;
-    transition: background 0.2s;
-  }
-
-  .btn-sm {
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-  }
-
-  .btn-primary {
-    background: var(--primary-button-bg);
-    color: white;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .btn-primary:hover {
-      background: #0056b3;
-    }
-  }
-
-  .btn-secondary {
-    background: var(--bg-primary);
-    color: var(--primary-color);
-    border: 1px solid var(--primary-color);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .btn-secondary:hover {
-      background: var(--bg-secondary);
-    }
-  }
-
-  .btn-info {
-    background: #087585;
-    color: white;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .btn-info:hover {
-      background: #065d6b;
-    }
-  }
-
-  .btn-danger {
-    background: var(--bg-primary);
-    color: var(--danger-color);
-    border: 1px solid #dc3545;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .btn-danger:hover {
-      background: #dc3545;
-      color: white;
-    }
-  }
-
-  .form-actions--edit-footer {
-    margin-top: 2rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border-color);
-    display: flex;
-    gap: 0.75rem;
-  }
-
-
-  @media (max-width: 768px) {
-    .header {
-      flex-direction: column;
-    }
-
-    .roles-table {
-      overflow-x: auto;
-    }
-
-    table {
-      min-width: 800px;
-    }
-
-    .roles-group-table {
-      container-type: inline-size;
-    }
-
-    .volunteers-row td {
-      padding: 0;
-    }
-
-    .volunteers-container {
-      position: sticky;
-      left: 0;
-      width: 100cqw;
-      padding: 1rem;
-    }
-
-    .volunteer-item {
-      flex-wrap: wrap;
-      gap: 0.5rem;
-    }
-
-    .volunteer-info {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .leaders-summary {
-      padding: 1rem;
-    }
-
-    .leaders-table th,
-    .leaders-table td {
-      padding: 0.75rem;
-    }
-
-    .inline-leader-inputs {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .input-sm,
-    .inline-email-input .input-sm {
-      width: 100%;
-    }
-
+    .team-toggle:hover .team-name { color: var(--primary-color); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chevron { transition: none; }
+  }
+  @media (max-width: 640px) {
+    .header { display: block; }
+    .header-actions { margin-top: var(--spacing-md); }
+    .header-actions .btn { flex: 1; }
+    .summary { font-size: 1rem; }
+    .tools { margin: var(--spacing-md) 0; }
+    .tools input,
+    .filters { width: 100%; }
+    .filters button { flex: 1; padding: 0 0.375rem; }
+
+    .team-header { flex-wrap: wrap; padding-right: var(--spacing-xs); }
+    /* Leaves room beside the name for the 44px menu button. */
+    .team-header h2 { flex-basis: calc(100% - 44px - var(--spacing-sm)); }
+    .assign-button { order: 1; flex-basis: 100%; margin: 0 0.75rem var(--spacing-md) var(--spacing-md); }
+    .team-toggle { grid-template: 'chevron title' '. status' / auto minmax(0, 1fr); gap: 0 0.75rem; padding: 0.875rem 0 0.875rem var(--spacing-md); }
+    .team-title { grid-area: title; }
+    .team-status { grid-area: status; }
   }
 </style>

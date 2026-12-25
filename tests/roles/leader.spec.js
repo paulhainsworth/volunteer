@@ -102,9 +102,9 @@ test('leader sends a message to a volunteer on the assigned roster', async ({ pa
 });
 
 
-test('leader assigns and removes roles in their own domain', async ({ page, backend }) => {
+test('leader assigns and removes roles in their own team', async ({ page, backend }) => {
   const domainId = '00000000-0000-4000-8000-000000000016';
-  const domain = { id: domainId, name: 'Fixture Leader Domain', leader_id: user.id };
+  const domain = { id: domainId, name: 'Fixture Leader Team', leader_id: user.id };
   let assigned = null;
   await signInFixture(page, backend, 'volunteer_leader');
   await expect(page).toHaveURL(/#\/leader$/);
@@ -121,11 +121,11 @@ test('leader assigns and removes roles in their own domain', async ({ page, back
   });
   await page.goto(`/#/admin/domains?manageDomain=${domainId}`);
   await expect(page.getByRole('heading', { name: `Assign Roles to ${domain.name}` })).toBeVisible();
-  await expect(page.getByRole('button', { name: '+ Create Domain' })).toHaveCount(0);
-  await page.getByTitle('Add to domain').click();
+  await expect(page.getByRole('button', { name: '+ Create Team' })).toHaveCount(0);
+  await page.getByTitle('Add to team').click();
   await expect(page.getByRole('heading', { name: 'Assigned Roles (1)', exact: true })).toBeVisible();
   expect(assigned).toBe(domainId);
-  await page.getByTitle('Remove from domain').click();
+  await page.getByTitle('Remove from team').click();
   await expect(page.getByRole('heading', { name: 'Assigned Roles (0)', exact: true })).toBeVisible();
   expect(assigned).toBeNull();
 });

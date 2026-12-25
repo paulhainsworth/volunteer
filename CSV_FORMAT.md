@@ -27,8 +27,8 @@
 | `end_time` | HH:MM or empty | 09:00 | End time (24-hour). **Leave empty for flexible** |
 | `description` | Text | Check in riders and hand out race numbers | Role description/responsibilities |
 | `location` | Text | Main tent near start/finish | Meeting point or location |
-| `domain_name` | Text | Course Marshals | Domain name (must match an existing domain) |
-| `leader_email` | Email | leader@example.com | Direct leader (if no domain) |
+| `domain_name` | Text | Course Marshals | Team name (a team that doesn't exist yet is created) |
+| `leader_email` | Email | leader@example.com | Direct leader (if no team) |
 
 ---
 
@@ -105,7 +105,7 @@ Course Marshal - Corner 3,Sharp turn,2026-06-15,08:00,12:00,Elm & Pine,2
 ```
 
 **Copy from previous year:**
-Use **Users → Season rollover → Copy shifts from** instead of CSV. The **Export CSV** button on Roles writes a fill report, not an importable file: it has no description, domain, or leader columns.
+Use **Users → Season rollover → Copy shifts from** instead of CSV. The **Export CSV** button on Roles writes a fill report, not an importable file: it has no description, team, or leader columns.
 
 ---
 

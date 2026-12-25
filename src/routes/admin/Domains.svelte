@@ -274,7 +274,7 @@ function waitForAuthReady() {
 
   async function createLeaderAndAssign() {
     if (!editingDomain) {
-      addLeaderError = 'No domain selected.';
+      addLeaderError = 'No team selected.';
       return;
     }
     const first = addLeaderForm.first_name?.trim() || '';
@@ -372,7 +372,7 @@ onMount(() => {
       }
     } catch (err) {
       if (!cancelled) {
-        error = err.message || 'Unable to load domains.';
+        error = err.message || 'Unable to load teams.';
       }
     } finally {
       if (!cancelled) {
@@ -482,9 +482,9 @@ onMount(() => {
     if (!isAdminUser) return;
 
     const confirmed = await confirmAction({
-      title: 'Delete this domain?',
-      message: 'Its roles will be unassigned.',
-      confirmLabel: 'Delete domain'
+      title: 'Delete this team?',
+      message: 'A team that still has roles can’t be deleted. Move them to another team first.',
+      confirmLabel: 'Delete team'
     });
     if (!confirmed) return;
 
@@ -514,12 +514,12 @@ onMount(() => {
 
   async function toggleRoleAssignment(roleId, domainId, currentDomainId) {
     if (!canManageDomain(assigningRoles)) {
-      error = 'You do not have permission to manage this domain.';
+      error = 'You do not have permission to manage this team.';
       return;
     }
 
     if (!isAdminUser && !accessibleDomainIds.includes(domainId)) {
-      error = 'You do not have permission to manage this domain.';
+      error = 'You do not have permission to manage this team.';
       return;
     }
 
@@ -590,13 +590,13 @@ onMount(() => {
 <div class="domains-page">
   <div class="header">
     <div>
-      <h1>Volunteer Leader Domains</h1>
+      <h1>Teams</h1>
       <p>Organize roles by department and assign leaders</p>
     </div>
     
     {#if isAdminUser}
       <button class="btn btn-primary" on:click={showCreateForm}>
-        + Create Domain
+        + Create Team
       </button>
     {/if}
   </div>
@@ -654,7 +654,7 @@ onMount(() => {
                   <button
                     class="btn-remove"
                     on:click={() => toggleRoleAssignment(role.id, assigningRoles.id, role.domain_id)}
-                    title="Remove from domain"
+                    title="Remove from team"
                   >
                     ✕
                   </button>
@@ -667,7 +667,7 @@ onMount(() => {
         <div class="unassigned-section">
           <h4>Unassigned Roles ({getUnassignedRoles().length})</h4>
           {#if getUnassignedRoles().length === 0}
-            <p class="empty-text">All roles are assigned to domains.</p>
+            <p class="empty-text">All roles are assigned to teams.</p>
           {:else}
             <div class="role-list">
               {#each getUnassignedRoles() as role (role.id)}
@@ -679,7 +679,7 @@ onMount(() => {
                   <button
                     class="btn-add"
                     on:click={() => toggleRoleAssignment(role.id, assigningRoles.id, role.domain_id)}
-                    title="Add to domain"
+                    title="Add to team"
                   >
                     + Add
                   </button>
@@ -693,11 +693,11 @@ onMount(() => {
     </div>
   {:else if showForm}
     <div class="form-card">
-      <h3>{editingDomain ? 'Edit Domain' : 'Create New Domain'}</h3>
+      <h3>{editingDomain ? 'Edit Team' : 'Create New Team'}</h3>
       
       <form on:submit|preventDefault={handleSubmit}>
         <div class="form-group">
-          <label for="name">Domain Name *</label>
+          <label for="name">Team Name *</label>
           <input
             type="text"
             id="name"
@@ -742,24 +742,24 @@ onMount(() => {
             Cancel
           </button>
           <button type="submit" class="btn btn-primary">
-            {editingDomain ? 'Update' : 'Create'} Domain
+            {editingDomain ? 'Update' : 'Create'} Team
           </button>
         </div>
       </form>
     </div>
   {:else if loading}
-    <div class="loading">Loading domains...</div>
+    <div class="loading">Loading teams...</div>
   {:else if $domains.length === 0}
     <div class="empty">
-      <h2>No domains yet</h2>
-      <p>Create domains to organize your volunteer roles</p>
+      <h2>No teams yet</h2>
+      <p>Create teams to organize your volunteer roles</p>
     </div>
   {:else}
     <div class="domains-table-container">
       <table class="domains-table">
         <thead>
           <tr>
-            <th scope="col">Domain</th>
+            <th scope="col">Team</th>
             <th scope="col">Leader</th>
             <th scope="col">Contact</th>
             <th scope="col">Roles</th>
@@ -848,7 +848,7 @@ onMount(() => {
         <div class="modal-header">
           <h2 id="add-leader-title">Add New Volunteer</h2>
           <p class="modal-subtitle">
-            Create a new volunteer leader and assign them to <strong>{editingDomain?.name || 'this domain'}</strong>.
+            Create a new volunteer leader and assign them to <strong>{editingDomain?.name || 'this team'}</strong>.
             An invitation email will be sent to set up their account.
           </p>
         </div>

@@ -260,7 +260,9 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 
 **Shift card** (`src/lib/components/ShiftCard.svelte`, the one card for every shift list). The title gets the full width. Below it are only the lines that tell shifts apart: date, time, estimate, place, meeting point, open spots, critical need, and the leader once one is assigned. The place is skipped when the meeting point already names it, and the race line is skipped when the section heading names the race. A badge appears only for Filling Up, Almost Full, Full, or the visitor's own shift; an open shift has none. Sign Up and Details sit in a footer row pinned to the bottom, so buttons line up across a row of cards.
 
-**Shift row** (`src/routes/leader/Dashboard.svelte`). Staff rosters list shifts by day in one bordered panel instead of a table per shift. A row shows the time, name, team, and one block per spot (a bar above 12 spots), with open spots in the warning text color and a full shift in the success text color. Opening the row shows one line per volunteer. On phones, the email and phone become 44px icon links. Editing and adding stay hidden until asked for.
+**Team panel** (`src/routes/admin/RolesList.svelte`). The Roles page lists each team as one bordered panel with its leader, role count and open spots. Teams missing critical people start open. Less common actions sit in the three-dot menu (`src/lib/components/ActionsMenu.svelte`).
+
+**Shift row** (`src/routes/leader/Dashboard.svelte`, `src/routes/admin/roles/RoleRow.svelte`). Staff rosters list shifts by day in one bordered panel instead of a table per shift. A row shows the time, name, team, and one block per spot (a bar above 12 spots), with open spots in the warning text color and a full shift in the success text color. Opening the row shows one line per volunteer. On phones, the email and phone become 44px icon links. Editing and adding stay hidden until asked for.
 
 ### Icons
 
