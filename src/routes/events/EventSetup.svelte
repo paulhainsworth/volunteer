@@ -122,7 +122,7 @@
     <EventStep id={step.id} title={step.title} summary={step.summary} number={index + 1} done={step.done} current={step.id === nextId}
       open={openId === step.id} on:click={() => toggle(step.id)}>
       {#if step.id === 'dates'}
-        <EventDates {event} {shifts} {teams} on:change />
+        <EventDates {event} {shifts} {teams} on:change on:moved />
       {:else if step.id === 'shifts'}
         <p class="muted">
           {shifts.length

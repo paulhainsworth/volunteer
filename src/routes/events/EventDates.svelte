@@ -49,6 +49,7 @@
       destructive: false,
     }))) return;
 
+    const days = preview?.days ?? 0;
     saving = true;
     const { data, error: moveError } = await supabase.rpc('move_event_shifts', {
       p_event_id: event.id, p_from: from || raceDay, p_to: raceDay,
@@ -64,6 +65,7 @@
       ? `${shiftCount(data)} moved. Your first race day is ${longDate(raceDay)}.`
       : `Your first race day is ${longDate(raceDay)}.`;
     dispatch('change', { race_day: raceDay });
+    dispatch('moved', data > 0 ? days : 0);
   }
 </script>
 

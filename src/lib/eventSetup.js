@@ -3,6 +3,9 @@ import { deriveRaceDatesByYear } from './raceDays';
 const DAY_MS = 86400000;
 const noon = (date) => Date.parse(`${date}T12:00:00Z`);
 
+/** The date a number of days later, or earlier when negative. */
+export const addDays = (date, days) => new Date(noon(date) + days * DAY_MS).toISOString().slice(0, 10);
+
 /** Days with shifts, in order, with how many shifts each has. */
 export function shiftDays(shifts) {
   const counts = new Map();
@@ -29,7 +32,6 @@ export function guessRaceDay(shifts, teams = []) {
 /** What move_event_shifts will do: how many shifts move, and the first and last day before and after. */
 export function previewMove(shifts, from, to) {
   const days = Math.round((noon(to) - noon(from)) / DAY_MS);
-  const add = (date) => new Date(noon(date) + days * DAY_MS).toISOString().slice(0, 10);
   const dated = shiftDays(shifts);
   const monthChanges = from.slice(0, 7) !== to.slice(0, 7);
   const moving = days === 0 ? 0 : shifts.filter((shift) => shift.event_date || (shift.completion_month && monthChanges)).length;
@@ -38,7 +40,7 @@ export function previewMove(shifts, from, to) {
     moving,
     undated: shifts.filter((shift) => !shift.event_date && !shift.completion_month).length,
     before: dated.length ? [dated[0].date, dated.at(-1).date] : null,
-    after: dated.length ? [add(dated[0].date), add(dated.at(-1).date)] : null,
+    after: dated.length ? [addDays(dated[0].date, days), addDays(dated.at(-1).date, days)] : null,
   };
 }
 

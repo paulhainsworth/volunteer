@@ -264,12 +264,12 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
       positions_total: 3, domain_id: 'team-start', description: null, event_id: club.id,
     }],
     ['edit shift', {
-      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      name: 'Start marshal', start_time: '09:00', end_time: '11:00', location: null,
       positions_total: 4, domain_id: 'team-start', description: null,
     }],
     ['delete team', 'eq.team-start'],
     ['edit shift', {
-      name: 'Start marshal', event_date: '2027-06-05', start_time: '09:00', end_time: '11:00', location: null,
+      name: 'Start marshal', start_time: '09:00', end_time: '11:00', location: null,
       positions_total: 4, domain_id: null, description: null,
     }],
     ['delete shift', 'eq.shift-new'],
@@ -785,10 +785,22 @@ test('an owner moves every shift to their race day, checks them, and is told wha
   backend.reply('GET', '/rest/v1/events', [{ ...club, race_day: null, shifts_checked_at: null }]);
   backend.reply('GET', '/rest/v1/waiver_settings', []);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
-  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  // Holding the list back leaves the old dates on screen after the move.
+  let reload = Promise.resolve();
+  let showNewDates;
+  backend.handle('GET', '/rest/v1/volunteer_roles', async () => {
+    await reload;
+    return { body: shifts };
+  });
+  const saved = [];
+  backend.handle('PATCH', '/rest/v1/volunteer_roles', (request) => {
+    saved.push(request.postDataJSON());
+    return { status: 204 };
+  });
   backend.handle('POST', '/rest/v1/rpc/move_event_shifts', (request) => {
     moves.push(request.postDataJSON());
     if (moves.length === 1) return { status: 500, body: { code: 'XX000', message: 'boom' } };
+    reload = new Promise((resolve) => (showNewDates = resolve));
     shifts = shifts.map((row) => ({ ...row, event_date: { '2098-04-18': '2098-05-02', '2098-04-19': '2098-05-03', '2098-04-20': '2098-05-04' }[row.event_date] ?? null }));
     return { body: 4 };
   });
@@ -815,9 +827,13 @@ test('an owner moves every shift to their race day, checks them, and is told wha
   await expect(dates.getByText('1 shift without a date stays that way.')).toBeVisible();
   await expect(dates.getByText(/shifts will be on a/)).toHaveCount(0);
 
-  // A form left open on the Shifts tab must not save the old date back.
+  // An unsaved new shift and a shift being edited are left open on the Shifts tab.
   await openTab(page, 'Shifts');
+  await page.getByRole('button', { name: 'Add a shift' }).click();
+  await page.getByLabel('Shift name').fill('Water table');
+  await page.getByLabel('Date (optional)').fill('2098-04-18');
   await page.getByRole('button', { name: 'Edit BHRR marshal' }).click();
+  await page.getByLabel('People needed').fill('5');
   await openTab(page, 'Setup');
 
   const move = dates.getByRole('button', { name: 'Move 4 shifts' });
@@ -835,6 +851,27 @@ test('an owner moves every shift to their race day, checks them, and is told wha
   await expect(page.getByText('1 of 6 done.', { exact: false })).toBeVisible();
   expect(moves[1]).toEqual({ p_event_id: club.id, p_from: '2098-04-19', p_to: '2098-05-03' });
   await expect(dates.getByLabel('First race day in the shifts now')).toHaveCount(0);
+
+  // A shift saved before the list reloads doesn't get its old date back.
+  await openTab(page, 'Shifts');
+  await expect(page.getByLabel('Date (optional)')).toHaveValue('2098-04-19');
+  await page.getByRole('button', { name: 'Save shift' }).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toMatchObject({ name: 'BHRR marshal', positions_total: 5 });
+  expect(saved[0]).not.toHaveProperty('event_date');
+  await page.getByRole('button', { name: 'Edit BSC finish' }).click();
+  await page.getByLabel('Location (optional)').fill('Finish');
+  showNewDates();
+  // Both open forms are kept, with their dates moved like the rest.
+  await expect(page.getByLabel('Date (optional)')).toHaveValue('2098-05-04');
+  await expect(page.getByLabel('Location (optional)')).toHaveValue('Finish');
+  await page.getByRole('button', { name: 'Save shift' }).click();
+  await expect.poll(() => saved.length).toBe(2);
+  expect(saved[1]).not.toHaveProperty('event_date');
+  await expect(page.getByLabel('Shift name')).toHaveValue('Water table');
+  await expect(page.getByLabel('Date (optional)')).toHaveValue('2098-05-02');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await openTab(page, 'Setup');
 
   await dates.getByRole('button', { name: 'Next: Check your shifts' }).click();
   const checkShifts = page.getByRole('region', { name: 'Check your shifts' });
