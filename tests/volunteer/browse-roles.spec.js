@@ -20,6 +20,7 @@ test('loads fill counts, filters roles, and opens signup', async ({ page, backen
   await expect(page.getByText('2 of 3 spots open')).toBeVisible();
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await expect(page.getByRole('heading', { name: `Sign up for ${role.name}` })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Steps to sign up' }).locator('[aria-current="step"]')).toContainText('Fill in your details');
   await expect(page.getByRole('button', { name: 'Continue signup' })).toBeVisible();
   await page.getByRole('dialog').getByRole('link', { name: 'Sign in to use your saved details' }).click();
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();

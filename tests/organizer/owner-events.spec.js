@@ -247,6 +247,72 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   ]);
 });
 
+test('editing a shift or team opens in its row, keeps the unfinished new one, and returns focus to Edit', async ({ page, backend }) => {
+  const shift = (number) => ({
+    id: `shift-${number}`, name: `Marshal ${number}`, description: null, event_date: `2027-06-${String(number).padStart(2, '0')}`,
+    completion_month: null, start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: null, signups: [],
+  });
+  let shifts = Array.from({ length: 20 }, (_, index) => shift(index + 1));
+  let failSave = true;
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', [
+    { id: 'team-1', name: 'Course', description: 'Marshals' }, { id: 'team-2', name: 'Start line', description: null },
+  ]);
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: shifts }));
+  backend.handle('PATCH', '/rest/v1/volunteer_roles', (request) => {
+    if (failSave) return { status: 500, body: { message: 'Fixture failure' } };
+    // The new date sorts this shift last.
+    shifts = [...shifts.slice(1), { ...shifts[0], ...request.postDataJSON() }];
+    return { body: null, status: 204 };
+  });
+  await page.goto(`/#/events/${club.id}`);
+
+  const list = page.getByRole('region', { name: 'Shifts' });
+  const editFirst = list.getByRole('button', { name: 'Edit Marshal 1', exact: true });
+  await list.getByLabel('Shift name').fill('Half-typed shift');
+  await editFirst.click();
+  const row = list.getByRole('listitem').first();
+  await expect(row.getByRole('group', { name: 'Edit Marshal 1' })).toBeVisible();
+  await expect(row.getByLabel('Shift name')).toBeFocused();
+  await expect(row.getByLabel('Shift name')).toBeInViewport();
+  await expect(list.getByRole('button', { name: 'Add shift' })).toHaveCount(0);
+
+  await row.getByLabel('Shift name').fill('');
+  await row.getByRole('button', { name: 'Save shift' }).click();
+  await expect(row.getByRole('alert')).toHaveText('Enter a shift name.');
+  await row.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editFirst).toBeFocused();
+  await expect(list.getByRole('alert')).toHaveCount(0);
+  await expect(list.getByLabel('Shift name')).toHaveValue('Half-typed shift');
+
+  await editFirst.click();
+  await row.getByLabel('Date (optional)').fill('2027-06-30');
+  await row.getByRole('button', { name: 'Save shift' }).click();
+  await expect(row.getByRole('alert')).toHaveText('Could not save the shift. Try again.');
+  await expect(row.getByLabel('Shift name')).toBeFocused();
+  failSave = false;
+  await row.getByRole('button', { name: 'Save shift' }).click();
+  const moved = list.getByRole('listitem').last();
+  await expect(moved.getByRole('status')).toHaveText('Marshal 1 was updated.');
+  await expect(moved.getByRole('button', { name: 'Edit Marshal 1', exact: true })).toBeFocused();
+  await expect(moved.getByRole('status')).toBeInViewport();
+
+  const teamList = page.getByRole('region', { name: 'Teams' });
+  await teamList.getByRole('button', { name: 'Edit Course' }).click();
+  const team = teamList.getByRole('listitem').first();
+  await expect(team.getByLabel('Team name')).toBeFocused();
+  await expect(team.getByLabel('Team name')).toHaveValue('Course');
+  await team.getByRole('button', { name: 'Cancel' }).click();
+  await expect(teamList.getByRole('button', { name: 'Edit Course' })).toBeFocused();
+  await expect(teamList.getByRole('button', { name: 'Add team' })).toBeVisible();
+});
+
 test('an owner sees who is confirmed for each shift and downloads the list safely', async ({ page, backend }) => {
   const person = (id, first_name, last_name, email, phone) => ({ id, first_name, last_name, email, phone });
   const shifts = [

@@ -9,6 +9,7 @@
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { supabase } from '../../lib/supabaseClient';
   import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
+  import { confirmAction } from '../../lib/stores/notifications';
   import { push } from 'svelte-spa-router';
   import { friendlyEmailDigestSettingsError } from '../../lib/utils/emailDigestSettingsError';
   import { formatRoleScheduleDate, getRoleScheduleGroupKey } from '../../lib/utils/timeDisplay';
@@ -387,6 +388,16 @@ Berkeley Omnium Volunteer Team`;
       error = 'No recipients selected.';
       return;
     }
+
+    const people = `${recipientsToSend.length} ${recipientsToSend.length === 1 ? 'person' : 'people'}`;
+    const confirmed = await confirmAction({
+      title: `Send this email to ${people}?`,
+      message: `Subject: “${subject.trim()}”. You can’t unsend it.`,
+      confirmLabel: `Send to ${people}`,
+      cancelLabel: 'Keep editing',
+      destructive: false,
+    });
+    if (!confirmed) return;
 
     sending = true;
 
