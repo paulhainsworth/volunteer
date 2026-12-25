@@ -210,4 +210,8 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   });
   await page.goto(`/${search}#${params}`);
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+  // Sign Out can appear while the home route is still showing, before the app sends the
+  // person to their landing page. Wait for that page, so the home route's requests and the
+  // redirect can't land on a test's own fixtures or undo its first navigation.
+  await page.waitForFunction(() => /^#\/[^?&=]+/.test(window.location.hash) && !window.location.hash.includes('access_token'));
 }
