@@ -101,15 +101,16 @@ As an admin:
 
 ## User Interface
 
-### Volunteer Leader Dashboard
+### My Roles
 
 Shows:
-- **Stats**: Total roles, positions filled, fill rate, volunteer count
-- **Role cards**: Each assigned role with:
-  - Role details (date, time, location)
-  - Fill status with progress bar
-  - List of signed-up volunteers
-  - Contact information (email, phone)
+- **Summary**: Spots still open and filled on shifts that haven't ended
+- **Filters**: All shifts, Needs people, Full
+- **Shifts by day**: Time, name, team, and filled spots. The shift in progress or starting next opens by default. An open shift shows:
+  - Its description and signed-up volunteers
+  - Email and phone links, emergency contact, edit, and remove for each volunteer
+  - **Add volunteer** and **Share invite link**
+- **Race-day meeting points**: Choose **Edit** to change them
 
 ### Navigation (Volunteer Leaders see):
 - **My Roles** - Their assigned roles

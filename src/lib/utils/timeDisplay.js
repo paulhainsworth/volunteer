@@ -100,6 +100,24 @@ export function isRoleScheduleInPast(role) {
   return false;
 }
 
+/** True once a dated shift's end time has passed in Pacific. Without times, it ends with its day. */
+export function hasShiftEnded(role, now = new Date()) {
+  const { year, month, day } = getPacificDateParts(now);
+  const today = `${year}-${month}-${day}`;
+  const start = timeToMinutes(role?.start_time);
+  const end = timeToMinutes(role?.end_time);
+  // A shift that ends at or before its start time runs past midnight.
+  if (!role?.event_date || isFlexibleTime(role) || start == null || end == null || end <= start) {
+    return isRoleScheduleInPast(role);
+  }
+  const eventDay = String(role.event_date).slice(0, 10);
+  if (eventDay !== today) return eventDay < today;
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: PACIFIC_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).format(now);
+  return end <= timeToMinutes(clock);
+}
+
 /**
  * Approximate calendar days until the role's scheduled day (event) or end of completion month.
  * Fully flexible roles return Infinity.

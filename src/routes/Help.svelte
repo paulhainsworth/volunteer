@@ -78,7 +78,7 @@
       <h2 id="help-leader">If you lead shifts, run them from My Roles</h2>
       <p><a href="#/leader">My Roles</a> lists each shift you lead with its volunteers and open spots.</p>
       <ul>
-        <li>To fill a spot, choose <strong>Share invite link</strong>, or type a volunteer’s details under the shift and choose <strong>+ Add</strong>.</li>
+        <li>To fill a spot, open the shift and choose <strong>Share invite link</strong> or <strong>Add volunteer</strong>.</li>
         <li>To email the volunteers on all your shifts at once, use the email button at the top.</li>
         <li>To see someone’s emergency contact, open the ⋮ menu beside their name. You can also edit or remove a volunteer there.</li>
         <li>To change where volunteers meet, edit <strong>Race-day meeting points</strong> at the bottom of the page. It changes the meeting place for everyone on that race day, not only your team.</li>

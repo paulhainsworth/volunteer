@@ -1,7 +1,8 @@
 <script>
+  import Icon from '../../lib/components/Icon.svelte';
   import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import { activeShiftQuery, readVolunteerSeason } from '../../lib/volunteerSeason';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { auth } from '../../lib/stores/auth';
   import { assignVolunteerAsLeader } from '../../lib/organizerVolunteerSignup';
   import { removeVolunteerFromShift } from '../../lib/rosterWrites';
@@ -13,8 +14,11 @@
   import {
     formatRoleScheduleDate,
     formatTimeRange,
+    getRoleScheduleGroupKey,
     getRoleScheduleSortTime,
-    isFlexibleTime
+    hasShiftEnded,
+    isFlexibleTime,
+    isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
 
   let loading = true;
@@ -38,6 +42,18 @@ const shareTimers = {};
   let emailSuccess = '';
   let emergencyContact = null;
   let emergencyContactRequest = 0;
+
+  // Above this many spots, one block per spot gets too wide and a bar takes over.
+  const MAX_SPOT_BLOCKS = 12;
+  const shiftFilters = [
+    { id: 'all', label: 'All shifts', empty: '' },
+    { id: 'needs-people', label: 'Needs people', empty: 'No shifts need people right now.' },
+    { id: 'full', label: 'Full', empty: 'No shifts are full yet.' }
+  ];
+  let shiftFilter = 'all';
+  /** Shift ids that are open. Null until the first shifts load and the default is chosen. */
+  let openShifts = null;
+  let addFormRoleId = null;
 
   async function openEmergencyContact(signup) {
     closeActionMenu();
@@ -209,7 +225,83 @@ const shareTimers = {};
 
     sortedRoles = myRoles.toSorted(compareRoles);
     initializeRoleForms(myRoles);
+    if (openShifts === null && sortedRoles.length > 0) {
+      const nextShift = findNextShift(sortedRoles);
+      openShifts = new Set(nextShift ? [nextShift.id] : []);
+    }
   }
+
+  /** The dated shift in progress or starting next, or else the first job that isn't over. */
+  function findNextShift(shifts) {
+    const remaining = shifts.filter((role) => !hasShiftEnded(role));
+    return remaining.find((role) => role.event_date) ?? remaining[0];
+  }
+
+  function toggleShift(roleId) {
+    const next = new Set(openShifts);
+    if (!next.delete(roleId)) next.add(roleId);
+    openShifts = next;
+  }
+
+  async function openAddForm(roleId) {
+    addFormRoleId = roleId;
+    await tick();
+    document.getElementById(`add-first-name-${roleId}`)?.focus();
+  }
+
+  async function closeAddForm(roleId) {
+    addFormRoleId = null;
+    addStates = { ...addStates, [roleId]: { ...addStates[roleId], error: '' } };
+    await tick();
+    document.getElementById(`add-volunteer-${roleId}`)?.focus();
+  }
+
+  /** What a shift row shows about staffing. A shift without a limit has no open spots to count. */
+  function describeStaffing(role) {
+    const ended = hasShiftEnded(role);
+    const filled = role.positions_filled;
+    const total = role.positions_total > 0 ? role.positions_total : null;
+    const open = total === null ? 0 : Math.max(0, total - filled);
+    const full = total !== null && open === 0;
+    let label = `${open} of ${total} open`;
+    if (total === null) label = `${filled} signed up`;
+    else if (full) label = 'Full';
+    else if (ended) label = `${filled} of ${total} filled`;
+    return { ended, filled, total, open, full, label, needsPeople: open > 0 && !ended };
+  }
+
+  function matchesFilter(role, filter) {
+    const staffing = describeStaffing(role);
+    if (filter === 'needs-people') return staffing.needsPeople;
+    if (filter === 'full') return staffing.full;
+    return true;
+  }
+
+  /** Shifts by day, with days that are over at the end so the next one stays on top. */
+  function groupByDay(shifts) {
+    const days = new Map();
+    for (const role of shifts) {
+      const key = getRoleScheduleGroupKey(role);
+      if (!days.has(key)) {
+        const date = formatRoleScheduleDate(role, 'long');
+        days.set(key, { key, label: date === 'Flexible' ? 'Flexible date' : date, past: isRoleScheduleInPast(role), roles: [] });
+      }
+      days.get(key).roles.push(role);
+    }
+    const all = [...days.values()];
+    return [...all.filter((day) => !day.past), ...all.filter((day) => day.past)];
+  }
+
+  function initialsOf(name) {
+    const words = name.split(/\s+/).filter(Boolean);
+    return [words[0], words.length > 1 ? words[words.length - 1] : ''].map((word) => [...word][0] ?? '').join('').toUpperCase();
+  }
+
+  // A shift stays listed while its add form or its result message is showing, even if it
+  // no longer matches the filter (adding the last volunteer makes it full).
+  $: shownRoles = sortedRoles.filter((role) =>
+    matchesFilter(role, shiftFilter) || role.id === addFormRoleId || addStates[role.id]?.success || addStates[role.id]?.error);
+  $: shiftDays = groupByDay(shownRoles);
 
   function formatShift(role) {
     const datePart = formatRoleScheduleDate(role, 'short');
@@ -421,6 +513,12 @@ const shareTimers = {};
     if (openActionMenu.roleId !== null || openActionMenu.signupId !== null) {
       openActionMenu = { roleId: null, signupId: null };
     }
+  }
+
+  function handleMenuKeydown(event) {
+    if (event.key !== 'Escape' || openActionMenu.signupId === null) return;
+    closeActionMenu();
+    event.currentTarget.querySelector('.icon-button')?.focus();
   }
 
   async function fetchVolunteerSuggestions(roleId, form) {
@@ -674,6 +772,7 @@ const shareTimers = {};
       }
 
       await fetchMyRoles();
+      if (addFormRoleId === roleId) await closeAddForm(roleId);
       clearRoleMessage(roleId, 'success');
     } catch (err) {
       console.error('Add volunteer error:', err);
@@ -687,13 +786,6 @@ const shareTimers = {};
       };
       clearRoleMessage(roleId, 'error');
       suggestionLoading = { ...suggestionLoading, [roleId]: false };
-    }
-  }
-
-  function handleAddKeydown(event, role) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      addVolunteerToRole(role);
     }
   }
 
@@ -807,7 +899,7 @@ const shareTimers = {};
 
       await Promise.all(emailPromises);
 
-      emailSuccess = `✅ Email sent successfully to ${volunteers.length} volunteer${volunteers.length > 1 ? 's' : ''}!`;
+      emailSuccess = `Email sent successfully to ${volunteers.length} volunteer${volunteers.length > 1 ? 's' : ''}!`;
       
       // Clear form after successful send
       setTimeout(() => {
@@ -982,37 +1074,45 @@ const shareTimers = {};
     myRoles.flatMap(r => r.confirmedSignups.map(s => s.volunteer.id))
   ).size;
 
-  $: roleStats = (() => {
-    const capped = myRoles.filter(r => Number.isFinite(r.positions_total) && r.positions_total > 0);
-    const total = capped.reduce((sum, r) => sum + r.positions_total, 0);
-    const filled = capped.reduce((sum, r) => sum + Math.min(r.positions_filled, r.positions_total), 0);
-    return {
-      roles: myRoles.length,
-      filled: myRoles.reduce((sum, r) => sum + r.positions_filled, 0),
-      total,
-      open: total - filled,
-      fillRate: total > 0 ? Math.round((filled / total) * 100) : null
-    };
-  })();
+  $: summary = summarize(myRoles);
+
+  /** Counts for the shifts that can still be staffed. */
+  function summarize(shifts) {
+    const remaining = shifts.map(describeStaffing).filter((staffing) => !staffing.ended);
+    const capped = remaining.filter((staffing) => staffing.total !== null);
+    const open = capped.reduce((sum, staffing) => sum + staffing.open, 0);
+    const total = capped.reduce((sum, staffing) => sum + staffing.total, 0);
+    return { remaining: remaining.length, finished: shifts.length - remaining.length, open, total, filled: total - open };
+  }
 </script>
 
 <div class="leader-dashboard">
   <div class="header">
     <div>
-      <h1>Volunteer Leader Dashboard</h1>
-      <p>Manage the roles assigned to you</p>
+      <h1>My Roles</h1>
+      {#if !loading && myRoles.length > 0}
+        <p class="summary">
+          {#if summary.remaining === 0}
+            <strong>All your shifts are finished.</strong>
+          {:else if summary.total === 0}
+            {summary.remaining} shift{summary.remaining === 1 ? '' : 's'} to run.
+          {:else}
+            <strong>{summary.open === 0 ? 'Every spot is filled.' : `${summary.open} spot${summary.open === 1 ? '' : 's'} still open.`}</strong>
+            {summary.filled} of {summary.total} filled across {summary.remaining} {summary.finished > 0 ? 'remaining ' : ''}shift{summary.remaining === 1 ? '' : 's'}.
+          {/if}
+        </p>
+      {/if}
     </div>
     {#if !loading && myRoles.length > 0 && totalVolunteers > 0}
-      <button class="btn btn-primary with-icon" on:click={toggleEmailForm}>
-        <span class="btn-icon">📧</span>
-        <span>Email My Volunteers</span>
+      <button type="button" class="btn btn-primary" on:click={toggleEmailForm} aria-expanded={showEmailForm}>
+        <Icon name="mail" />Email my volunteers
       </button>
     {/if}
   </div>
 
   {#if showEmailForm}
     <div class="email-form-card">
-      <h3>Send Email to All Your Volunteers</h3>
+      <h2>Send Email to All Your Volunteers</h2>
       <p class="email-info">This will send an email to {totalVolunteers} volunteer{totalVolunteers > 1 ? 's' : ''} across all your assigned roles.</p>
       
       {#if error}
@@ -1089,962 +1189,494 @@ Examples:
       <p>Contact an administrator to get assigned roles.</p>
     </div>
   {:else}
-    <section class="stats-grid" aria-label="My role stats">
-      <div class="stat-card">
-        <div class="stat-value">{roleStats.roles}</div>
-        <div class="stat-label">Role{roleStats.roles === 1 ? '' : 's'}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value">{roleStats.filled}{roleStats.total ? ` / ${roleStats.total}` : ''}</div>
-        <div class="stat-label">Positions filled</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value">{roleStats.fillRate === null ? '—' : `${roleStats.fillRate}%`}</div>
-        <div class="stat-label">Fill rate</div>
-      </div>
-      <div class="stat-card" class:attention={roleStats.open > 0}>
-        <div class="stat-value">{roleStats.open}</div>
-        <div class="stat-label">Open spot{roleStats.open === 1 ? '' : 's'}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value">{totalVolunteers}</div>
-        <div class="stat-label">Volunteer{totalVolunteers === 1 ? '' : 's'}</div>
-      </div>
-    </section>
-
-    <div class="roles-container">
-      {#if refreshing}
-        <div class="refreshing">Refreshing assignments…</div>
-      {/if}
-      {#each sortedRoles as role (role.id)}
-        {@const shiftText = formatShift(role)}
-        {@const totalSlots = role.positions_total ?? '—'}
-        {@const addForm = volunteerForms[role.id] || { first_name: '', last_name: '', email: '', phone: '', team_club_affiliation_id: '' }}
-        {@const addState = addStates[role.id] || { loading: false, error: '', success: '' }}
-        <section class="role-card">
-          <header class="role-card__header">
-            <div class="role-card__info">
-              <div class="role-card__title-row">
-                <h2>{role.name}</h2>
-                <span class="filled-pill">{role.positions_filled}/{totalSlots} filled</span>
-              </div>
-              <p class="role-subtitle">
-                {#if role.domain?.name}
-                  <span>{role.domain.name}</span>
-                  {#if role.description || shiftText}
-                    <span class="separator">•</span>
-                  {/if}
-                {/if}
-                {#if role.description}
-                  <span>{role.description}</span>
-                  {#if shiftText}
-                    <span class="separator">•</span>
-                  {/if}
-                {/if}
-                {#if shiftText}
-                  <span>{shiftText}</span>
-                {/if}
-              </p>
-            </div>
-            <div class="role-header-actions">
-              <button type="button" class="share-link-btn" on:click={() => shareRoleInvite(role)}>
-                Share invite link
-              </button>
-              {#if shareMessages[role.id]}
-                <span class="share-message">{shareMessages[role.id]}</span>
-              {/if}
-            </div>
-          </header>
-
-          <div class="table-wrapper">
-            <table class="volunteer-table compact">
-              <thead>
-                <tr>
-                  <th class="name-col">Name</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th class="actions-col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#if role.confirmedSignups.length === 0}
-                  <tr class="empty-row">
-                    <td colspan="4">No volunteers yet</td>
-                  </tr>
-                {:else}
-                  {#each role.confirmedSignups as signup (signup.id)}
-                    {@const isEditing = editingStates[role.id]?.[signup.id]}
-                    {@const menuOpen = openActionMenu.roleId === role.id && openActionMenu.signupId === signup.id}
-
-                    {#if isEditing}
-                      {@const editForm = editForms[role.id][signup.id]}
-                      <tr class="volunteer-row editing">
-                        <td>
-                          <div class="name-inputs">
-                            <input
-                              type="text"
-                              class="input"
-                              value={editForm.first_name || ''}
-                              on:input={(event) => updateEditForm(role.id, signup.id, 'first_name', event.target.value)}
-                              aria-label={`Edit first name for ${signup.volunteer?.email || ''}`}
-                            />
-                            <input
-                              type="text"
-                              class="input"
-                              value={editForm.last_name || ''}
-                              on:input={(event) => updateEditForm(role.id, signup.id, 'last_name', event.target.value)}
-                              aria-label={`Edit last name for ${signup.volunteer?.email || ''}`}
-                            />
-                          </div>
-                        </td>
-                        <td>
-                          <input
-                            type="email"
-                            class="input"
-                            value={editForm.email || ''}
-                            on:input={(event) => updateEditForm(role.id, signup.id, 'email', event.target.value)}
-                            aria-label={`Edit email for ${signup.volunteer?.email || ''}`}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="tel"
-                            class="input"
-                            value={editForm.phone || ''}
-                            on:input={(event) => updateEditForm(role.id, signup.id, 'phone', event.target.value)}
-                            aria-label={`Edit phone for ${signup.volunteer?.email || ''}`}
-                          />
-                        </td>
-                        <td class="actions-cell editing-actions">
-                          <button class="btn btn-primary btn-sm" on:click={() => saveEditedVolunteer(role, signup)}>Save</button>
-                          <button class="btn btn-secondary btn-sm" on:click={() => cancelEditing(role.id, signup.id)}>Cancel</button>
-                        </td>
-                      </tr>
-                    {:else}
-                      <tr class="volunteer-row">
-                        <td>
-                          <div class="volunteer-name">
-                            <span class="volunteer-name__text">{formatVolunteerName(signup)}</span>
-                          </div>
-                        </td>
-                        <td>
-                          {#if signup.volunteer?.email}
-                            <a href="mailto:{signup.volunteer.email}">{signup.volunteer.email}</a>
-                          {:else}
-                            —
-                          {/if}
-                        </td>
-                        <td>{signup.phone || signup.volunteer?.phone || '—'}</td>
-                        <td class="actions-cell">
-                          <div class="actions-menu-wrapper">
-                            <button
-                              type="button"
-                              class="icon-button"
-                              on:click={() => toggleActionMenu(role.id, signup.id)}
-                              aria-label="Open volunteer actions"
-                              aria-expanded={menuOpen}
-                            >
-                              ⋮
-                            </button>
-                            {#if menuOpen}
-                              <div class="actions-menu">
-                                {#if signup.volunteer?.id}
-                                  <button type="button" on:click={() => openEmergencyContact(signup)}>View emergency contact</button>
-                                {/if}
-                                <button type="button" on:click={() => startEditing(role.id, signup)}>Edit volunteer</button>
-                                <button type="button" class="danger" on:click={() => deleteVolunteerFromRole(role, signup)}>Remove volunteer</button>
-                              </div>
-                            {/if}
-                          </div>
-                          {#if emergencyContact?.signupId === signup.id}
-                            <div aria-live="polite">
-                              {#if emergencyContact.loading}
-                                <p>Loading emergency contact…</p>
-                              {:else if emergencyContact.error}
-                                <p>Could not load emergency contact.</p>
-                              {:else if emergencyContact.contact?.emergency_contact_name}
-                                <p><strong>Emergency contact:</strong> {emergencyContact.contact.emergency_contact_name}</p>
-                                {#if emergencyContact.contact.emergency_contact_phone}
-                                  <p>{emergencyContact.contact.emergency_contact_phone}</p>
-                                {/if}
-                                {#if emergencyContact.contact.emergency_contact_relationship}
-                                  <p>{emergencyContact.contact.emergency_contact_relationship}</p>
-                                {/if}
-                              {:else}
-                                <p>No emergency contact available.</p>
-                              {/if}
-                              <button type="button" on:click={closeEmergencyContact}>Hide emergency contact</button>
-                            </div>
-                          {/if}
-                        </td>
-                      </tr>
-                    {/if}
-                  {/each}
-                {/if}
-              </tbody>
-            </table>
-          </div>
-
-          <div class="role-footer">
-            <div class="add-volunteer">
-              <div class="add-volunteer__grid">
-                <input
-                  type="text"
-                  class="input"
-                  placeholder="First name"
-                  value={addForm.first_name}
-                  on:input={(event) => updateVolunteerForm(role.id, 'first_name', event.target.value)}
-                  on:keydown={(event) => handleAddKeydown(event, role)}
-                  aria-label={`First name for ${role.name}`}
-                />
-                <input
-                  type="text"
-                  class="input"
-                  placeholder="Last name"
-                  value={addForm.last_name}
-                  on:input={(event) => updateVolunteerForm(role.id, 'last_name', event.target.value)}
-                  on:keydown={(event) => handleAddKeydown(event, role)}
-                  aria-label={`Last name for ${role.name}`}
-                />
-                <input
-                  type="email"
-                  class="input"
-                  placeholder="Email address"
-                  value={addForm.email}
-                  on:input={(event) => updateVolunteerForm(role.id, 'email', event.target.value)}
-                  on:keydown={(event) => handleAddKeydown(event, role)}
-                  aria-label={`Email for ${role.name}`}
-                />
-                <input
-                  type="tel"
-                  class="input"
-                  placeholder="Phone (optional)"
-                  value={addForm.phone}
-                  on:input={(event) => updateVolunteerForm(role.id, 'phone', event.target.value)}
-                  on:keydown={(event) => handleAddKeydown(event, role)}
-                  aria-label={`Phone for ${role.name}`}
-                />
-                <select
-                  class="input"
-                  value={addForm.team_club_affiliation_id}
-                  on:change={(event) => updateVolunteerForm(role.id, 'team_club_affiliation_id', event.target.value)}
-                  disabled={addState.loading}
-                  aria-label={`Team/club for ${role.name}`}
-                  title="Team / Club Affiliation"
-                >
-                  <option value="">Team/Club *</option>
-                  {#each $affiliations as aff (aff.id)}
-                    <option value={aff.id}>{aff.name}</option>
-                  {/each}
-                </select>
-                <button
-                  class="btn btn-primary add-btn"
-                  on:click={() => addVolunteerToRole(role)}
-                  disabled={addState.loading}
-                >
-                  {addState.loading ? 'Adding…' : '+ Add'}
-                </button>
-              </div>
-
-              {#if suggestionLoading[role.id]}
-                <div class="suggestions suggestions--loading">Searching existing volunteers…</div>
-              {:else if volunteerSuggestions[role.id]?.length}
-                <div class="suggestions">
-                  <span class="suggestions-intro">Select an existing volunteer:</span>
-                  <div class="suggestions-list">
-                    {#each volunteerSuggestions[role.id] as profile (profile.id)}
-                      <button type="button" class="suggestion-chip" on:click={() => applyVolunteerSuggestion(role.id, profile)}>
-                        <span class="name">{profile.first_name || 'No'} {profile.last_name || 'Name'}</span>
-                        <span class="email">{profile.email}</span>
-                        {#if profile.phone}
-                          <span class="phone">{profile.phone}</span>
-                        {/if}
-                        {#if profile.source === 'contact'}
-                          <span class="suggestion-badge">Past volunteer</span>
-                        {/if}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
-
-              {#if addState.error}
-                <div class="inline-alert error">{addState.error}</div>
-              {/if}
-
-              {#if addState.success}
-                <div class="inline-alert success">{addState.success}</div>
-              {/if}
-            </div>
-          </div>
-        </section>
+    <div class="filters" role="group" aria-label="Show shifts">
+      {#each shiftFilters as filter (filter.id)}
+        <button type="button" aria-pressed={shiftFilter === filter.id} on:click={() => (shiftFilter = filter.id)}>{filter.label}</button>
       {/each}
     </div>
+
+    {#if refreshing}
+      <p class="refreshing" role="status">Refreshing assignments…</p>
+    {/if}
+    {#if shownRoles.length === 0}
+      <p class="no-match">{shiftFilters.find((filter) => filter.id === shiftFilter).empty}</p>
+    {/if}
+
+    {#each shiftDays as day (day.key)}
+      <section class="day" aria-labelledby="day-{day.key}">
+        <h2 id="day-{day.key}">{day.label}{#if day.past}<span class="day-note">Finished</span>{/if}</h2>
+        <div class="shift-list">
+          {#each day.roles as role (role.id)}
+            {@const staffing = describeStaffing(role)}
+            {@const isOpen = openShifts?.has(role.id) ?? false}
+            {@const [startsAt, endsAt] = formatTimeRange(role).split(' – ')}
+            {@const addForm = volunteerForms[role.id]}
+            {@const addState = addStates[role.id]}
+            <article class="shift">
+              <h3>
+                <button
+                  type="button"
+                  class="shift-toggle"
+                  aria-expanded={isOpen}
+                  aria-controls={isOpen ? `shift-${role.id}` : undefined}
+                  on:click={() => toggleShift(role.id)}
+                >
+                  <span class="shift-time">{startsAt}{#if endsAt}{" "}<span class="shift-end">to {endsAt}</span>{/if}</span>
+                  <span class="shift-title">
+                    <span class="shift-name">{role.name}</span>
+                    {#if role.domain?.name}<span class="shift-team">{role.domain.name}</span>{/if}
+                  </span>
+                  <span class="staffing" class:needs-people={staffing.needsPeople} class:full={staffing.full}>
+                    {#if staffing.total !== null}
+                      {#if staffing.total <= MAX_SPOT_BLOCKS}
+                        <span class="spots" aria-hidden="true">
+                          {#each { length: staffing.total } as _, spot}<span class="spot" class:filled={spot < staffing.filled}></span>{/each}
+                        </span>
+                      {:else}
+                        <span class="fill-bar" aria-hidden="true"><span style="width: {Math.min(100, (staffing.filled / staffing.total) * 100)}%"></span></span>
+                      {/if}
+                    {/if}
+                    <span class="staffing-label">{staffing.label}</span>
+                  </span>
+                  <span class="chevron"><Icon name="chevron" /></span>
+                </button>
+              </h3>
+
+              {#if isOpen}
+                <div class="shift-body" id="shift-{role.id}">
+                  {#if role.description}<p class="description">{role.description}</p>{/if}
+
+                  {#if role.confirmedSignups.length === 0}
+                    <p class="no-volunteers">No volunteers yet.{staffing.ended ? '' : ' Share the invite link to fill this shift.'}</p>
+                  {:else}
+                    <ul class="roster">
+                      {#each role.confirmedSignups as signup (signup.id)}
+                        {@const name = formatVolunteerName(signup)}
+                        {@const phone = signup.phone || signup.volunteer?.phone}
+                        {@const menuOpen = openActionMenu.roleId === role.id && openActionMenu.signupId === signup.id}
+                        <li>
+                          {#if editingStates[role.id]?.[signup.id]}
+                            {@const editForm = editForms[role.id][signup.id]}
+                            <form class="volunteer-form" novalidate on:submit|preventDefault={() => saveEditedVolunteer(role, signup)}>
+                              <div class="fields">
+                                {#each [['first_name', 'First name', 'text'], ['last_name', 'Last name', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel']] as [field, label, type] (field)}
+                                  <div class="field">
+                                    <label for="edit-{field}-{signup.id}">{label}</label>
+                                    <input
+                                      id="edit-{field}-{signup.id}"
+                                      {type}
+                                      value={editForm[field] || ''}
+                                      on:input={(event) => updateEditForm(role.id, signup.id, field, event.currentTarget.value)}
+                                      aria-label={`Edit ${label.toLowerCase()} for ${signup.volunteer?.email || ''}`}
+                                    />
+                                  </div>
+                                {/each}
+                              </div>
+                              <div class="shift-actions">
+                                <button type="submit" class="btn btn-primary" disabled={addState?.loading}>Save</button>
+                                <button type="button" class="btn btn-secondary" on:click={() => cancelEditing(role.id, signup.id)}>Cancel</button>
+                              </div>
+                            </form>
+                          {:else}
+                            <div class="person">
+                              <span class="initials" aria-hidden="true">{initialsOf(name)}</span>
+                              <span class="person-name">{name}</span>
+                              {#if signup.volunteer?.email}
+                                <a class="contact contact-email" href="mailto:{signup.volunteer.email}">
+                                  <Icon name="mail" /><span class="visually-hidden">Email {name}: </span><span class="contact-text">{signup.volunteer.email}</span>
+                                </a>
+                              {/if}
+                              {#if phone}
+                                <a class="contact contact-phone" href="tel:{phone}">
+                                  <Icon name="phone" /><span class="visually-hidden">Call {name}: </span><span class="contact-text">{phone}</span>
+                                </a>
+                              {/if}
+                              <!-- svelte-ignore a11y-no-static-element-interactions -->
+                              <div class="actions-menu-wrapper" on:keydown={handleMenuKeydown}>
+                                <button
+                                  type="button"
+                                  class="icon-button"
+                                  on:click={() => toggleActionMenu(role.id, signup.id)}
+                                  aria-label={`Open volunteer actions for ${name}`}
+                                  aria-expanded={menuOpen}
+                                ><Icon name="more" /></button>
+                                {#if menuOpen}
+                                  <div class="actions-menu">
+                                    {#if signup.volunteer?.id}
+                                      <button type="button" on:click={() => openEmergencyContact(signup)}>View emergency contact</button>
+                                    {/if}
+                                    <button type="button" on:click={() => startEditing(role.id, signup)}>Edit volunteer</button>
+                                    <button type="button" class="danger" on:click={() => deleteVolunteerFromRole(role, signup)}>Remove volunteer</button>
+                                  </div>
+                                {/if}
+                              </div>
+                            </div>
+                            {#if emergencyContact?.signupId === signup.id}
+                              <div class="emergency" aria-live="polite">
+                                {#if emergencyContact.loading}
+                                  <p>Loading emergency contact…</p>
+                                {:else if emergencyContact.error}
+                                  <p>Could not load emergency contact.</p>
+                                {:else if emergencyContact.contact?.emergency_contact_name}
+                                  {@const contact = emergencyContact.contact}
+                                  <p><strong>Emergency contact:</strong> {contact.emergency_contact_name}{contact.emergency_contact_relationship ? ` (${contact.emergency_contact_relationship})` : ''}</p>
+                                  {#if contact.emergency_contact_phone}
+                                    <p><a class="emergency-phone" href="tel:{contact.emergency_contact_phone}">{contact.emergency_contact_phone}</a></p>
+                                  {/if}
+                                {:else}
+                                  <p>No emergency contact available.</p>
+                                {/if}
+                                <button type="button" class="btn btn-secondary" on:click={closeEmergencyContact}>Hide emergency contact</button>
+                              </div>
+                            {/if}
+                          {/if}
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+
+                  {#if addFormRoleId === role.id && addForm}
+                    <form class="volunteer-form" novalidate on:submit|preventDefault={() => addVolunteerToRole(role)}>
+                      <div class="fields">
+                        {#each [['first_name', 'First name', 'text'], ['last_name', 'Last name', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone (optional)', 'tel']] as [field, label, type] (field)}
+                          <div class="field">
+                            <label for="add-{field.replace('_', '-')}-{role.id}">{label}</label>
+                            <input
+                              id="add-{field.replace('_', '-')}-{role.id}"
+                              {type}
+                              autocomplete="off"
+                              value={addForm[field]}
+                              on:input={(event) => updateVolunteerForm(role.id, field, event.currentTarget.value)}
+                              aria-label={`${label} for ${role.name}`}
+                            />
+                          </div>
+                        {/each}
+                        <div class="field">
+                          <label for="add-team-{role.id}">Team or club</label>
+                          <select
+                            id="add-team-{role.id}"
+                            value={addForm.team_club_affiliation_id ?? ''}
+                            on:change={(event) => updateVolunteerForm(role.id, 'team_club_affiliation_id', event.currentTarget.value)}
+                            disabled={addState?.loading}
+                            aria-label={`Team or club for ${role.name}`}
+                          >
+                            <option value="">Choose a team or club</option>
+                            {#each $affiliations as aff (aff.id)}
+                              <option value={aff.id}>{aff.name}</option>
+                            {/each}
+                          </select>
+                        </div>
+                      </div>
+
+                      {#if suggestionLoading[role.id]}
+                        <p class="suggestions-note">Searching existing volunteers…</p>
+                      {:else if volunteerSuggestions[role.id]?.length}
+                        <p class="suggestions-note">Select an existing volunteer:</p>
+                        <div class="suggestions-list">
+                          {#each volunteerSuggestions[role.id] as profile (profile.id)}
+                            <button type="button" class="suggestion" on:click={() => applyVolunteerSuggestion(role.id, profile)}>
+                              <span class="suggestion-name">{profile.first_name || 'No'} {profile.last_name || 'Name'}</span>
+                              <span>{profile.email}</span>
+                              {#if profile.phone}<span>{profile.phone}</span>{/if}
+                              {#if profile.source === 'contact'}<span>Past volunteer</span>{/if}
+                            </button>
+                          {/each}
+                        </div>
+                      {/if}
+
+                      <div class="shift-actions">
+                        <button type="submit" class="btn btn-primary" disabled={addState?.loading}>{addState?.loading ? 'Adding…' : 'Add volunteer'}</button>
+                        <button type="button" class="btn btn-secondary" disabled={addState?.loading} on:click={() => closeAddForm(role.id)}>Cancel</button>
+                      </div>
+                    </form>
+                  {:else}
+                    <div class="shift-actions">
+                      <button type="button" id="add-volunteer-{role.id}" class="btn btn-secondary" on:click={() => openAddForm(role.id)}><Icon name="plus" />Add volunteer</button>
+                      <button type="button" class="btn btn-secondary" on:click={() => shareRoleInvite(role)}><Icon name="share" />Share invite link</button>
+                    </div>
+                  {/if}
+
+                  <div role="status">
+                    {#if shareMessages[role.id]}<p class="shift-note">{shareMessages[role.id]}</p>{/if}
+                    {#if addState?.success}<p class="alert alert-success">{addState.success}</p>{/if}
+                  </div>
+                  {#if addState?.error}<p class="alert alert-error" role="alert">{addState.error}</p>{/if}
+                </div>
+              {/if}
+            </article>
+          {/each}
+        </div>
+      </section>
+    {/each}
   {/if}
-  <MeetingPointsEditor />
+  <MeetingPointsEditor collapsible />
 </div>
 
 <style>
-  .leader-dashboard {
-    max-width: 1400px;
-    margin: 0 auto;
-    padding-bottom: 4rem;
-  }
+  .leader-dashboard { max-width: 960px; margin: 0 auto; padding-bottom: 4rem; }
 
-  .header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 2rem;
-    gap: 1.5rem;
-    flex-wrap: wrap;
-  }
+  .header { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-lg); }
+  .header h1 { margin: 0; }
+  .summary { margin: var(--spacing-sm) 0 0; font-size: 1.125rem; color: var(--text-secondary); }
+  .summary strong { font-weight: 600; color: var(--text-primary); }
 
-  .header h1 {
-    margin: 0 0 0.5rem 0;
-    color: var(--text-primary);
-  }
-
-  .header p {
-    color: var(--text-secondary);
-    margin: 0;
-  }
-
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 1rem;
-    margin-bottom: 2rem;
-  }
-
-  .stat-card {
-    background: var(--bg-primary);
-    padding: 1rem 1.25rem;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  }
-
-  .stat-card.attention {
-    border: 2px solid var(--danger-color);
-    background: var(--danger-surface);
-  }
-
-  .stat-card.attention .stat-value,
-  .stat-card.attention .stat-label {
-    color: var(--danger-text);
-  }
-
-  .stat-value {
-    font-size: 1.75rem;
-    font-weight: bold;
-    color: var(--text-primary);
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stat-label {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    margin-top: 0.25rem;
-  }
-
-  .email-form-card {
-    background: var(--bg-primary);
-    padding: 2rem;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    margin-bottom: 2rem;
-    border: 1px solid var(--primary-color);
-  }
-
-  .email-form-card h3 {
-    margin: 0 0 0.5rem 0;
-    color: var(--text-primary);
-  }
-
-  .email-info {
-    color: var(--text-secondary);
-    margin-bottom: 1.25rem;
-    font-size: 0.95rem;
-  }
-
-  .form-group {
-    margin-bottom: 1.25rem;
-  }
-
-  .form-group label {
-    display: block;
-    font-weight: 600;
-    margin-bottom: 0.5rem;
-  }
-
-  .form-group input,
-  .form-group textarea {
-    width: 100%;
-    padding: 0.75rem;
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-sm);
+    min-height: 44px;
+    padding: 0 var(--spacing-md);
     border: 1px solid var(--input-border);
-    border-radius: 8px;
-    font-size: 1rem;
-    transition: border 0.2s, box-shadow 0.2s;
-  }
-
-  .form-group input:focus,
-  .form-group textarea:focus {
-    outline: none;
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15);
-  }
-
-  .form-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 1rem;
-  }
-
-  .roles-container {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-  }
-
-  .role-card {
+    border-radius: var(--radius-md);
     background: var(--bg-primary);
-    border-radius: 16px;
-    border: 1px solid var(--border-color);
-    box-shadow: 0 22px 40px -25px rgba(15, 23, 42, 0.35);
-    overflow: hidden;
-  }
-
-  .role-card__header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1.5rem;
-    padding: 1.75rem 1.5rem 1.5rem;
-    background: linear-gradient(135deg, rgba(13, 110, 253, 0.09), rgba(13, 110, 253, 0.02));
-    flex-wrap: wrap;
-  }
-
-  .role-card__info {
-    flex: 1;
-    min-width: 240px;
-  }
-
-  .role-card__title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-    flex-wrap: wrap;
-  }
-
-  .role-card__title-row h2 {
-    margin: 0;
-    font-size: 1.3rem;
     color: var(--text-primary);
-  }
-
-  .filled-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.9rem;
-    border-radius: 999px;
-    background: rgba(13, 110, 253, 0.12);
-    color: var(--info-text);
+    font-size: 0.9375rem;
     font-weight: 600;
-    font-size: 0.85rem;
+    white-space: nowrap;
   }
+  .btn-primary { border-color: var(--primary-button-bg); background: var(--primary-button-bg); color: #ffffff; }
+  .btn:disabled { opacity: 0.6; cursor: default; }
 
-  .role-subtitle {
-    margin: 0.45rem 0 0;
+  button:focus-visible,
+  a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+  .filters { display: flex; gap: var(--spacing-xs); margin-top: var(--spacing-lg); }
+  .filters button {
+    min-height: 44px;
+    padding: 0 0.875rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
     color: var(--text-secondary);
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    font-size: 0.95rem;
-    line-height: 1.4;
+    font-size: 0.9375rem;
   }
+  .filters button[aria-pressed='true'] { background: var(--bg-tertiary); color: var(--text-primary); font-weight: 600; }
 
-  .role-subtitle .separator {
-    color: #a0aec0;
-  }
+  .refreshing,
+  .no-match { margin-top: var(--spacing-lg); color: var(--text-secondary); }
 
-  .role-header-actions {
-    display: flex;
+  .day { margin-top: var(--spacing-xl); }
+  .day h2 { margin: 0 0 0.75rem; font-size: 1.375rem; }
+  .day-note { margin-left: 0.75rem; color: var(--text-secondary); font-size: 0.9375rem; font-weight: 400; }
+
+  .shift-list { border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-primary); }
+  .shift + .shift { border-top: 1px solid var(--border-color); }
+  .shift h3 { font-size: 1rem; }
+
+  .shift-toggle {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) auto auto;
+    gap: 1.25rem;
     align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-  }
-
-  .share-link-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.6rem 1.25rem;
-    border-radius: 12px;
-    background: var(--bg-primary);
-    border: 1px solid var(--primary-color);
-    color: var(--primary-color);
-    font-weight: 600;
-    font-size: 0.92rem;
-    cursor: pointer;
-    transition: background 0.2s, box-shadow 0.2s, transform 0.2s;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .share-link-btn:hover:not(:disabled) {
-      background: var(--info-surface);
-      box-shadow: 0 10px 20px -12px rgba(13, 110, 253, 0.45);
-      transform: translateY(-1px);
-    }
-  }
-
-  .share-link-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .share-message {
-    font-size: 0.85rem;
-    color: var(--primary-color);
-    font-weight: 600;
-  }
-
-  .table-wrapper {
-    overflow-x: auto;
-  }
-
-  .volunteer-table {
     width: 100%;
-    border-collapse: collapse;
-    min-width: 720px;
-  }
-
-  .volunteer-table.compact th,
-  .volunteer-table.compact td {
-    border-bottom: 1px solid var(--border-color);
-    padding: 0.85rem 1rem;
-  }
-
-  .volunteer-table.compact thead th {
-    background: var(--bg-secondary);
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
+    padding: 1.125rem 1.25rem;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    color: var(--text-primary);
+    font-size: 1rem;
+    line-height: 1.4;
     text-align: left;
   }
+  /* The shared press effect would shift a full-width row. */
+  .shift-toggle:active { transform: none; }
+  .shift-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .shift-end,
+  .shift-team { display: block; color: var(--text-secondary); font-size: 0.9375rem; font-weight: 400; }
+  .shift-name { display: block; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
 
-  .volunteer-table .name-col {
-    width: 32%;
-  }
+  .staffing { display: grid; justify-items: end; gap: 0.375rem; color: var(--text-secondary); font-size: 0.9375rem; font-weight: 600; }
+  .staffing.needs-people { color: var(--warning-text); }
+  .staffing.full { color: var(--success-text); }
+  .spots { display: flex; gap: 3px; }
+  .spot { width: 14px; height: 8px; border: 1px solid var(--input-border); border-radius: 2px; }
+  .spot.filled { border-color: var(--text-secondary); background: var(--text-secondary); }
+  .full .spot.filled { border-color: var(--success-color); background: var(--success-color); }
+  .fill-bar { width: 8rem; height: 8px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-tertiary); }
+  .fill-bar span { display: block; height: 100%; background: var(--text-secondary); }
+  .full .fill-bar span { background: var(--success-color); }
 
-  .actions-col {
-    width: 120px;
-    text-align: center;
-  }
+  .chevron { display: flex; color: var(--text-secondary); font-size: 1.125rem; transition: transform 150ms var(--ease-out); }
+  .shift-toggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 
-  .volunteer-row:nth-child(even) td {
-    background: var(--bg-primary);
-  }
+  /* Lines up with the shift name: row padding, the time column and its gap. */
+  .shift-body { padding: 0 1.25rem 1.25rem 9.5rem; }
+  .description { margin-bottom: var(--spacing-md); max-width: 70ch; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+  .no-volunteers { padding: var(--spacing-md) 0; border-top: 1px solid var(--border-color); color: var(--text-secondary); }
 
-  .volunteer-row.editing td {
-    background: var(--info-surface);
-  }
-
-  .volunteer-name__text {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .actions-cell {
-    display: flex;
-    justify-content: center;
+  .roster { list-style: none; }
+  .roster li { border-top: 1px solid var(--border-color); }
+  .person {
+    display: grid;
+    grid-template: 'initials name email phone menu' minmax(56px, auto) / 36px minmax(0, 1fr) minmax(0, 15rem) 8.5rem 44px;
+    column-gap: 0.75rem;
     align-items: center;
-    gap: 0.5rem;
   }
-
-  .editing-actions {
-    gap: 0.6rem;
-  }
-
-  .name-inputs {
-    display: flex;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-  }
-
-  .input {
-    width: 100%;
-    min-width: 130px;
-    padding: 0.55rem 0.65rem;
-    border: 1px solid var(--input-border);
-    border-radius: 8px;
-    font-size: 0.95rem;
-    transition: border 0.2s, box-shadow 0.2s;
-  }
-
-  .input:focus {
-    outline: none;
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.18);
-  }
-
-  .icon-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .initials {
+    display: grid;
+    grid-area: initials;
+    place-items: center;
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    border: none;
-    background: var(--info-surface);
-    color: var(--text-muted);
-    font-size: 1.2rem;
-    cursor: pointer;
-    transition: background 0.2s, transform 0.2s;
+    background: var(--bg-tertiary);
+    font-size: 0.8125rem;
+    font-weight: 600;
   }
+  .person-name { grid-area: name; font-weight: 600; overflow-wrap: anywhere; }
+  .contact { display: flex; align-items: center; min-width: 0; min-height: 44px; font-size: 0.9375rem; }
+  .contact-email { grid-area: email; }
+  .contact-phone { grid-area: phone; }
+  .contact-text { overflow-wrap: anywhere; }
+  .contact :global(.icon) { display: none; }
 
-  .icon-button[aria-expanded="true"] {
-    background: var(--info-surface);
-    transform: translateY(-1px);
+  .actions-menu-wrapper { position: relative; grid-area: menu; }
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-secondary);
+    font-size: 1.125rem;
   }
-
-  @media (hover: hover) and (pointer: fine) {
-    .icon-button:hover {
-      background: var(--info-surface);
-      transform: translateY(-1px);
-    }
-  }
-
-  .actions-menu-wrapper {
-    position: relative;
-  }
-
+  .icon-button :global(.icon) { stroke-width: 3; }
   .actions-menu {
     position: absolute;
-    top: 110%;
+    top: 100%;
     right: 0;
-    background: var(--bg-primary);
-    border-radius: 12px;
-    box-shadow: 0 18px 40px -20px rgba(15, 23, 42, 0.4);
-    border: 1px solid var(--border-color);
-    padding: 0.5rem 0;
-    min-width: 180px;
     z-index: 10;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+    width: 13.5rem;
+    padding: var(--spacing-xs);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    box-shadow: var(--shadow-lg);
   }
-
   .actions-menu button {
-    background: none;
-    border: none;
-    padding: 0.6rem 1rem;
-    text-align: left;
-    font-size: 0.92rem;
-    color: var(--text-primary);
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .actions-menu button:hover {
-      background: var(--bg-tertiary);
-      color: var(--text-primary);
-    }
-  }
-
-  .actions-menu button.danger {
-    color: var(--danger-color);
-  }
-
-  .empty-row td {
-    text-align: center;
-    color: var(--text-secondary);
-    font-style: italic;
-    padding: 1.75rem 1rem;
-    background: var(--info-surface);
-  }
-
-  .role-footer {
-    padding: 1.5rem;
-    border-top: 1px solid var(--border-color);
-    background: var(--bg-primary);
-  }
-
-  .add-volunteer {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .add-volunteer__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 0.75rem;
-    align-items: center;
-  }
-
-  .add-btn {
-    justify-self: flex-start;
-    padding: 0.6rem 1.4rem;
-    border-radius: 12px;
-    font-weight: 600;
-  }
-
-  .inline-alert {
-    border-radius: 10px;
-    padding: 0.75rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 500;
-  }
-
-  .inline-alert.error {
-    background: var(--danger-surface);
-    color: var(--danger-text);
-    border: 1px solid var(--danger-border);
-  }
-
-  .inline-alert.success {
-    background: var(--success-surface);
-    color: var(--success-text);
-    border: 1px solid var(--success-border);
-  }
-
-  .suggestions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .suggestions--loading {
-    color: var(--text-secondary);
-    font-style: italic;
-  }
-
-  .suggestions-intro {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .suggestions-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .suggestion-chip {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2rem;
-    padding: 0.55rem 0.75rem;
-    border-radius: 8px;
-    border: 1px solid var(--input-border);
-    background: var(--bg-primary);
-    cursor: pointer;
-    font-size: 0.85rem;
-    min-width: 190px;
-    transition: border 0.2s, box-shadow 0.2s, transform 0.2s;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .suggestion-chip:hover {
-      border-color: var(--primary-color);
-      box-shadow: 0 4px 12px rgba(13, 110, 253, 0.12);
-      transform: translateY(-1px);
-    }
-  }
-
-  .suggestion-chip .name {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .suggestion-chip .email {
-    color: var(--primary-color);
-  }
-
-  .suggestion-chip .phone {
-    color: var(--text-secondary);
-    font-size: 0.8rem;
-  }
-
-  .suggestion-chip .suggestion-badge {
-    font-size: 0.7rem;
-    color: var(--text-secondary);
-    margin-top: 2px;
-  }
-
-  .btn-sm {
-    padding: 0.45rem 0.9rem;
-    font-size: 0.9rem;
-  }
-
-  .loading {
-    text-align: center;
-    padding: 3rem 0;
-    color: var(--text-secondary);
-    font-size: 1.05rem;
-  }
-
-  .error {
-    background: var(--danger-surface);
-    border: 1px solid var(--danger-border);
-    color: var(--danger-text);
-    padding: 1rem;
-    border-radius: 10px;
-    text-align: center;
-    font-weight: 500;
-  }
-
-  .empty {
-    background: var(--bg-primary);
-    padding: 3rem;
-    border-radius: 14px;
-    text-align: center;
-    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
-    color: var(--text-secondary);
-  }
-
-  .empty h2 {
-    margin: 0 0 1rem 0;
-    color: var(--text-primary);
-  }
-
-  .btn {
-    padding: 0.75rem 1.5rem;
-    border-radius: 999px;
-    border: none;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
-  }
-
-  .btn.with-icon {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-  }
-
-  .btn-icon {
-    font-size: 1.1rem;
-    line-height: 1;
-  }
-
-  .btn-primary {
-    background: var(--primary-button-bg);
-    color: white;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .btn-primary:hover:not(:disabled) {
-      transform: translateY(-1px);
-      box-shadow: 0 10px 20px rgba(0, 123, 255, 0.18);
-    }
-  }
-
-  .btn-secondary {
-    background: var(--bg-primary);
-    color: var(--primary-color);
-    border: 1px solid var(--primary-color);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .btn-secondary:hover:not(:disabled) {
-      background: var(--info-surface);
-    }
-  }
-
-  .volunteer-row td {
-    padding: 0.45rem 0.7rem;
-  }
-
-  .volunteer-row input {
+    display: block;
     width: 100%;
-    min-width: 140px;
-    padding: 0.35rem 0.55rem;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-primary);
+    font-size: 0.9375rem;
+    text-align: left;
+  }
+  .actions-menu button.danger { color: var(--danger-text); }
+
+  .emergency { display: grid; justify-items: start; gap: var(--spacing-xs); padding: 0 0 var(--spacing-md) 3rem; }
+  .emergency-phone { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+
+  .shift-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); padding-top: var(--spacing-md); }
+  .roster + .shift-actions,
+  .no-volunteers + .shift-actions,
+  .roster + .volunteer-form,
+  .no-volunteers + .volunteer-form { border-top: 1px solid var(--border-color); }
+
+  .volunteer-form { padding: var(--spacing-md) 0; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  .field label,
+  .form-group label { display: block; margin-bottom: var(--spacing-xs); font-size: 0.9375rem; font-weight: 600; }
+  .field input,
+  .field select,
+  .form-group input,
+  .form-group textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
     border: 1px solid var(--input-border);
-    border-radius: 6px;
-    font-size: 0.88rem;
-  }
-
-  .actions-editing {
-    display: flex;
-    gap: 0.4rem;
-    justify-content: center;
-    align-items: center;
-  }
-
-  .btn-secondary.btn-sm {
+    border-radius: var(--radius-md);
     background: var(--bg-primary);
-    color: var(--primary-color);
-    border: 1px solid var(--primary-color);
+    color: var(--text-primary);
+    font-size: 1rem;
   }
+  .field :is(input, select):focus,
+  .form-group :is(input, textarea):focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 25%, transparent);
+  }
+
+  .suggestions-note { margin-top: 0.75rem; color: var(--text-secondary); font-size: 0.9375rem; }
+  .suggestions-list { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); margin-top: var(--spacing-sm); }
+  .suggestion {
+    display: grid;
+    max-width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .suggestion-name { color: var(--text-primary); font-weight: 600; }
+
+  .shift-note { margin-top: 0.75rem; color: var(--text-secondary); }
+  .alert,
+  .error { margin-top: 0.75rem; padding: 0.75rem var(--spacing-md); border: 1px solid; border-radius: var(--radius-md); }
+  .alert-success { border-color: var(--success-border); background: var(--success-surface); color: var(--success-text); }
+  .alert-error,
+  .error { border-color: var(--danger-border); background: var(--danger-surface); color: var(--danger-text); }
+
+  .email-form-card { margin-top: var(--spacing-lg); padding: var(--spacing-lg); border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-primary); }
+  .email-form-card h2 { font-size: 1.375rem; }
+  .email-info { margin: var(--spacing-sm) 0 var(--spacing-md); color: var(--text-secondary); }
+  .form-group { margin-top: var(--spacing-md); }
+  .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--spacing-sm); margin-top: var(--spacing-md); }
+
+  .loading,
+  .empty { padding: 3rem var(--spacing-md); color: var(--text-secondary); text-align: center; }
+  .empty h2 { margin-bottom: var(--spacing-sm); }
 
   @media (hover: hover) and (pointer: fine) {
-    .btn-secondary.btn-sm:hover {
-      background: var(--info-surface);
-    }
+    .shift-toggle:hover .shift-name { color: var(--primary-color); }
+    .btn-secondary:hover:not(:disabled),
+    .icon-button:hover,
+    .actions-menu button:hover,
+    .suggestion:hover { background: var(--bg-tertiary); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
   }
 
-  .btn-danger {
-    background: #dc3545;
-    color: white;
-    border: 1px solid #dc3545;
+  @media (prefers-reduced-motion: reduce) {
+    .chevron { transition: none; }
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .btn-danger:hover:not(:disabled) {
-      background: #c82333;
-      border-color: #bd2130;
-    }
+  @media (max-width: 860px) {
+    .shift-body { padding-left: 1.25rem; }
   }
 
-  .refreshing {
-    padding: 0.75rem 1rem;
-    margin: 0 1.5rem 0.5rem 1.5rem;
-    border-radius: 10px;
-    background: rgba(0, 123, 255, 0.08);
-    color: var(--link-hover);
-    font-weight: 600;
-    text-align: center;
-  }
+  @media (max-width: 640px) {
+    .header { display: block; }
+    .header .btn { width: 100%; margin-top: var(--spacing-md); }
+    .summary { font-size: 1rem; }
+    .filters { margin-top: var(--spacing-md); }
+    .filters button { flex: 1; padding: 0 0.375rem; }
+    .day { margin-top: var(--spacing-lg); }
 
-  @media (max-width: 1024px) {
-    .role-card {
-      border-radius: 14px;
-    }
-  }
+    .shift-toggle { grid-template: 'time chevron' 'title title' 'staffing staffing' / minmax(0, 1fr) auto; gap: 0.375rem 0.75rem; padding: var(--spacing-md); }
+    .shift-time { grid-area: time; }
+    .shift-end { display: inline; }
+    .shift-title { grid-area: title; }
+    .staffing { display: flex; grid-area: staffing; align-items: center; gap: 0.625rem; }
+    .chevron { grid-area: chevron; }
+    .shift-body { padding: 0 var(--spacing-md) var(--spacing-md); }
 
-  @media (max-width: 768px) {
-    .header {
-      flex-direction: column;
-    }
-
-    .form-actions {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .role-card__header {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .role-card__title-row {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .actions-col {
-      width: auto;
-    }
-
-    .add-volunteer__grid {
-      grid-template-columns: 1fr;
-    }
+    /* The address and number become one-tap icons. Their text stays for screen readers. */
+    .person { grid-template-columns: 36px minmax(0, 1fr) 44px 44px 44px; column-gap: 0.25rem; }
+    .person-name { padding-left: var(--spacing-sm); }
+    .contact { justify-content: center; font-size: 1.125rem; }
+    .contact :global(.icon) { display: block; }
+    .contact-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .emergency { padding-left: 0; }
+    .shift-actions .btn { flex: 1; padding: 0 0.625rem; }
+    .fields { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
-
