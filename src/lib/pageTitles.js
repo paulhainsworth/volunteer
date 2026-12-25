@@ -32,6 +32,7 @@ const standalone = {
   '/for-clubs': 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium',
   '/bike-race-volunteers': 'How Many Volunteers Does a Bike Race Need? Our 2027 Plan',
   '/bike-race-volunteer-timeline': 'Bike Race Volunteer Timeline: What to Staff and When',
+  '/volunteer-shift-description': 'How to Write a Volunteer Shift Description, With Examples',
 };
 
 /** The document title for a matched route pattern and its params, on this site or an event's own site. */

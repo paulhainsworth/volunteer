@@ -5,11 +5,13 @@
   import forClubs from '../lib/content/for-clubs.html?raw';
   import bikeRaceVolunteers from '../lib/content/bike-race-volunteers.html?raw';
   import volunteerTimeline from '../lib/content/bike-race-volunteer-timeline.html?raw';
+  import shiftDescription from '../lib/content/volunteer-shift-description.html?raw';
 
   const pages = {
     '/for-clubs': forClubs,
     '/bike-race-volunteers': bikeRaceVolunteers,
     '/bike-race-volunteer-timeline': volunteerTimeline,
+    '/volunteer-shift-description': shiftDescription,
   };
 
   $: content = pages[$location] ?? '';
@@ -78,6 +80,17 @@
 
   .organizer-page :global(a.cta:hover) {
     background: #0056b3;
+  }
+
+  .organizer-page :global(blockquote) {
+    margin: 0 0 1rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+  }
+
+  .organizer-page :global(blockquote p:last-child) {
+    margin-bottom: 0;
   }
 
   .organizer-page :global(.table-scroll) {
