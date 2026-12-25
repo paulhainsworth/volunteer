@@ -117,6 +117,7 @@ test('the list export quotes names and uses the current waiver', async ({ page, 
   await openUsers(page, backend, [
     person('ann', 'Ann "Ace"', 'Able', { signups: [early], waivers: [{ ...signed[0], waiver_version: 0 }] }),
     person('bo', 'Bo', 'Baker', { signups: [early], waivers: signed }),
+    person('cy', '=HYPERLINK("https://example.invalid")', 'Cole', { signups: [early], waivers: signed, phone: '+1-510-555-0113' }),
   ]);
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -126,7 +127,15 @@ test('the list export quotes names and uses the current waiver', async ({ page, 
     'First Name,Last Name,Email,Phone,Total Signups,Total Hours,Waiver Signed',
     '"Ann ""Ace""","Able","ann@example.invalid","","1","2","No"',
     '"Bo","Baker","bo@example.invalid","","1","2","Yes"',
+    // A spreadsheet must show these as text, not run them.
+    `"'=HYPERLINK(""https://example.invalid"")","Cole","cy@example.invalid","'+1-510-555-0113","1","2","Yes"`,
   ]);
+
+  const roster = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Export shift roster' }).click();
+  const rosterCsv = await readFile(await (await roster).path(), 'utf8');
+  expect(rosterCsv).toContain(`"'=HYPERLINK(""https://example.invalid"") Cole","cy@example.invalid","'+1-510-555-0113"`);
 });
 
 test('a failed assignment keeps the form open, and a full shift can’t be chosen', async ({ page, backend }) => {

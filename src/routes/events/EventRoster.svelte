@@ -1,5 +1,6 @@
 <script>
   import { createEventDispatcher } from 'svelte';
+  import { csvCell } from '../../lib/utils/csvExport';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
   import { removeVolunteerFromShift } from '../../lib/rosterWrites';
   import { fetchEmergencyContacts } from '../../lib/profileAccess';
@@ -53,13 +54,6 @@
   $: spotsTotal = shifts.reduce((sum, shift) => sum + (shift.positions_total ?? 0), 0);
 
   const fullName = (person) => [person.first_name, person.last_name].filter(Boolean).join(' ') || 'Name not available';
-
-  // Quotes are doubled, and a cell a spreadsheet would run as a formula starts with an apostrophe.
-  function csvCell(value) {
-    const text = String(value ?? '');
-    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-    return `"${safe.replaceAll('"', '""')}"`;
-  }
 
   // The signup is kept as cancelled, so the spot opens and the shift's history stays.
   async function remove(person, shift) {

@@ -739,7 +739,7 @@ test('admin previews a CSV before importing a role and can export the roster', a
   backend.handle('POST', roles, (request) => {
     const fields = request.postDataJSON();
     expect(fields).toMatchObject({ name: 'Fixture CSV Shift', event_date: '2099-04-18', positions_total: 3, leader_id: profile.id });
-    imported = { ...role, ...fields };
+    imported = { ...role, ...fields, location: '=1+1 "Gate"' };
     return { body: imported };
   });
   backend.handle('PATCH', roles, (request) => {
@@ -767,6 +767,8 @@ test('admin previews a CSV before importing a role and can export the roster', a
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/\.csv$/i);
+  // A spreadsheet must show the location as text, quotes included.
+  expect(await readFile(await (await download).path(), 'utf8')).toContain(`,"'=1+1 ""Gate""","3",`);
   const importedRole = page.getByRole('button', { name: /Fixture CSV Shift/ });
   await page.getByRole('button', { name: /^No team/ }).click();
   await importedRole.click();
