@@ -217,17 +217,19 @@ Original organizer priorities from January 2026. Use the [production readiness r
 
 ## Summary: what to build (in your order)
 
-| # | Priority | Status | Main work |
-|---|----------|--------|-----------|
-| 1 | Upload sheet of jobs | ✅ Mostly done | Doc/template tweaks; optional multi-date |
-| 2 | Admin sanity-check on volunteer site | ✅ Mostly done | Admin skip onboarding; “View as volunteer” link |
-| 3 | Add/remove jobs via volunteer site tools | ✅ Done | Use Admin → Roles; optional links from /volunteer |
-| 4 | Add bosses to domains (no self-invite) | 🟡 Partial | “Add by email”; remove self-invite |
-| 5 | Boss invite when added | ❌ New | Invite email + accept flow |
-| 6 | Browse without sign-in | ✅ Mostly done | “Browse” in anon nav; confirm no anon redirect |
-| 7 | Sign up with email; magic link; confirmation | ❌ New | `guest_email`; magic link; confirmation email; UX |
-| 8 | Return to see signups; magic-link sign-in | 🟡 Partial | Magic-link login; claim guest sign-ups; no block |
-| 9 | Boss ↔ volunteers; Admin → all/domain | 🟡 Partial | “By domain”; real email; leader “email my volunteers” |
+Status checked against the app on December 25, 2026. The sections above keep the January 2026 analysis; see [features](features.md) for what each area does now.
+
+| # | Priority | Status | What exists now |
+|---|----------|--------|-----------------|
+| 1 | Upload sheet of jobs | ✅ Done | CSV import with preview under Roles; one row per date |
+| 2 | Admin sanity-check on volunteer site | ✅ Done | Admins and leaders can browse and sign up from the homepage |
+| 3 | Add/remove jobs via volunteer site tools | ✅ Done | Admin → Roles |
+| 4 | Add bosses to domains (no self-invite) | ✅ Done | Admins add a leader by email under Roles; domain invite links recruit volunteers, not leaders |
+| 5 | Boss invite when added | ✅ Done | Adding a leader emails an invitation with a link to the sign-in page |
+| 6 | Browse without sign-in | ✅ Done | Public shift list and job pages |
+| 7 | Sign up with email; magic link; confirmation | ✅ Done | Guest signup, magic link, waiver and confirmation email |
+| 8 | Return to see signups; magic-link sign-in | ✅ Done | Magic-link sign-in returns to My Signups or the shift |
+| 9 | Boss ↔ volunteers; Admin → all/domain | ✅ Mostly done | Leaders email their volunteers from the dashboard; admins email all, by shift or by date, but not by team |
 
 ---
 

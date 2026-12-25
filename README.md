@@ -10,7 +10,7 @@ Start with the [documentation index](docs/README.md), [local development guide](
 - 📊 **Dashboard**: Real-time overview of volunteer signups and fill rates
 - 📋 **Role Management**: Create, edit, duplicate, and delete volunteer roles
 - 👥 **Volunteer Tracking**: View all volunteers and their commitments
-- 📧 **Communications**: Email volunteers with merge fields (UI ready, needs backend integration)
+- 📧 **Communications**: Email volunteers in BCC groups or individually with merge fields, sent through the `send-email` Edge Function
 - 📈 **Reporting**: Export volunteer data and rosters to CSV
 - ⚠️ **Alerts**: Identify roles that need attention (understaffed, approaching event date)
 
@@ -87,12 +87,15 @@ my-website/
 │   │   │   ├── roles.js
 │   │   │   ├── volunteers.js
 │   │   │   ├── signups.js
-│   │   │   └── waiver.js
+│   │   │   ├── waiver.js
+│   │   │   └── …              # domains, affiliations, notifications, theme
 │   │   └── supabaseClient.js  # Supabase configuration
 │   ├── routes/                # Page components
-│   │   ├── admin/             # Admin dashboard, roles, volunteers
+│   │   ├── admin/             # Admin dashboard, roles, volunteers, communications
+│   │   ├── events/            # Event owners: My Events and each event's page
+│   │   ├── leader/            # Volunteer leader dashboard
 │   │   ├── volunteer/         # Browse roles, signup, my signups
-│   │   ├── auth/              # Login, signup, password reset
+│   │   ├── auth/              # Magic-link login
 │   │   └── Home.svelte
 │   ├── App.svelte             # Main app with router
 │   ├── app.css                # Global styles
@@ -104,14 +107,16 @@ my-website/
 
 ## 🗄️ Database Schema
 
-The system uses 7 main tables:
+The core tables are:
 
 - **profiles**: User information (extends Supabase auth)
-- **volunteer_roles**: Event roles and positions
-- **signups**: Volunteer → role assignments
-- **waivers**: Signed liability waivers
-- **waiver_settings**: Current waiver text/version
-- **emails_sent**: Email history (for future use)
+- **events** and **event_owners**: Berkeley Omnium and other clubs' events, and who runs each
+- **volunteer_roles**: Shifts, each belonging to an event
+- **volunteer_leader_domains**: Teams that group shifts and have leaders
+- **signups**: Volunteer → shift assignments
+- **waivers** and **waiver_settings**: Signed waivers and each event's current waiver text and version
+
+Other tables cover the season, website messages, emergency contacts, shift hand-offs, reminders, the kids' clinic, NICA digests and delivery tracking. The schema is [supabase/bootstrap/SUPABASE_SCHEMA.sql](supabase/bootstrap/SUPABASE_SCHEMA.sql) plus the timestamped files in [supabase/migrations](supabase/migrations); see the [codebase map](CODEBASE_MAP.md) for what each part does.
 
 Row Level Security (RLS) policies ensure:
 - Volunteers can only see/edit their own data
