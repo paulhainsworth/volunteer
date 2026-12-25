@@ -100,17 +100,18 @@
   {#if ownsEvents}
     <section aria-labelledby="help-owner">
       <h2 id="help-owner">If you run a club event, set it up from My Events</h2>
-      <p>Open your event from <a href="#/events">My Events</a>. Volunteers can’t see it until you publish.</p>
+      <p>Open your event from <a href="#/events">My Events</a>. The <strong>Setup</strong> tab lists what’s left to do. Volunteers can’t see your shifts until you open signups.</p>
       <ol>
-        <li>Save your event’s volunteer waiver. You can’t publish without one.</li>
-        <li>Add your teams and shifts, or edit the ones copied in for you.</li>
-        <li>Choose a leader for a team or shift by email. Leave the invitation ticked, and the hub emails them what they lead and where to see it.</li>
-        <li>Connect your own web address if you have one. DNS changes can take a few hours.</li>
-        <li>Choose <strong>Publish event</strong>, then share the link.</li>
+        <li>Set your race day. Every shift moves with it.</li>
+        <li>Check the shifts copied in for you. Change how many people you need, add shifts, or delete the ones you won’t run.</li>
+        <li>Add your waiver. You can’t open signups without one.</li>
+        <li>Choose a leader for a team or shift by email, if you want one. Leave the invitation ticked, and the hub emails them what they lead and where to see it.</li>
+        <li>Connect your web address, where volunteers find your shifts. It can take a few hours to start working.</li>
+        <li>Choose <strong>Open signups</strong>, then share the link.</li>
       </ol>
       <p>
-        After that, the same page lists your volunteers, lets you download them as a CSV file, and sends them
-        email (up to 10 messages a day). Changing the waiver later means everyone has to sign again.
+        After that, the <strong>Volunteers</strong> tab lists who signed up and lets you download the list, and
+        <strong>Email</strong> sends them a message (up to 10 a day). If you change the waiver later, everyone has to sign again.
       </p>
     </section>
   {/if}

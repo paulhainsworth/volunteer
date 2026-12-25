@@ -1885,6 +1885,96 @@ test('an event owner publishes their event once it has a waiver, and takes it ba
   ]);
 });
 
+test('an event’s owner moves only their event’s shifts to a new race day, and a repeat can’t move them twice', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, otherOwner, clubEvent, otherEvent] = ['d71', 'd72', 'd73', 'd81', 'd82'].map(id);
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const dates = (event) => `SELECT 'dates|' || string_agg(name || '=' || coalesce(event_date, completion_month)::text, ',' ORDER BY name)
+    FROM public.volunteer_roles WHERE event_id = '${event}';`;
+  const move = (from, to, event = clubEvent) => `public.move_event_shifts('${event}', ${from}, ${to})`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT ON public.volunteer_roles, public.volunteer_leader_domains TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'move-admin@example.invalid', '{}'),
+      ('${owner}', 'move-owner@example.invalid', '{}'),
+      ('${otherOwner}', 'move-other@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name) VALUES ('${clubEvent}', 'move-club', 'Move Club'), ('${otherEvent}', 'move-other', 'Move Other');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}'), ('${otherEvent}', '${otherOwner}');
+    INSERT INTO public.volunteer_roles (name, event_date, completion_month, start_time, end_time, positions_total, event_id) VALUES
+      ('a setup', '2027-04-16', NULL, '08:00', '10:00', 1, '${clubEvent}'),
+      ('b race', '2027-04-17', NULL, '08:00', '10:00', 1, '${clubEvent}'),
+      ('c teardown', '2027-04-30', NULL, '08:00', '10:00', 1, '${clubEvent}'),
+      ('d posters', NULL, '2027-03-01', NULL, NULL, 1, '${clubEvent}'),
+      ('e anytime', NULL, NULL, NULL, NULL, 1, '${clubEvent}'),
+      ('a other', '2027-04-17', NULL, '08:00', '10:00', 1, '${otherEvent}'),
+      ('move-omnium', '2027-04-17', NULL, '08:00', '10:00', 1, '${omnium}');
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${refused('other-event', move("'2027-04-17'", "'2027-05-01'", otherEvent))}
+    ${refused('omnium-by-owner', move("'2027-04-17'", "'2027-05-01'", omnium))}
+    ${refused('no-date', move("'2027-04-17'", 'NULL'))}
+    ${refused('endless-date', move("'2027-04-17'", "'infinity'"))}
+    ${refused('check-other', `public.mark_event_shifts_checked('${otherEvent}')`)}
+    SELECT 'same-day|' || ${move("'2027-04-17'", "'2027-04-17'")};
+    ${dates(clubEvent)}
+    SELECT 'moved|' || ${move("'2027-04-17'", "'2028-05-06'")};
+    ${refused('repeat', move("'2027-04-17'", "'2028-05-06'"))}
+    ${dates(clubEvent)}
+    SELECT 'back|' || ${move("'2028-05-06'", "'2027-04-17'")};
+    ${dates(clubEvent)}
+    SELECT 'checked|' || (public.mark_event_shifts_checked('${clubEvent}') IS NOT NULL);
+    DO $$ BEGIN
+      UPDATE public.events SET race_day = '2030-01-01' WHERE id = '${clubEvent}';
+      RAISE EXCEPTION 'direct update was allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium-by-admin', move("'2027-04-17'", "'2027-05-01'", omnium))}
+    SELECT 'admin|' || ${move("'2027-04-17'", "'2027-04-24'")};
+    RESET ROLE;
+    SET LOCAL ROLE anon;
+    ${refused('anon', move("'2027-04-24'", "'2027-05-01'"))}
+    ${refused('anon-check', `public.mark_event_shifts_checked('${clubEvent}')`)}
+    RESET ROLE;
+    SELECT 'race-day|' || race_day FROM public.events WHERE id = '${clubEvent}';
+    ${dates(otherEvent)}
+    SELECT 'omnium|' || event_date FROM public.volunteer_roles WHERE name = 'move-omnium';
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  const start = 'dates|a setup=2027-04-16,b race=2027-04-17,c teardown=2027-04-30,d posters=2027-03-01';
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'other-event|refused',
+    'omnium-by-owner|refused',
+    'no-date|refused',
+    'endless-date|refused',
+    'check-other|refused',
+    'same-day|0',
+    start,
+    'moved|4',
+    'repeat|refused',
+    'dates|a setup=2028-05-05,b race=2028-05-06,c teardown=2028-05-19,d posters=2028-04-01',
+    'back|4',
+    start,
+    'checked|true',
+    'omnium-by-admin|refused',
+    'admin|3',
+    'anon|refused',
+    'anon-check|refused',
+    'race-day|2027-04-24',
+    'dates|a other=2027-04-17',
+    'omnium|2027-04-17',
+  ]);
+});
+
 test('an event’s owners email only that event’s confirmed volunteers, at most 10 times a day', () => {
   const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
   const omnium = 'b0000000-0000-4000-8000-000000000001';

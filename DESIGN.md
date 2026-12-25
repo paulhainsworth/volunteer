@@ -270,6 +270,8 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 
 **Person row** (`src/routes/admin/volunteers/VolunteerRow.svelte`). The Users page lists people in one bordered panel instead of a table. A row shows the name, team, next shift, and only the exceptions: a Leader or Admin label, or "Waiver needed" in the warning text color. Opening it shows shifts beside contact details.
 
+**Setup list** (`src/routes/events/EventStep.svelte`). Work done once a year is a checklist, not a page of forms: one bordered panel of numbered steps, each saying in a few words what's done or missing. The next step is filled Action Blue and starts open; a finished one gets a check in the success color. One step is open at a time.
+
 ### Icons
 
 Line icons from `src/lib/components/Icon.svelte`: 24px grid, 1.75 stroke, drawn in the current text color at the text size, and decorative (`aria-hidden`) because the text beside each one carries the meaning. Detail icons use the secondary text color. Emoji are not icons: they render differently on each system and bring their own colors.

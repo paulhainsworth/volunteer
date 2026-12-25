@@ -32,7 +32,10 @@ const routes = [
   { path: '/admin/volunteers?view=nica', account: 'admin', ready: 'Daily email to coaches' },
   { path: '/admin/events', account: 'admin', ready: 'Create an event' },
   { path: '/events', account: 'admin', ready: 'Berkeley Omnium' },
-  { path: '/events/:id', account: 'admin', ready: 'Waiver text' },
+  { path: '/events/:id', account: 'admin', ready: 'Your first race day' },
+  { path: '/events/:id?tab=shifts', account: 'admin', ready: 'Edit teams' },
+  { path: '/events/:id?tab=volunteers', account: 'admin', ready: 'Jamie Rider' },
+  { path: '/events/:id?tab=email', account: 'admin', ready: 'Subject' },
   { path: '/admin/communications', account: 'admin', ready: 'Communications' },
 ];
 
@@ -70,7 +73,7 @@ for (const theme of ['light', 'dark']) {
         backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'live' }]);
       }
 
-      if (path === '/events/:id') {
+      if (path.startsWith('/events/:id')) {
         backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
         backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'draft', volunteer_roles: [{ count: 2 }], volunteer_leader_domains: [{ count: 1 }] }]);
         backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1 }]);

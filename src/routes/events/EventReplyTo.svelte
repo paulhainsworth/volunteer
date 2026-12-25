@@ -50,20 +50,17 @@
   }
 </script>
 
-<section aria-labelledby="reply-heading">
-  <h2 id="reply-heading">Replies to volunteer email</h2>
-  <p class="muted" id="reply-hint">
-    Volunteer email for this event comes from notifications@berkeleyomnium.com. When a volunteer replies, it goes to this address. Leave it blank to send replies to the event owner.
-  </p>
-  {#if loading}
-    <p role="status">Loading…</p>
-  {:else}
-    <form on:submit|preventDefault={save}>
-      <label for="reply-to">Reply address</label>
-      <input id="reply-to" type="email" autocomplete="email" spellcheck="false" maxlength="254" placeholder="Event owner" aria-describedby="reply-hint" bind:value={draft} disabled={saving} />
-      <button class="btn" type="submit" disabled={saving || !changed}>{saving ? 'Saving…' : 'Save reply address'}</button>
-    </form>
-  {/if}
-  {#if message}<p class="success" role="status">{message}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-</section>
+<p class="muted" id="reply-hint">
+  When a volunteer replies to an email about your event, the reply goes to this address. Leave it blank to send replies to the event owner.
+</p>
+{#if loading}
+  <p role="status">Loading…</p>
+{:else}
+  <form on:submit|preventDefault={save}>
+    <label for="reply-to">Reply address</label>
+    <input id="reply-to" type="email" autocomplete="email" spellcheck="false" maxlength="254" placeholder="Event owner" aria-describedby="reply-hint" bind:value={draft} disabled={saving} />
+    <button class="btn" type="submit" disabled={saving || !changed}>{saving ? 'Saving…' : 'Save reply address'}</button>
+  </form>
+{/if}
+{#if message}<p class="success" role="status">{message}</p>{/if}
+{#if error}<p class="error" role="alert">{error}</p>{/if}

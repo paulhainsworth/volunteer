@@ -1,17 +1,14 @@
 <script>
-  import { onMount } from 'svelte';
-  import { replace } from 'svelte-spa-router';
+  import { onMount, tick } from 'svelte';
+  import { querystring, replace } from 'svelte-spa-router';
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
   import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
+  import EventSetup from './EventSetup.svelte';
   import EventTeams from './EventTeams.svelte';
   import EventShifts from './EventShifts.svelte';
   import EventRoster from './EventRoster.svelte';
-  import EventDomain from './EventDomain.svelte';
-  import EventReplyTo from './EventReplyTo.svelte';
-  import EventPublish from './EventPublish.svelte';
   import EventEmail from './EventEmail.svelte';
-  import EventLeaders from './EventLeaders.svelte';
 
   export let params = {};
 
@@ -21,17 +18,22 @@
   let unavailable = false;
 
   let waiver = null;
-  let waiverDraft = '';
-  let saving = false;
-  let saveMessage = '';
-  let saveError = '';
+
+  const tabs = [
+    { id: 'setup', label: 'Setup' },
+    { id: 'shifts', label: 'Shifts' },
+    { id: 'volunteers', label: 'Volunteers' },
+    { id: 'email', label: 'Email' },
+  ];
+  const requestedTab = new URLSearchParams($querystring).get('tab');
+  let tab = tabs.some(({ id }) => id === requestedTab) ? requestedTab : 'setup';
+  let editingTeams = false;
 
   let teams = [];
   let shifts = [];
   let setupError = '';
 
   $: isOmnium = event?.id === BERKELEY_OMNIUM_EVENT_ID;
-  $: waiverChanged = waiverDraft.trim() !== (waiver?.waiver_text ?? '');
 
   onMount(async () => {
     const session = await auth.ensureAdminRouteReady();
@@ -61,7 +63,7 @@
     const [eventResult, waiverResult] = await Promise.all([
       supabase
         .from('events')
-        .select('id, name, status, domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
+        .select('id, name, status, race_day, shifts_checked_at, domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
         .eq('id', params.id)
         .maybeSingle(),
       supabase.from('waiver_settings').select('waiver_text, version, updated_at').eq('event_id', params.id).maybeSingle(),
@@ -73,7 +75,6 @@
     } else {
       event = eventResult.data;
       waiver = waiverResult.data;
-      waiverDraft = waiver?.waiver_text ?? '';
       if (event.id !== BERKELEY_OMNIUM_EVENT_ID) await loadSetup();
     }
     loading = false;
@@ -101,24 +102,35 @@
     event = { ...event, volunteer_roles: [{ count: shifts.length }], volunteer_leader_domains: [{ count: teams.length }] };
   }
 
-  async function saveWaiver() {
-    if (saving) return;
-    saveMessage = '';
-    saveError = '';
-    if (!waiverDraft.trim()) {
-      saveError = 'Enter the waiver text volunteers will sign.';
-      return;
-    }
-    saving = true;
-    const { data: version, error } = await supabase.rpc('save_event_waiver', { p_event_id: event.id, p_waiver_text: waiverDraft });
-    saving = false;
-    if (error) {
-      saveError = 'Could not save the waiver. Try again.';
-      return;
-    }
-    waiver = { ...waiver, waiver_text: waiverDraft.trim(), version };
-    waiverDraft = waiver.waiver_text;
-    saveMessage = `Waiver saved as version ${version}.`;
+  // The open tab is kept in the address, so a reload or a shared link comes back to it. This doesn't
+  // go through the router, which would treat it as a new page.
+  function showTab(id) {
+    tab = id;
+    history.replaceState(history.state, '', `#/events/${params.id}${id === 'setup' ? '' : `?tab=${id}`}`);
+  }
+
+  async function focusOn(id) {
+    await tick();
+    document.getElementById(id)?.focus();
+  }
+
+  function goToTab(id) {
+    showTab(id);
+    focusOn(`tab-${id}`);
+  }
+
+  function handleTabKey(event) {
+    const index = tabs.findIndex(({ id }) => id === tab);
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    goToTab(tabs[(next + tabs.length) % tabs.length].id);
+  }
+
+  function changeEvent({ detail }) {
+    event = { ...event, ...detail };
+    // The shifts moved with the race day.
+    if (detail.race_day) loadSetup();
   }
 
   const countOf = (rows) => rows?.[0]?.count ?? 0;
@@ -137,36 +149,15 @@
     <p class="back"><a href="#/events">My events</a></p>
     <div class="event-heading">
       <h1>{event.name}</h1>
-      <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
+      <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
     </div>
-    <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
-    {#if !isOmnium}
-      <EventPublish {event} hasWaiver={!!waiver?.waiver_text} on:change={(change) => (event = { ...event, ...change.detail })} />
-      <EventDomain {event} on:change={(change) => (event = { ...event, ...change.detail })} />
-      <EventReplyTo eventId={event.id} />
-    {/if}
-
-    <section aria-labelledby="waiver-heading">
-      <h2 id="waiver-heading">Volunteer waiver</h2>
-      {#if isOmnium}
-        <p>Berkeley Omnium’s waiver is managed separately and isn’t changed here.</p>
-      {:else}
-        <p class="muted" id="waiver-hint">
-          Volunteers sign this text before their shift. Saving a change creates a new version, and volunteers who signed an earlier version sign again.
-        </p>
-        <p class="muted">{waiver ? `Current version: ${waiver.version}` : 'No waiver saved yet.'}</p>
-        <form on:submit|preventDefault={saveWaiver}>
-          <label for="waiver-text">Waiver text</label>
-          <textarea id="waiver-text" rows="14" maxlength="50000" aria-describedby="waiver-hint" bind:value={waiverDraft} disabled={saving}></textarea>
-          <button class="btn" type="submit" disabled={saving || !waiverChanged}>{saving ? 'Saving…' : 'Save waiver'}</button>
-        </form>
-        {#if saveMessage}<p class="success" role="status">{saveMessage}</p>{/if}
-        {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
-      {/if}
-    </section>
-
     {#if isOmnium}
-      <section aria-labelledby="setup-heading">
+      <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
+      <section class="card" aria-labelledby="waiver-heading">
+        <h2 id="waiver-heading">Volunteer waiver</h2>
+        <p>Berkeley Omnium’s waiver is managed separately and isn’t changed here.</p>
+      </section>
+      <section class="card" aria-labelledby="setup-heading">
         <h2 id="setup-heading">Shifts and teams</h2>
         <p>Edit Berkeley Omnium’s shifts and teams under <a href="#/admin/roles">Roles</a>.</p>
       </section>
@@ -174,11 +165,33 @@
       <p class="error" role="alert">{setupError}</p>
       <button type="button" class="btn" on:click={loadSetup}>Retry</button>
     {:else}
-      <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} />
-      <EventTeams eventId={event.id} {teams} on:change={loadSetup} />
-      <EventLeaders eventId={event.id} {shifts} {teams} on:change={loadSetup} />
-      <EventRoster eventName={event.name} {shifts} on:change={loadSetup} />
-      <EventEmail eventId={event.id} {shifts} />
+      <div class="tabs" role="tablist" aria-label="Event page" tabindex="-1" on:keydown={handleTabKey}>
+        {#each tabs as { id, label } (id)}
+          <button type="button" role="tab" id="tab-{id}" aria-controls="panel-{id}" aria-selected={tab === id} tabindex={tab === id ? 0 : -1} on:click={() => showTab(id)}>{label}</button>
+        {/each}
+      </div>
+      <!-- Every tab stays loaded, so an unfinished form is still there after looking at another tab. -->
+      <div role="tabpanel" id="panel-setup" aria-labelledby="tab-setup" hidden={tab !== 'setup'}>
+        <EventSetup {event} {waiver} {shifts} {teams} on:change={changeEvent} on:waiver={({ detail }) => (waiver = { ...waiver, ...detail })}
+          on:reload={loadSetup} on:tab={({ detail }) => goToTab(detail)} />
+      </div>
+      <div role="tabpanel" id="panel-shifts" aria-labelledby="tab-shifts" hidden={tab !== 'shifts'}>
+        <div hidden={editingTeams}>
+          <!-- A form opened before the race day moved would save the old date back. -->
+          {#key event.race_day}
+            <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} on:teams={() => { editingTeams = true; focusOn('teams-back'); }} />
+          {/key}
+        </div>
+        <div hidden={!editingTeams}>
+          <EventTeams eventId={event.id} {teams} on:change={loadSetup} on:close={() => { editingTeams = false; focusOn('edit-teams'); }} />
+        </div>
+      </div>
+      <div role="tabpanel" id="panel-volunteers" aria-labelledby="tab-volunteers" hidden={tab !== 'volunteers'}>
+        <EventRoster eventName={event.name} {shifts} on:change={loadSetup} />
+      </div>
+      <div role="tabpanel" id="panel-email" aria-labelledby="tab-email" hidden={tab !== 'email'}>
+        <EventEmail eventId={event.id} {shifts} />
+      </div>
     {/if}
   {/if}
 </div>
@@ -193,11 +206,64 @@
     margin: 0 0 0.5rem;
   }
 
+  .tabs {
+    display: flex;
+    gap: 0.25rem;
+    margin-top: 1.25rem;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .tabs button {
+    min-height: 48px;
+    padding: 0 1rem;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .tabs button[aria-selected='true'] {
+    border-bottom-color: var(--primary-color);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .tabs button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+
+  [role='tabpanel'] {
+    padding-top: 1.5rem;
+  }
+
+  [role='tabpanel'] :global(p) {
+    margin: 0 0 0.75rem;
+  }
+
+  [role='tabpanel'] :global(form + p) {
+    margin-top: 0.75rem;
+  }
+
+  @media (max-width: 640px) {
+    .tabs {
+      gap: 0;
+    }
+
+    .tabs button {
+      flex: 1;
+      padding: 0 0.25rem;
+      font-size: 0.9375rem;
+    }
+  }
+
   .event-heading {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
     overflow-wrap: anywhere;
   }
 
@@ -219,7 +285,7 @@
     color: var(--success-text);
   }
 
-  .manage-event :global(section) {
+  .card {
     margin-top: 1.5rem;
     padding: clamp(1rem, 4vw, 1.5rem);
     background: var(--bg-primary);
@@ -229,7 +295,13 @@
 
   .manage-event :global(h2) {
     margin: 0 0 0.5rem;
-    font-size: 1.25rem;
+    font-size: 1.375rem;
+    line-height: 1.25;
+  }
+
+  .manage-event :global(h2.setup-title) {
+    margin-top: 2rem;
+    font-size: 1.0625rem;
   }
 
   .manage-event :global(label),
@@ -275,6 +347,9 @@
     list-style: none;
     padding: 0;
     margin: 0;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-primary);
   }
 
   .manage-event :global(.rows li) {
@@ -283,9 +358,13 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 0;
+    padding: 0.75rem 1.25rem;
     border-bottom: 1px solid var(--border-color);
     overflow-wrap: anywhere;
+  }
+
+  .manage-event :global(.rows li:last-child) {
+    border-bottom: 0;
   }
 
   .manage-event :global(.rows li > form),
@@ -296,6 +375,7 @@
   }
 
   .manage-event :global(.rows li > div:first-child) {
+    flex: 1 1 10rem;
     display: grid;
     gap: 0.125rem;
     min-width: 0;
@@ -304,7 +384,8 @@
   .manage-event :global(.actions) {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .manage-event :global(.btn-link) {
@@ -315,6 +396,10 @@
     color: var(--primary-color);
     text-decoration: underline;
     font-size: 1rem;
+  }
+
+  .manage-event :global(.btn-link.flush) {
+    padding: 0;
   }
 
   .manage-event :global(.btn-link.danger) {
@@ -367,6 +452,18 @@
     font-weight: 600;
   }
 
+  .manage-event :global(.btn-secondary) {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--input-border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .manage-event :global(.btn-secondary:disabled),
   .manage-event :global(.btn:disabled) {
     opacity: 0.65;
   }

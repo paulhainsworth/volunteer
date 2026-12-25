@@ -1,6 +1,8 @@
 <script>
   import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
+  import { confirmDiscard } from '../../lib/stores/notifications';
+  import { confirmedSignups } from '../../lib/eventSetup';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
   /** The event these shifts belong to, its shifts and its teams, as loaded by the event page. */
@@ -18,10 +20,19 @@
   let messageAt = '';
   // What was typed in the add form, kept while a shift is edited in its row.
   let addDraft = null;
+  // The row's values when its form opened, to tell whether closing it would lose changes.
+  let original = '';
   // The row to focus again if reloading the list moves it.
   let returnFocusTo = null;
+  let adding = false;
+  let search = '';
   let confirmingDelete = null;
 
+  $: words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // A row being edited, or showing its saved message, stays in view whatever the search says.
+  $: shown = shifts.filter((shift) => shift.id === form.id || (message && shift.id === messageAt)
+    || words.every((word) => [shift.name, shift.location, teamNames[shift.domain_id]].join(' ').toLowerCase().includes(word)));
+  $: groups = groupByDay(shown);
   $: teamNames = Object.fromEntries(teams.map((team) => [team.id, team.name]));
   // A team deleted while its shift is open in the form leaves the shift without a team.
   $: if (form.domain_id && !teamNames[form.domain_id]) form.domain_id = '';
@@ -34,11 +45,42 @@
     return { id: null, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
   }
 
+  // The page loads shifts in date order, so the days come out in order too.
+  function groupByDay(list) {
+    const days = new Map();
+    for (const shift of list) {
+      const key = shift.event_date ?? shift.completion_month ?? '';
+      if (!days.has(key)) days.set(key, { key, label: key ? formatRoleScheduleDate(shift) : 'No date yet', shifts: [] });
+      days.get(key).shifts.push(shift);
+    }
+    return [...days.values()];
+  }
+
+  async function openAdd() {
+    if (form.id) {
+      if (saving || (JSON.stringify(form) !== original && !(await confirmDiscard()))) return;
+      closeEdit();
+    }
+    message = '';
+    adding = true;
+    await tick();
+    document.getElementById('shift-name')?.focus();
+  }
+
+  async function cancelAdd() {
+    adding = false;
+    form = emptyForm();
+    formError = '';
+    await tick();
+    document.getElementById('add-shift')?.focus();
+  }
+
   // Every signup counts, cancelled ones too, because deleting a shift deletes them all.
   const signupCount = (shift) => shift.signups?.length ?? 0;
 
   async function edit(shift) {
     if (saving) return;
+    if (form.id && JSON.stringify(form) !== original && !(await confirmDiscard())) return;
     if (!form.id) addDraft = form;
     returnFocusTo = null;
     form = {
@@ -54,6 +96,7 @@
     };
     formError = '';
     message = '';
+    original = JSON.stringify(form);
     await tick();
     document.getElementById('shift-name')?.focus();
   }
@@ -94,7 +137,7 @@
       return;
     }
     if (!Number.isInteger(spots) || spots < 1) {
-      formError = 'Enter at least 1 spot.';
+      formError = 'Enter at least 1 person.';
       return;
     }
     if (form.start_time && form.end_time && form.end_time <= form.start_time) {
@@ -132,7 +175,7 @@
     } else {
       message = `${name} was added.`;
       messageAt = 'form';
-      form = emptyForm();
+      cancelAdd();
     }
     dispatch('change');
   }
@@ -157,7 +200,7 @@
   }
 </script>
 
-<!-- One form at a time: in the row being edited, or under the list to add. -->
+<!-- One form at a time: in the row being edited, or above the list to add. -->
 {#snippet shiftForm()}
   <form on:submit|preventDefault={save}>
     <fieldset disabled={saving}>
@@ -178,7 +221,7 @@
           <input id="shift-end" type="time" bind:value={form.end_time} />
         </div>
         <div>
-          <label for="shift-spots">Spots</label>
+          <label for="shift-spots">People needed</label>
           <input id="shift-spots" type="number" min="1" step="1" bind:value={form.positions_total} />
         </div>
       </div>
@@ -192,7 +235,7 @@
       <label for="shift-description">Description (optional)</label>
       <textarea id="shift-description" rows="4" maxlength="5000" bind:value={form.description}></textarea>
       <button class="btn" type="submit">{saving ? 'Saving…' : form.id ? 'Save shift' : 'Add shift'}</button>
-      {#if form.id}<button type="button" class="btn-link" on:click={cancelEdit}>Cancel</button>{/if}
+      <button type="button" class="btn-link" on:click={form.id ? cancelEdit : cancelAdd}>Cancel</button>
     </fieldset>
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
   </form>
@@ -200,13 +243,23 @@
 
 <section aria-labelledby="shifts-heading">
   <h2 id="shifts-heading">Shifts</h2>
-  {#if message && !messageAt}<p class="success" role="status">{message}</p>{/if}
+  <p class="muted">
+    {shifts.length
+      ? `${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'} in ${teams.length} ${teams.length === 1 ? 'team' : 'teams'}.`
+      : 'No shifts yet. Add the first one you need people for.'}
+  </p>
+  <div class="tools">
+    {#if shifts.length > 7}<input type="search" aria-label="Find a shift" placeholder="Find a shift" bind:value={search} />{/if}
+    <button type="button" class="btn" id="add-shift" on:click={openAdd}>Add a shift</button>
+    <button type="button" class="btn-secondary" id="edit-teams" on:click={() => dispatch('teams')}>Edit teams</button>
+  </div>
+  {#if message && (!messageAt || messageAt === 'form')}<p class="success" role="status">{message}</p>{/if}
+  {#if adding && !form.id}<div class="add">{@render shiftForm()}</div>{/if}
 
-  {#if shifts.length === 0}
-    <p class="muted">No shifts yet.</p>
-  {:else}
+  {#each groups as day (day.key)}
+    <h3>{day.label}</h3>
     <ul class="rows">
-      {#each shifts as shift (shift.id)}
+      {#each day.shifts as shift (shift.id)}
         <li>
           {#if form.id === shift.id}
             {@render shiftForm()}
@@ -214,7 +267,7 @@
             <div>
               <strong>{shift.name}</strong>
               <span class="muted">
-                {formatRoleScheduleDate(shift)} · {formatTimeRange(shift)} · {shift.positions_total} {shift.positions_total === 1 ? 'spot' : 'spots'}{#if shift.domain_id && teamNames[shift.domain_id]}{' · '}{teamNames[shift.domain_id]}{/if}{#if signupCount(shift) > 0}{' · '}{signupCount(shift)} {signupCount(shift) === 1 ? 'signup' : 'signups'}{/if}
+                {formatTimeRange(shift)}{#if shift.domain_id && teamNames[shift.domain_id]}{' · '}{teamNames[shift.domain_id]}{/if}{' · '}{shift.positions_total} {shift.positions_total === 1 ? 'person' : 'people'} needed{#if confirmedSignups(shift).length}{' · '}{confirmedSignups(shift).length} signed up{:else if signupCount(shift) > 0}{' · '}has past signups, so it can’t be deleted{/if}
               </span>
             </div>
             <div class="actions">
@@ -233,10 +286,45 @@
         </li>
       {/each}
     </ul>
-  {/if}
-
-  {#if !form.id}
-    {@render shiftForm()}
-    {#if message && messageAt === 'form'}<p class="success" role="status">{message}</p>{/if}
-  {/if}
+  {/each}
+  {#if words.length && !shown.length}<p class="muted">No shift matches “{search.trim()}”.</p>{/if}
 </section>
+
+<style>
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .tools input[type='search'] {
+    flex: 1 1 14rem;
+    max-width: 20rem;
+    margin: 0;
+  }
+
+  .add {
+    margin-top: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+  }
+
+  h3 {
+    margin: 1.5rem 0 0.75rem;
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+
+  @media (max-width: 640px) {
+    .tools input[type='search'] {
+      flex-basis: 100%;
+      max-width: none;
+    }
+
+    .tools button {
+      flex: 1;
+    }
+  }
+</style>

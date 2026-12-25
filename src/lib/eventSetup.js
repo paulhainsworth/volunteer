@@ -1,0 +1,46 @@
+import { deriveRaceDatesByYear } from './raceDays';
+
+const DAY_MS = 86400000;
+const noon = (date) => Date.parse(`${date}T12:00:00Z`);
+
+/** Days with shifts, in order, with how many shifts each has. */
+export function shiftDays(shifts) {
+  const counts = new Map();
+  for (const { event_date } of shifts) {
+    if (event_date) counts.set(event_date.slice(0, 10), (counts.get(event_date.slice(0, 10)) ?? 0) + 1);
+  }
+  return [...counts].map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The first race day the shifts seem to be planned around: the road race day on shifts copied from
+ * Berkeley Omnium, which name their race, and otherwise the day with the most shifts.
+ */
+export function guessRaceDay(shifts, teams = []) {
+  const days = shiftDays(shifts);
+  if (!days.length) return '';
+  const named = Object.values(deriveRaceDatesByYear(shifts.map((shift) => ({
+    ...shift, domain: teams.find((team) => team.id === shift.domain_id),
+  })))).at(-1)?.bhrr;
+  if (days.some(({ date }) => date === named)) return named;
+  return days.reduce((busiest, day) => (day.count > busiest.count ? day : busiest)).date;
+}
+
+/** What move_event_shifts will do: how many shifts move, and the first and last day before and after. */
+export function previewMove(shifts, from, to) {
+  const days = Math.round((noon(to) - noon(from)) / DAY_MS);
+  const add = (date) => new Date(noon(date) + days * DAY_MS).toISOString().slice(0, 10);
+  const dated = shiftDays(shifts);
+  const monthChanges = from.slice(0, 7) !== to.slice(0, 7);
+  const moving = days === 0 ? 0 : shifts.filter((shift) => shift.event_date || (shift.completion_month && monthChanges)).length;
+  return {
+    days,
+    moving,
+    undated: shifts.filter((shift) => !shift.event_date && !shift.completion_month).length,
+    before: dated.length ? [dated[0].date, dated.at(-1).date] : null,
+    after: dated.length ? [add(dated[0].date), add(dated.at(-1).date)] : null,
+  };
+}
+
+/** Confirmed signups on a shift. */
+export const confirmedSignups = (shift) => (shift.signups ?? []).filter((signup) => signup.status === 'confirmed');

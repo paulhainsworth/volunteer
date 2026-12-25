@@ -27,10 +27,10 @@
     working = '';
     confirmingDisconnect = false;
     if (invokeError || data?.error) {
-      error = await getEdgeInvokeErrorMessage(data, invokeError, 'Could not reach the domain service. Try again.');
+      error = await getEdgeInvokeErrorMessage(data, invokeError, 'Could not check the web address. Try again.');
       if (!data?.status) return;
     }
-    if (action === 'disconnect') message = 'The domain was disconnected.';
+    if (action === 'disconnect') message = 'The web address was disconnected.';
     else if (data.status === 'connected') message = `${data.domain} is connected.`;
     else message = `${data.domain} isn’t pointing at the site yet. Set the records below, then check again.`;
     domainInput = '';
@@ -38,51 +38,48 @@
   }
 </script>
 
-<section aria-labelledby="domain-heading">
-  <h2 id="domain-heading">Domain</h2>
-  {#if message}<p class="success" role="status">{message}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if message}<p class="success" role="status">{message}</p>{/if}
+{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-  {#if !event.domain}
-    <p class="muted" id="domain-hint">The web address volunteers will use for this event, such as volunteer.yourclub.org. You’ll need access to that domain’s DNS settings.</p>
-    <form on:submit|preventDefault={() => run('connect', { domain: domainInput })}>
-      <label for="event-domain">Your domain</label>
-      <input id="event-domain" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="253" aria-describedby="domain-hint" bind:value={domainInput} disabled={!!working} />
-      <button class="btn" type="submit" disabled={!!working || !domainInput.trim()}>{working === 'connect' ? 'Connecting…' : 'Connect domain'}</button>
-    </form>
+{#if !event.domain}
+  <p class="muted" id="domain-hint">Volunteers open this address to see your shifts, such as volunteer.yourclub.org. You need a web address your club owns and access to its DNS settings, so ask whoever looks after your club’s website if that isn’t you.</p>
+  <form on:submit|preventDefault={() => run('connect', { domain: domainInput })}>
+    <label for="event-domain">Your web address</label>
+    <input id="event-domain" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="253" aria-describedby="domain-hint" bind:value={domainInput} disabled={!!working} />
+    <button class="btn" type="submit" disabled={!!working || !domainInput.trim()}>{working === 'connect' ? 'Connecting…' : 'Connect address'}</button>
+  </form>
+{:else}
+  <p>
+    <strong>{event.domain}</strong>
+    <span class="status" class:live={event.domain_status === 'connected'}>{event.domain_status === 'connected' ? 'Connected' : 'Not finished'}</span>
+  </p>
+  {#if event.domain_status === 'connected'}
+    <p class="muted">Volunteers can open your shifts at this address.</p>
   {:else}
-    <p>
-      <strong>{event.domain}</strong>
-      <span class="status" class:live={event.domain_status === 'connected'}>{event.domain_status === 'connected' ? 'Connected' : 'Waiting for DNS'}</span>
-    </p>
-    {#if event.domain_status === 'connected'}
-      <p class="muted">The domain points at the site and sign-in links can return to it.</p>
-    {:else}
-      <p class="muted">At the company that manages {event.domain}’s DNS, add these records, then check again. DNS changes can take up to a few hours.</p>
-      {#if records.length}
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th scope="col">Type</th><th scope="col">Name</th><th scope="col">Value</th></tr></thead>
-            <tbody>
-              {#each records as record}
-                <tr><td>{record.type}</td><td><code>{record.name}</code></td><td><code>{record.value}</code></td></tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
+    <p class="muted">At the company that manages {event.domain}’s DNS, add these records, then check again. DNS changes can take up to a few hours.</p>
+    {#if records.length}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Type</th><th scope="col">Name</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+            {#each records as record}
+              <tr><td>{record.type}</td><td><code>{record.name}</code></td><td><code>{record.value}</code></td></tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
-    <div class="actions">
-      <button type="button" class="btn" disabled={!!working} on:click={() => run('check')}>{working === 'check' ? 'Checking…' : 'Check again'}</button>
-      {#if confirmingDisconnect}
-        <button type="button" class="btn-danger" disabled={!!working} on:click={() => run('disconnect')}>{working === 'disconnect' ? 'Disconnecting…' : `Confirm disconnect ${event.domain}`}</button>
-        <button type="button" class="btn-link" on:click={() => (confirmingDisconnect = false)}>Keep domain</button>
-      {:else}
-        <button type="button" class="btn-link danger" disabled={!!working} on:click={() => (confirmingDisconnect = true)}>Disconnect</button>
-      {/if}
-    </div>
   {/if}
-</section>
+  <div class="actions">
+    <button type="button" class="btn" disabled={!!working} on:click={() => run('check')}>{working === 'check' ? 'Checking…' : 'Check again'}</button>
+    {#if confirmingDisconnect}
+      <button type="button" class="btn-danger" disabled={!!working} on:click={() => run('disconnect')}>{working === 'disconnect' ? 'Disconnecting…' : `Confirm disconnect ${event.domain}`}</button>
+      <button type="button" class="btn-link" on:click={() => (confirmingDisconnect = false)}>Keep address</button>
+    {:else}
+      <button type="button" class="btn-link danger" disabled={!!working} on:click={() => (confirmingDisconnect = true)}>Disconnect</button>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .status {
