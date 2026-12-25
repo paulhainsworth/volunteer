@@ -1,7 +1,8 @@
 <script>
   /**
    * The people signed up for one shift, with one-tap contact links and a menu to see an
-   * emergency contact, edit a volunteer or remove them. Dispatches `changed` after a save or removal.
+   * emergency contact, edit a volunteer or remove them. Administrators edit the volunteer's
+   * details; a leader edits only the phone number for this shift. Dispatches `changed` after a save or removal.
    */
   import { createEventDispatcher } from 'svelte';
   import { format } from 'date-fns';
@@ -9,6 +10,7 @@
   import Icon from './Icon.svelte';
   import { fetchEmergencyContacts } from '../profileAccess';
   import { removeVolunteerFromShift } from '../rosterWrites';
+  import { auth } from '../stores/auth';
   import { confirmAction, notify } from '../stores/notifications';
   import { supabase } from '../supabaseClient';
 
@@ -18,12 +20,15 @@
   export let showSignupDate = false;
 
   const dispatch = createEventDispatcher();
-  const editFields = [
+  const detailFields = [
     ['first_name', 'First name', 'text'],
     ['last_name', 'Last name', 'text'],
     ['email', 'Email', 'email'],
     ['phone', 'Phone', 'tel'],
   ];
+  const shiftPhoneField = ['phone', 'Phone for this shift', 'tel'];
+  // The database lets only the volunteer or an administrator change a profile.
+  $: editFields = $auth.isAdmin ? detailFields : [shiftPhoneField];
 
   /** Edit form values by signup id. */
   let edits = {};
@@ -77,19 +82,22 @@
     if (saving) return;
     const values = Object.fromEntries(Object.entries(edits[signup.id]).map(([field, value]) => [field, value.trim()]));
     const showError = (message) => { editErrors = { ...editErrors, [signup.id]: message }; };
-    if (!values.first_name || !values.last_name) return showError('First and last name are required to save.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return showError('Please enter a valid email address.');
+    const editsProfile = $auth.isAdmin;
+    if (editsProfile && (!values.first_name || !values.last_name)) return showError('First and last name are required to save.');
+    if (editsProfile && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return showError('Please enter a valid email address.');
 
     saving = true;
     showError('');
     const phone = values.phone || null;
     try {
-      const { error: profileError } = await supabase.from('profiles').update({ ...values, phone }).eq('id', signup.volunteer.id);
-      if (profileError) throw profileError;
+      if (editsProfile) {
+        const { error: profileError } = await supabase.from('profiles').update({ ...values, phone }).eq('id', signup.volunteer.id);
+        if (profileError) throw profileError;
+      }
       const { error: signupError } = await supabase.from('signups').update({ phone }).eq('id', signup.id);
       if (signupError) throw signupError;
       stopEditing(signup.id);
-      notify('Volunteer updated.');
+      notify(editsProfile ? 'Volunteer updated.' : 'Phone number updated.');
       dispatch('changed');
     } catch (err) {
       console.error('Edit volunteer error:', err);
@@ -115,12 +123,12 @@
     }
   }
 
-  function actionsFor(signup) {
+  function actionsFor(signup, isAdmin) {
     const actions = [{ label: 'Remove volunteer', danger: true, onSelect: () => removeVolunteer(signup) }];
     if (!signup.volunteer?.id) return actions;
     return [
       { label: 'View emergency contact', onSelect: () => openEmergencyContact(signup) },
-      { label: 'Edit volunteer', onSelect: () => startEditing(signup) },
+      { label: isAdmin ? 'Edit volunteer' : 'Edit phone number', onSelect: () => startEditing(signup) },
       ...actions,
     ];
   }
@@ -172,7 +180,7 @@
               <Icon name="phone" /><span class="visually-hidden">Call {name}: </span><span class="contact-text">{phone}</span>
             </a>
           {/if}
-          <div class="person-menu"><ActionsMenu label={`Open volunteer actions for ${name}`} items={actionsFor(signup)} /></div>
+          <div class="person-menu"><ActionsMenu label={`Open volunteer actions for ${name}`} items={actionsFor(signup, $auth.isAdmin)} /></div>
         </div>
         {#if emergencyContact?.signupId === signup.id}
           <div class="emergency" aria-live="polite">

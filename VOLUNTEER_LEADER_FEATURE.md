@@ -108,7 +108,7 @@ Shows:
 - **Filters**: All shifts, Needs people, Full
 - **Shifts by day**: Time, name, team, and filled spots. The shift in progress or starting next opens by default. An open shift shows:
   - Its description and signed-up volunteers
-  - Email and phone links, emergency contact, edit, and remove for each volunteer
+  - Email and phone links, emergency contact, the phone number for that shift, and remove for each volunteer (administrators can also edit the volunteer's name and email)
   - **Add volunteer** and **Share invite link**
 - **Race-day meeting points**: Choose **Edit** to change them
 
