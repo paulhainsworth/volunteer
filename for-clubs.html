@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="color-scheme"]').content = 'light';
+        }
+      } catch {
+        // Keep the default when browser storage is unavailable.
+      }
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium</title>
+    <meta name="description" content="Run your club event’s volunteer sign-up on the Berkeley Omnium hub: your own web address, your waiver, automatic reminders and a roster for each leader." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/for-clubs" />
+    <meta property="og:title" content="Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium" />
+    <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
+    <meta property="og:description" content="Run your club event’s volunteer sign-up on the Berkeley Omnium hub: your own web address, your waiver, automatic reminders and a roster for each leader." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/for-clubs" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Racers climbing Grizzly Peak Boulevard during the Berkeley Hills Road Race" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium" />
+    <meta name="twitter:description" content="Run your club event’s volunteer sign-up on the Berkeley Omnium hub: your own web address, your waiver, automatic reminders and a roster for each leader." />
+    <meta name="twitter:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://volunteer.berkeleyomnium.com/for-clubs#webpage",
+            "url": "https://volunteer.berkeleyomnium.com/for-clubs",
+            "name": "Run your event’s volunteer sign-up on our hub",
+            "about": {
+              "@id": "https://volunteer.berkeleyomnium.com/for-clubs#service"
+            },
+            "publisher": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            }
+          },
+          {
+            "@type": "Service",
+            "@id": "https://volunteer.berkeleyomnium.com/for-clubs#service",
+            "name": "Berkeley Omnium Volunteer Hub for other clubs",
+            "serviceType": "Event volunteer sign-up",
+            "description": "A volunteer site for a club’s event at its own web address, with the event’s shifts, waiver, reminder emails and rosters.",
+            "provider": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            },
+            "audience": {
+              "@type": "Audience",
+              "audienceType": "Cycling clubs and event organizers"
+            }
+          },
+          {
+            "@type": "SportsOrganization",
+            "@id": "https://berkeleyomnium.com/#organizer",
+            "name": "Berkeley Bicycle Club",
+            "url": "https://berkeleybikeclub.org/"
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <script src="/route-boot.js"></script>
+    <main id="crawl-summary">
+      <!-- content:for-clubs -->
+    </main>
+    <script>
+      document.getElementById('crawl-summary')?.remove();
+    </script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

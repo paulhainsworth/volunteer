@@ -55,6 +55,8 @@
     return guide;
   });
 
+  const organizerPage = load(() => import('./routes/OrganizerPage.svelte'));
+
   const omniumRoutes = {
     '/': Home,
     '/auth/login': Login,
@@ -84,6 +86,8 @@
     '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
     '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
     '/board': load(() => import('./routes/Board.svelte')),
+    '/for-clubs': organizerPage,
+    '/bike-race-volunteers': organizerPage,
     '/help': load(() => import('./routes/Help.svelte')),
     '/privacy': load(() => import('./routes/Privacy.svelte')),
     '/kids': load(() => import('./routes/KidsClinic.svelte')),

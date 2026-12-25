@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="color-scheme"]').content = 'light';
+        }
+      } catch {
+        // Keep the default when browser storage is unavailable.
+      }
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>How Many Volunteers Does a Bike Race Need? Our 2027 Plan</title>
+    <meta name="description" content="Our two-day race has 290 volunteer spots across 89 shifts. See the count by job for a road race and a criterium, and how to work out your own." />
+    <link rel="canonical" href="https://volunteer.berkeleyomnium.com/bike-race-volunteers" />
+    <meta property="og:title" content="How Many Volunteers Does a Bike Race Need? Our 2027 Plan" />
+    <meta property="og:site_name" content="Berkeley Omnium Volunteer Hub" />
+    <meta property="og:description" content="Our two-day race has 290 volunteer spots across 89 shifts. See the count by job for a road race and a criterium, and how to work out your own." />
+    <meta property="og:url" content="https://volunteer.berkeleyomnium.com/bike-race-volunteers" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Racers climbing Grizzly Peak Boulevard during the Berkeley Hills Road Race" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="How Many Volunteers Does a Bike Race Need? Our 2027 Plan" />
+    <meta name="twitter:description" content="Our two-day race has 290 volunteer spots across 89 shifts. See the count by job for a road race and a criterium, and how to work out your own." />
+    <meta name="twitter:image" content="https://volunteer.berkeleyomnium.com/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Article",
+            "@id": "https://volunteer.berkeleyomnium.com/bike-race-volunteers#article",
+            "headline": "How many volunteers does a bike race need?",
+            "description": "Volunteer spots by job for the 2027 Berkeley Omnium road race and criterium, and how to work out the number for another race.",
+            "url": "https://volunteer.berkeleyomnium.com/bike-race-volunteers",
+            "mainEntityOfPage": "https://volunteer.berkeleyomnium.com/bike-race-volunteers",
+            "image": "https://volunteer.berkeleyomnium.com/og-image.jpg",
+            "datePublished": "2026-12-25",
+            "dateModified": "2026-12-25",
+            "author": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            },
+            "publisher": {
+              "@id": "https://berkeleyomnium.com/#organizer"
+            }
+          },
+          {
+            "@type": "SportsOrganization",
+            "@id": "https://berkeleyomnium.com/#organizer",
+            "name": "Berkeley Bicycle Club",
+            "url": "https://berkeleybikeclub.org/"
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <script src="/route-boot.js"></script>
+    <main id="crawl-summary">
+      <!-- content:bike-race-volunteers -->
+    </main>
+    <script>
+      document.getElementById('crawl-summary')?.remove();
+    </script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

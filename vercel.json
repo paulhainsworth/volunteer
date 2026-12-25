@@ -35,6 +35,22 @@
       "destination": "/board.html"
     },
     {
+      "source": "/for-clubs",
+      "destination": "/for-clubs.html"
+    },
+    {
+      "source": "/for-clubs/",
+      "destination": "/for-clubs.html"
+    },
+    {
+      "source": "/bike-race-volunteers",
+      "destination": "/bike-race-volunteers.html"
+    },
+    {
+      "source": "/bike-race-volunteers/",
+      "destination": "/bike-race-volunteers.html"
+    },
+    {
       "source": "/privacy",
       "destination": "/index.html"
     },
@@ -63,4 +79,3 @@
     }
   ]
 }
-

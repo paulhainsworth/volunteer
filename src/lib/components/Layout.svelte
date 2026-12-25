@@ -251,6 +251,7 @@
       <nav class="footer-links" aria-label="More from the club">
         <a href="/kids">Kids skills clinic and race</a>
         <a href="/board">Board of Directors</a>
+        <a href="/for-clubs">For event organizers</a>
         {#if $auth.user}<a href={navHref('/help')}>Help</a>{/if}
         <a href="/privacy">Privacy</a>
       </nav>
