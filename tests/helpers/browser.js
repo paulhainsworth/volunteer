@@ -1,7 +1,11 @@
 import { test as base, expect } from '@playwright/test';
 
+// Berkeley Omnium's event, which the hub's own pages are scoped to.
+export const omniumEventId = 'b0000000-0000-4000-8000-000000000001';
+
 export const role = {
   id: '00000000-0000-4000-8000-000000000001',
+  event_id: omniumEventId,
   name: 'Course Marshal',
   description: 'Help riders find the course.',
   event_date: '2099-04-18',

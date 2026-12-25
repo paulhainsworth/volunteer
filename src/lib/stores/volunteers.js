@@ -26,6 +26,7 @@ function createVolunteersStore() {
               id,
               role:volunteer_roles!role_id(
                 id,
+                event_id,
                 name,
                 event_date,
                 completion_month,
@@ -60,8 +61,13 @@ function createVolunteersStore() {
       const activeYear = season?.active_year ?? null;
       const active = [];
       const archived = [];
-      for (const volunteer of data) {
-        const confirmed = volunteer.signups?.filter((signup) => signup.status === 'confirmed') ?? [];
+      for (const profile of data) {
+        // Other clubs' events share these profiles. Their shifts do not count here, and a
+        // volunteer who has only signed up for another event is not on Berkeley Omnium's lists.
+        const omniumSignups = profile.signups?.filter((signup) => signup.role?.event_id === BERKELEY_OMNIUM_EVENT_ID) ?? [];
+        if (profile.role === 'volunteer' && profile.signups?.length && !omniumSignups.length && !profile.waivers?.length) continue;
+        const volunteer = { ...profile, signups: omniumSignups };
+        const confirmed = omniumSignups.filter((signup) => signup.status === 'confirmed');
         const current = confirmed.filter((signup) => !isArchivedShift(signup.role, activeYear));
         const isArchived = volunteer.role === 'volunteer' && confirmed.length > 0 && current.length === 0;
         const confirmedSignups = isArchived ? confirmed : current;

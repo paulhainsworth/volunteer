@@ -243,6 +243,7 @@ test('an address with no live event says so and loads no shifts', async ({ page,
 // Berkeley Omnium's site would add its check-in, BART place and the other race day.
 const copiedMarshal = {
   ...role,
+  event_id: club.id,
   id: '00000000-0000-4000-8000-0000000000b1',
   name: 'Course marshal',
   description: 'Stand at the corner.',
@@ -251,6 +252,7 @@ const copiedMarshal = {
 };
 const copiedRegistration = {
   ...role,
+  event_id: club.id,
   id: '00000000-0000-4000-8000-0000000000b2',
   name: 'Registration',
   description: 'Hand out packets.',
@@ -298,6 +300,8 @@ test('an event’s signup page and My Signups leave out Berkeley Omnium race day
   replyEventWaiverCurrent(backend, club.id);
   backend.reply('GET', '/rest/v1/signups', [
     { id: 'copied-signup', role_id: copiedMarshal.id, status: 'confirmed', role: copiedMarshal },
+    // The same volunteer also holds a Berkeley Omnium shift. This event's site leaves it out.
+    { id: 'omnium-signup', role_id: role.id, status: 'confirmed', role: { ...role, name: 'Omnium flagger' } },
   ]);
   backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
   await page.evaluate((person) => {
@@ -320,6 +324,10 @@ test('an event’s signup page and My Signups leave out Berkeley Omnium race day
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
   await page.goto('/#/my-signups');
   await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My shifts' })).toBeVisible();
+  await expect(page.getByText('Omnium flagger')).toHaveCount(0);
+  // Teammates are Berkeley Omnium team affiliations, so this site never asks for them.
+  expect(backend.calls('POST', '/rest/v1/rpc/get_my_teammate_shifts')).toBe(0);
   const card = page.locator('.signup-card', { has: page.getByRole('heading', { name: 'Course marshal' }) });
   await expect(card.getByText('Stand at the corner.')).toBeVisible();
   await expect(card.getByRole('link', { name: /What this job involves/ })).toHaveCount(0);

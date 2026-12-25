@@ -140,14 +140,17 @@
 
       if (fetchError) throw fetchError;
 
-      mySignups = data || [];
+      // A volunteer can have shifts at several events; this site lists only its own event's.
+      const eventId = get(siteEvent).id;
+      mySignups = (data || []).filter((signup) => signup.role?.event_id === eventId);
       if (mySignups.length) {
         void fetchMyShiftNameSharing().then((preferences) => {
           if (active) namePreferences = preferences;
         }).catch(() => {});
       }
       await refreshPendingHandoffs();
-      if (!mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
+      // Suggestions come from Berkeley Omnium's shifts, so another event's site leaves them out.
+      if (get(siteEvent).isOmnium && !mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
         // Suggestions are optional: a failed load leaves the page as it was.
         void rolesStore.fetchRoles().then((roles) => {
           if (active) suggestions = suggestShifts(roles || [], mySignups);
@@ -478,7 +481,8 @@
       {/if}
     </div>
 
-    {#if !loading && !error && $auth.user}
+    <!-- Teammates are grouped by Berkeley Omnium team affiliation, so only its site shows them. -->
+    {#if !loading && !error && $auth.user && $siteEvent.isOmnium}
       {#key $auth.user.id}
         <TeammateShifts />
       {/key}
