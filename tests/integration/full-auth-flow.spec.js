@@ -1,4 +1,4 @@
-import { test, expect, ownProfile, profile, role as shift, signInFixture, signInLanding } from '../helpers/browser.js';
+import { test, expect, ownProfile, profile, role as shift, signInFixture, signInLanding, user } from '../helpers/browser.js';
 
 for (const [role, nav] of [['volunteer', 'Browse Roles'], ['volunteer_leader', 'My Roles'], ['admin', 'Dashboard']]) {
   test(`magic link signs in the ${role} session and sign-out clears it`, async ({ page, backend }) => {
@@ -122,6 +122,12 @@ for (const role of ['volunteer', 'volunteer_leader']) {
     await signInFixture(page, backend, role);
     await expect(page).toHaveURL(signInLanding[role]);
     backend.reply('GET', '/rest/v1/volunteer_roles', []);
+    // The menu may check whether they lead a club team; nothing else reads the team list.
+    const teamReads = [];
+    backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_request, url) => {
+      teamReads.push(url.searchParams.get('leader_id'));
+      return { body: [] };
+    });
     await page.goto('/#/admin/roles');
     await expect(page).toHaveURL(/#\/volunteer$/);
     await expect(page.getByRole('heading', { name: 'Volunteer shifts' })).toBeVisible();
@@ -131,6 +137,6 @@ for (const role of ['volunteer', 'volunteer_leader']) {
     await page.goto('/#/admin/volunteers/season');
     await expect(page).toHaveURL(/#\/volunteer$/);
     await expect(page.getByRole('heading', { name: 'Season rollover' })).toHaveCount(0);
-    if (role === 'volunteer') expect(backend.calls('GET', '/rest/v1/volunteer_leader_domains')).toBe(0);
+    if (role === 'volunteer') expect(teamReads.filter((leader) => leader !== `eq.${user.id}`)).toEqual([]);
   });
 }

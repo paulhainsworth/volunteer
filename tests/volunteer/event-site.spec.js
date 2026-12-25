@@ -8,8 +8,9 @@
 // @covers src/routes/volunteer/Signup.svelte
 // @covers src/routes/Privacy.svelte
 // @covers src/lib/components/Layout.svelte
+// @covers src/routes/events/Leading.svelte
 import { readFile } from 'node:fs/promises';
-import { test, expect, role, user, profile, ownProfile, emergencyContacts, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
+import { test, expect, role, user, profile, ownProfile, emergencyContacts, omniumEventId, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
 
 // An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
@@ -331,6 +332,8 @@ test('an event’s signup page and My Signups leave out Berkeley Omnium race day
     { id: 'omnium-signup', role_id: role.id, status: 'confirmed', role: { ...role, name: 'Omnium flagger' } },
   ]);
   backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
+  // The menu asks whether this volunteer leads one of the club's teams.
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   await page.evaluate((person) => {
     // Build the expiry from the frozen page clock, or the session looks expired and a refresh starts.
     const expiry = Math.floor(Date.now() / 1000) + 3600;
@@ -436,4 +439,80 @@ test('a magic-link sign-in for a shift on an event domain opens that shift', asy
   await expect(page).toHaveURL(new RegExp(`#/signup/${shift.id}$`));
   await expect(page.getByRole('heading', { name: shift.name })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
+});
+
+test('a club event’s leader sees the volunteers confirmed on what they lead, with emergency contacts', async ({ page, backend }) => {
+  const team = { id: '00000000-0000-4000-8000-0000000000b1' };
+  const person = (id, first, extra = {}) => ({ id, first_name: first, last_name: 'Rider', email: `${first.toLowerCase()}@example.invalid`, phone: '510-555-0101', ...extra });
+  const led = [
+    { ...shifts[0], leader_id: user.id, event: club, team: null, signups: [
+      { id: 's1', status: 'confirmed', volunteer: person('00000000-0000-4000-8000-0000000000d1', 'Ana') },
+      { id: 's2', status: 'cancelled', volunteer: person('00000000-0000-4000-8000-0000000000d2', 'Ben') },
+    ] },
+    { ...shifts[1], leader_id: null, event: club, team: { name: 'Finish' }, signups: [] },
+  ];
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+
+  backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_request, url) => {
+    expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.getAll('event_id')).toEqual([`neq.${omniumEventId}`, `eq.${club.id}`]);
+    return { body: [team] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    if (url.searchParams.get('limit') === '1') return { body: [] };
+    expect(url.searchParams.getAll('event_id')).toEqual([`neq.${omniumEventId}`, `eq.${club.id}`]);
+    expect(url.searchParams.get('or')).toBe(`(leader_id.eq.${user.id},domain_id.in.(${team.id}))`);
+    return { body: led };
+  });
+  backend.handle('POST', emergencyContacts, (request) => {
+    expect(request.postDataJSON()).toEqual({ p_profile_ids: ['00000000-0000-4000-8000-0000000000d1'] });
+    return { body: [{ profile_id: '00000000-0000-4000-8000-0000000000d1', emergency_contact_name: 'Cam Rider', emergency_contact_phone: '510-555-0199', emergency_contact_relationship: 'Parent' }] };
+  });
+
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Leading' })).toBeVisible();
+  await page.getByRole('link', { name: 'Leading' }).click();
+  await expect(page.getByRole('heading', { name: 'Leading', level: 1 })).toBeVisible();
+
+  const start = page.getByRole('region', { name: 'Start marshal' });
+  await expect(start.getByText('1 of 3 spots filled')).toBeVisible();
+  await expect(start.getByText('Ana Rider')).toBeVisible();
+  await expect(start.getByRole('link', { name: 'ana@example.invalid' })).toHaveAttribute('href', 'mailto:ana@example.invalid');
+  await expect(start.getByText('Emergency contact: Cam Rider (Parent)')).toBeVisible();
+  await expect(start.getByRole('link', { name: '510-555-0199' })).toHaveAttribute('href', 'tel:510-555-0199');
+  await expect(start.getByText('Ben Rider')).toHaveCount(0);
+  await expect(start.getByText(club.name)).toHaveCount(0);
+
+  const finish = page.getByRole('region', { name: 'Finish judge' });
+  await expect(finish.getByText('Finish team')).toBeVisible();
+  await expect(finish.getByText('No one is confirmed yet.')).toBeVisible();
+});
+
+test('someone who leads nothing sees no Leading link, and the page says so', async ({ page, backend }) => {
+  backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
+  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  await expect(page.getByRole('link', { name: 'My shifts' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Leading' })).toHaveCount(0);
+
+  await page.goto('/#/leading');
+  await expect(page.getByText('You don’t lead any shifts or teams yet. An event’s organizers choose its leaders.')).toBeVisible();
+  expect(backend.calls('POST', emergencyContacts)).toBe(0);
+});
+
+test('on Berkeley Omnium’s site, Leading lists every club event’s shifts the person leads and names the event', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer');
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
+    expect(url.searchParams.getAll('event_id')).toEqual([`neq.${omniumEventId}`]);
+    return { body: [{ ...shifts[0], leader_id: user.id, event: club, team: null, signups: [] }] };
+  });
+  await page.goto('/#/leading');
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Leading' })).toBeVisible();
+  const start = page.getByRole('region', { name: 'Start marshal' });
+  await expect(start.getByText(`${club.name} ·`)).toBeVisible();
+  await expect(start.getByText('No one is confirmed yet.')).toBeVisible();
+  expect(backend.calls('POST', emergencyContacts)).toBe(0);
 });

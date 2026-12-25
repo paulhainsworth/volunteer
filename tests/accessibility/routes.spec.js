@@ -19,6 +19,7 @@ const routes = [
   { path: '/profile', account: 'volunteer', ready: 'Emergency Contact Name' },
   { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
   { path: '/leader', account: 'volunteer_leader', ready: role.name },
+  { path: '/leading', account: 'volunteer', ready: 'No one is confirmed yet.' },
   { path: '/admin', account: 'admin', ready: 'Quick Actions' },
   { path: '/admin/roles', account: 'admin', ready: role.name },
   { path: '/admin/volunteers', account: 'admin', ready: profile.email },
