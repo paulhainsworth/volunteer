@@ -101,6 +101,7 @@ Deno.test('another event’s volunteer mail uses its name and site, escapes it, 
   const reminder = buildVolunteerMail('shift_reminder', notice, meetingPoints, brand);
   equal(reminder.subject, `Tomorrow: Start marshal – ${clubName}`);
   match(reminder.html, new RegExp(`https://${host.replaceAll('.', '\\.')}/#/my-signups`));
+  match(reminder.html, new RegExp(`href="https://${host.replaceAll('.', '\\.')}/#/signup/role-club"`));
 });
 
 Deno.test('a sign-in email sent for an event’s site carries that event’s name and sender', async () => {

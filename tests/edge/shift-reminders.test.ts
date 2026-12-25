@@ -138,6 +138,8 @@ Deno.test('shift reminders send one escaped email per claimed notice', async () 
     match(sent[0].html, /Course &lt;Marshal&gt;/);
     match(sent[0].html, /Lee Leader \(leader@example\.invalid · 5550199\)/);
     match(sent[0].html, /#\/my-signups/);
+    match(sent[0].html, /<a href="https:\/\/volunteer\.berkeleyomnium\.com\/#\/signup\/00000000-0000-4000-8000-000000000094">shift description<\/a>/);
+    match(sent[0].html, /You're already signed up/);
   });
 });
 

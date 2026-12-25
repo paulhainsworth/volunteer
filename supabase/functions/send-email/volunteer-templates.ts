@@ -101,7 +101,7 @@ export function buildVolunteerMail(
       const leader = notice.leaderName || notice.leaderEmail
         ? `<p>Your volunteer leader is ${escapeHtml(notice.leaderName || 'available')}${leaderContact ? ` (${leaderContact})` : ''}.</p>`
         : '';
-      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>Can't make it? Hand the shift to someone or cancel it in <a href="${site}/my-signups">My Signups</a> so your leader isn't left short.</p>`;
+      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>For what the job involves, read the <a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">shift description</a>. You're already signed up, so there's no form to fill in.</p><p>Can't make it? Hand the shift to someone or cancel it in <a href="${site}/my-signups">My Signups</a> so your leader isn't left short.</p>`;
       break;
     }
   }

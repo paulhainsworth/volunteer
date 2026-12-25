@@ -547,7 +547,7 @@
         </div>
       {/if}
 
-      {#if isFull}
+      {#if isFull && !alreadySignedUp}
         <div class="alert alert-warning">
           This shift is full. Pick another open shift below, or try this one if a spot opens.
         </div>
