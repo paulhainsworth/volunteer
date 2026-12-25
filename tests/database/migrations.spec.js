@@ -1931,6 +1931,12 @@ test('an event’s owners email only that event’s confirmed volunteers, at mos
     UPDATE public.event_mail_sends SET delivered_at = now() WHERE draft_id = '${draft(1)}';
     SET LOCAL ROLE service_role;
     SELECT 'repeat-after-limit|' || ((${claim(owner, clubEvent, null, 1)})->>'repeat') || '|' || ((${claim(owner, clubEvent, null, 1)})->>'delivered');
+    RESET ROLE;
+    -- A send that reached no one stops counting; a failed attempt that was later delivered still counts.
+    UPDATE public.event_mail_sends SET failed_at = now() WHERE draft_id IN ('${draft(1)}', '${draft(10)}');
+    SET LOCAL ROLE service_role;
+    SELECT 'after-failed-send|' || ((${claim(owner, clubEvent, null, 32)})->>'repeat');
+    ${refused('limit-again', claim(owner, clubEvent, null, 33))}
     SELECT 'other-event-free|' || ((${claim(otherOwner, otherEvent, null, 31)})->>'recipients');
     RESET ROLE;
 
@@ -1960,6 +1966,8 @@ test('an event’s owners email only that event’s confirmed volunteers, at mos
     ...Array.from({ length: 8 }, (_, i) => `n${i}|false`),
     'eleventh|refused',
     'repeat-after-limit|true|true',
+    'after-failed-send|false',
+    'limit-again|refused',
     'other-event-free|["vol3@example.invalid"]',
     'authenticated-call|refused',
     'authenticated-read|refused',

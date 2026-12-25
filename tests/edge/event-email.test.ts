@@ -99,12 +99,33 @@ Deno.test('owners send in blind-copied batches of 49 from the event, with retry 
   equal((calls.marked[0] as unknown[])[2], 'send-1');
 });
 
-Deno.test('a failed batch is reported and the send stays undelivered', async () => {
+Deno.test('a send that reached no one is reported and marked failed, so it doesn’t count', async () => {
   const calls = asSender({ data: { id: 'send-2', repeat: false, recipients: ['vol@example.invalid'] } });
   await withFetch(() => Promise.resolve(new Response('', { status: 500 })), async () => {
     equal((await send(compose())).status, 502);
   });
-  equal(calls.marked.length, 0);
+  equal(calls.marked.length, 1);
+  const [table, row, id] = calls.marked[0] as [string, Record<string, unknown>, string];
+  equal(table, 'event_mail_sends');
+  equal(id, 'send-2');
+  deepEqual(Object.keys(row), ['failed_at']);
+  ok(typeof row.failed_at === 'string');
+
+  const unreachable = asSender({ data: { id: 'send-4', repeat: false, recipients: ['vol@example.invalid'] } });
+  await withFetch(() => Promise.reject(new Error('offline')), async () => {
+    equal((await send(compose())).status, 502);
+  });
+  ok(typeof (unreachable.marked[0] as [string, Record<string, unknown>])[1].failed_at === 'string');
+});
+
+Deno.test('a send that fails after reaching someone still counts and stays undelivered', async () => {
+  const recipients = Array.from({ length: 50 }, (_, i) => `vol${i}@example.invalid`);
+  const calls = asSender({ data: { id: 'send-5', repeat: true, delivered: false, recipients } });
+  let batches = 0;
+  await withFetch(() => Promise.resolve(batches++ === 0 ? Response.json({ id: 'ok' }) : new Response('', { status: 500 })), async () => {
+    equal((await send(compose())).status, 502);
+  });
+  deepEqual(calls.marked, [['event_mail_sends', { failed_at: null }, 'send-5']]);
 });
 
 Deno.test('a delivered draft is not sent again', async () => {

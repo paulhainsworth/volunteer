@@ -101,6 +101,12 @@ A signed-in volunteer is offered shifts of live events only. Anonymous visitors 
 
 Replaces `accept_shift_handoff` so it checks the waiver of the shift's own event instead of Berkeley Omnium's, and `get_shift_handoff` so it returns `eventId`. Grants are unchanged. Apply it before deploying the frontend that uses `eventId`; the older frontend keeps working with it.
 
+## Owner email failed sends
+
+**File:** `20261229100000_event_mail_failed_sends.sql`
+
+Adds `failed_at` to `event_mail_sends` and replaces `claim_event_mail` so a send that reached no one (`failed_at` set and never delivered) no longer counts toward an event's 10 messages in 24 hours. A send still going out, one that reached someone, and one delivered on a retry all still count. Grants are unchanged. Apply it before deploying the `send-event-email` that writes `failed_at`; the current function keeps working with it.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`
