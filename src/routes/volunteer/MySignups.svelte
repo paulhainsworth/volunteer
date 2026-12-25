@@ -8,6 +8,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { CLUB_CONTACT_URL } from '../../lib/contactsAvailability';
+  import { isOmniumShift } from '../../lib/events';
   import { siteEvent } from '../../lib/siteEvent';
   import { signups as signupsStore } from '../../lib/stores/signups';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
@@ -92,21 +93,6 @@
       return;
     }
 
-    // Redirect to sign waiver if they haven't signed the current waiver (e.g. admin-added volunteer)
-    if (profile.role === 'volunteer') {
-      try {
-        const status = await waiverStore.checkWaiverStatus();
-        if (!active) return;
-        if (status.needsToSign) {
-          push('/volunteer/waiver?return=' + encodeURIComponent('/my-signups'));
-          return;
-        }
-      } catch (_) {
-        // continue to load signups; waiver check will show error on waiver page if needed
-      }
-    }
-
-    if (!active) return;
     try {
       // Fetch signups with domain and leader info
       const { data, error: fetchError } = await supabase
@@ -115,6 +101,7 @@
           *,
           role:volunteer_roles!role_id(
             *,
+            event:events(name),
             domain:volunteer_leader_domains!domain_id(
               id,
               name,
@@ -141,9 +128,25 @@
 
       if (fetchError) throw fetchError;
 
-      // A volunteer can have shifts at several events; this site lists only its own event's.
-      const eventId = get(siteEvent).id;
-      mySignups = (data || []).filter((signup) => signup.role?.event_id === eventId);
+      // A volunteer can have shifts at several events. An event's own site lists only its own;
+      // Berkeley Omnium's lists them all, since a club event may have no site of its own.
+      const { id: eventId, isOmnium } = get(siteEvent);
+      const signups = (data || []).filter((signup) => signup.role && (isOmnium || signup.role.event_id === eventId));
+      const siteSignups = signups.filter((signup) => signup.role.event_id === eventId);
+
+      // Send a volunteer who hasn't signed this site's waiver to sign it (e.g. added by an admin),
+      // unless every shift they hold is at another event, whose waiver they signed to take it.
+      if (profile.role === 'volunteer' && (siteSignups.length || !signups.length)) {
+        // If the check fails, still show their shifts.
+        const needsToSign = await waiverStore.checkWaiverStatus().then((status) => status.needsToSign, () => false);
+        if (!active) return;
+        if (needsToSign) {
+          push('/volunteer/waiver?return=' + encodeURIComponent('/my-signups'));
+          return;
+        }
+      }
+
+      mySignups = signups;
       if (mySignups.length) {
         void fetchMyShiftNameSharing().then((preferences) => {
           if (active) namePreferences = preferences;
@@ -151,14 +154,14 @@
       }
       await refreshPendingHandoffs();
       // Suggestions come from Berkeley Omnium's shifts, so another event's site leaves them out.
-      if (get(siteEvent).isOmnium && !mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
+      if (isOmnium && !mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
         // Suggestions are optional: a failed load leaves the page as it was.
         void rolesStore.fetchRoles().then((roles) => {
-          if (active) suggestions = suggestShifts(roles || [], mySignups);
+          if (active) suggestions = suggestShifts(roles || [], siteSignups);
         }).catch(() => {});
       }
       // Volunteers are redirected above; staff are only prompted when they have a shift to work.
-      if (profile.role !== 'volunteer' && mySignups.some((s) => !isRoleScheduleInPast(s.role))) {
+      if (profile.role !== 'volunteer' && siteSignups.some((s) => !isRoleScheduleInPast(s.role))) {
         staffNeedsWaiver = await waiverStore.checkWaiverStatus().then((status) => status.needsToSign, () => false);
       }
     } catch (err) {
@@ -296,10 +299,20 @@
     return null;
   }
 
+  /** Race-day places, job guides and gas repayment are Berkeley Omnium's, so other events' shifts leave them out. */
+  function usesOmniumDetails(role) {
+    return $siteEvent.isOmnium && isOmniumShift(role);
+  }
+
+  /** The event to name on a shift that isn't this site's own; a volunteer can't read a draft event's name. */
+  function otherEventName(role) {
+    return $siteEvent.isOmnium && !isOmniumShift(role) ? role.event?.name || 'Another club’s event' : '';
+  }
+
   /** What the volunteer signed up for: the published job's summary, or the shift's own description. */
   function shiftAbout(role) {
     const guide = jobGuide(role);
-    const page = $siteEvent.isOmnium && guide.page ? rolePages[guide.page] : null;
+    const page = usesOmniumDetails(role) && guide.page ? rolePages[guide.page] : null;
     return {
       summary: page?.summary || descriptionSummary(role.description),
       href: page ? guide.url : `#/signup/${role.id}`,
@@ -320,6 +333,7 @@
 
   $: upcomingSignups = mySignups.filter((s) => !isRoleScheduleInPast(s.role));
   $: pastSignups = mySignups.filter((s) => isRoleScheduleInPast(s.role));
+  $: onlyOmnium = $siteEvent.isOmnium && mySignups.every((s) => isOmniumShift(s.role));
 </script>
 
 
@@ -327,7 +341,7 @@
 <div class="my-signups">
   <header class="schedule-header">
     <div class="schedule-heading">
-      <h1>{$siteEvent.isOmnium ? 'My Omnium shifts' : 'My shifts'}</h1>
+      <h1>{onlyOmnium ? 'My Omnium shifts' : 'My shifts'}</h1>
       {#if mySignups.length}
         <a class="browse-shifts" href="#/volunteer">Browse open shifts <span aria-hidden="true">→</span></a>
       {/if}
@@ -371,12 +385,15 @@
                 {@const duration = calculateDuration(role.start_time, role.end_time)}
                 {@const leader = getEffectiveLeader(role)}
                 {@const about = shiftAbout(role)}
-                {@const meet = $siteEvent.isOmnium ? meetingPointFor(role, $meetingPoints) : null}
+                {@const omniumDetails = usesOmniumDetails(role)}
+                {@const eventName = otherEventName(role)}
+                {@const meet = omniumDetails ? meetingPointFor(role, $meetingPoints) : null}
                 {@const when = flexibleWhen(role)}
 
                 <div class="signup-card">
                   <div class="signup-header">
                     <h3>{role.name}</h3>
+                    {#if eventName}<p class="event-name">{eventName}</p>{/if}
                     {#if role.domain}<p>{role.domain.name}</p>{/if}
                   </div>
 
@@ -405,11 +422,11 @@
                     {#if meet}
                       <p><strong>Meet at:</strong> <MeetingPointText point={meet} label={meetingPointLabel(meet, role.location)} /></p>
                     {/if}
-                    {#if reimbursesVehicleGas(role)}
+                    {#if omniumDetails && reimbursesVehicleGas(role)}
                       <p>{vehicleGasNote}</p>
                     {/if}
 
-                    {#if $siteEvent.isOmnium}
+                    {#if omniumDetails}
                       <CourseMarshalPlace {role} />
                       <BhrrRegistrationPlace {role} />
                     {/if}
@@ -499,10 +516,12 @@
           {@const role = signup.role}
           {@const duration = calculateDuration(role.start_time, role.end_time)}
           {@const about = shiftAbout(role)}
+          {@const eventName = otherEventName(role)}
 
           <div class="history-row">
             <div class="history-about">
               <h3>{role.name}</h3>
+              {#if eventName}<p class="event-name">{eventName}</p>{/if}
               {#if about.summary}<p>{about.summary}</p>{/if}
               <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
             </div>
@@ -663,10 +682,10 @@
         {:else}
           <div class="no-leader-notice">
             <p>No volunteer leader has been assigned to this role yet.</p>
-            {#if $siteEvent.isOmnium}
+            {#if usesOmniumDetails(contactLeaderSignup.role)}
               <p><a href={CLUB_CONTACT_URL}>Contact the Berkeley Bicycle Club</a> to reach the event organizers.</p>
             {:else}
-              <p>To reach the organizers, reply to any email you got about {$siteEvent.name}.</p>
+              <p>To reach the organizers, reply to any email you got about {contactLeaderSignup.role.event?.name || 'the event'}.</p>
             {/if}
           </div>
         {/if}
@@ -848,6 +867,12 @@
     margin: 0.25rem 0 0;
     color: var(--text-secondary);
     line-height: 1.45;
+  }
+
+  .signup-header .event-name,
+  .history-about .event-name {
+    color: var(--text-primary);
+    font-weight: 600;
   }
 
   .shift-schedule {

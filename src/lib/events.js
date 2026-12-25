@@ -30,3 +30,8 @@ export function ownerInviteEmail({ eventName, firstName, loginUrl }) {
     `,
   };
 }
+
+/** Whether a shift is Berkeley Omnium's own, so its race days, meeting points and job guides apply. */
+export function isOmniumShift(role) {
+  return (role?.event_id ?? BERKELEY_OMNIUM_EVENT_ID) === BERKELEY_OMNIUM_EVENT_ID;
+}
