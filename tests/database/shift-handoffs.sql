@@ -206,6 +206,55 @@ BEGIN
 END
 $$;
 
+-- Another club's shift needs that event's waiver, and Berkeley Omnium's does not count.
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true);
+INSERT INTO auth.users (id, email) VALUES ('00000000-0000-4000-8000-0000000000b9', 'club-taker@example.invalid');
+INSERT INTO events (id, slug, name, status) VALUES
+  ('00000000-0000-4000-8000-0000000000e9', 'handoff-club', 'Hand-off Club', 'live');
+INSERT INTO waiver_settings (id, event_id, waiver_text, version) VALUES
+  ((SELECT max(id) + 1 FROM waiver_settings), '00000000-0000-4000-8000-0000000000e9', 'Club terms', 1);
+INSERT INTO volunteer_roles (id, name, event_date, start_time, end_time, positions_total, event_id) VALUES
+  ('00000000-0000-4000-8000-0000000000ba', 'Club hand-off shift', CURRENT_DATE + 10, '08:00', '10:00', 1,
+    '00000000-0000-4000-8000-0000000000e9');
+INSERT INTO waivers (volunteer_id, signature_name, waiver_version, waiver_text, declared_minor, age_assessment_date, event_id) VALUES
+  ('00000000-0000-4000-8000-0000000000b1', 'Gina Giver', 1, 'Club terms', false, CURRENT_DATE, '00000000-0000-4000-8000-0000000000e9'),
+  ('00000000-0000-4000-8000-0000000000b9', 'Club Taker', 1, 'Club terms', false, CURRENT_DATE, '00000000-0000-4000-8000-0000000000e9');
+INSERT INTO signups (id, volunteer_id, role_id, status) VALUES
+  ('00000000-0000-4000-8000-0000000000c4', '00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000ba', 'confirmed');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000b1', true);
+SELECT set_config('fixture.club_offer',
+  public.create_shift_handoff('00000000-0000-4000-8000-0000000000c4', 'club-taker@example.invalid')::text, true);
+-- This recipient signed only the club's waiver, so the seat moves.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000b9', true);
+SELECT public.accept_shift_handoff(current_setting('fixture.club_offer')::uuid);
+RESET ROLE;
+SELECT set_config('fixture.club_seat', (SELECT id::text FROM signups WHERE status = 'confirmed'
+  AND role_id = '00000000-0000-4000-8000-0000000000ba' AND volunteer_id = '00000000-0000-4000-8000-0000000000b9'), true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('fixture.club_offer',
+  public.create_shift_handoff(current_setting('fixture.club_seat')::uuid, 'taker@example.invalid')::text, true);
+-- Tom signed only Berkeley Omnium's waiver.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000b2', true);
+DO $$
+DECLARE
+  details jsonb := public.get_shift_handoff(current_setting('fixture.club_offer')::uuid);
+  refusal_hint text;
+BEGIN
+  IF details->>'eventId' IS DISTINCT FROM '00000000-0000-4000-8000-0000000000e9' THEN
+    RAISE EXCEPTION 'The hand-off must name its event so the right waiver opens: %', details;
+  END IF;
+  BEGIN
+    PERFORM public.accept_shift_handoff(current_setting('fixture.club_offer')::uuid);
+    RAISE EXCEPTION 'Berkeley Omnium''s waiver must not cover a club shift';
+  EXCEPTION WHEN raise_exception THEN
+    GET STACKED DIAGNOSTICS refusal_hint = PG_EXCEPTION_HINT;
+    IF refusal_hint IS DISTINCT FROM 'waiver_required' THEN RAISE; END IF;
+  END;
+END
+$$;
+
 -- One address can receive offers from at most three different volunteers a day.
 RESET ROLE;
 INSERT INTO shift_handoffs (signup_id, role_id, from_volunteer, recipient_email, expires_at, status)

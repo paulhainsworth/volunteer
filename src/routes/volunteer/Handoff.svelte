@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { push } from 'svelte-spa-router';
+  import { siteEvent } from '../../lib/siteEvent';
   import { auth } from '../../lib/stores/auth';
   import { createVolunteerAccount } from '../../lib/volunteerSignup';
   import { acceptHandoff, getHandoff, rememberPendingHandoff, takePendingHandoff } from '../../lib/handoffs';
@@ -26,6 +27,8 @@
 
   $: handoffId = params.id;
   $: route = `/handoff/${handoffId}`;
+  // A club event without its own address is accepted on Berkeley Omnium's site, so name whose waiver to sign.
+  $: waiverEvent = handoff?.eventId && handoff.eventId !== $siteEvent.id ? `&event=${handoff.eventId}` : '';
   $: role = handoff && {
     event_date: handoff.eventDate,
     completion_month: handoff.completionMonth,
@@ -206,7 +209,7 @@
         <div role="status">
           <p>Sign the current volunteer waiver, then come back here to accept the shift.</p>
         </div>
-        <a class="btn btn-primary btn-full" href={`#/volunteer/waiver?return=${encodeURIComponent(route)}`}>
+        <a class="btn btn-primary btn-full" href={`#/volunteer/waiver?return=${encodeURIComponent(route)}${waiverEvent}`}>
           Sign the waiver
         </a>
       {:else if state === 'accepted'}

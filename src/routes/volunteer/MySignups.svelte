@@ -7,6 +7,7 @@
   import { fetchMyShiftNameSharing } from '../../lib/shiftNameSharing';
   import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
+  import { CLUB_CONTACT_URL } from '../../lib/contactsAvailability';
   import { siteEvent } from '../../lib/siteEvent';
   import { signups as signupsStore } from '../../lib/stores/signups';
   import { sendVolunteerNotification } from '../../lib/volunteerSignup';
@@ -662,7 +663,11 @@
         {:else}
           <div class="no-leader-notice">
             <p>No volunteer leader has been assigned to this role yet.</p>
-            <p>You can contact the event organizers directly at <a href="mailto:volunteer@mailinator.com">volunteer@mailinator.com</a></p>
+            {#if $siteEvent.isOmnium}
+              <p><a href={CLUB_CONTACT_URL}>Contact the Berkeley Bicycle Club</a> to reach the event organizers.</p>
+            {:else}
+              <p>To reach the organizers, reply to any email you got about {$siteEvent.name}.</p>
+            {/if}
           </div>
         {/if}
       </div>

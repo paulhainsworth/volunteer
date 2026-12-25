@@ -95,6 +95,12 @@ A volunteer on another event's site signs that event's waiver. `sign_event_waive
 
 A signed-in volunteer is offered shifts of live events only. Anonymous visitors already had that limit. Owners, administrators, a shift's leader, that shift's team leader, and a volunteer who has a confirmed signup on the shift still see a draft. A cancelled signup does not. A volunteer cannot insert a new confirmed signup, or newly confirm one, on an event that is not live, and cannot move a confirmed seat onto a draft. That new confirmation locks the event row, so it cannot pass a status change. Volunteers cannot call that lock themselves. An already confirmed signup can still be updated, and owners and administrators can still assign people on a draft. Apply it before deploying the shift list that hides signup until the event is live and reads that status again each time the list loads. A failed read hides signup until a later read shows the event is live.
 
+## Club event hand-off waiver
+
+**File:** `20261228100000_handoff_event_waiver.sql`
+
+Replaces `accept_shift_handoff` so it checks the waiver of the shift's own event instead of Berkeley Omnium's, and `get_shift_handoff` so it returns `eventId`. Grants are unchanged. Apply it before deploying the frontend that uses `eventId`; the older frontend keeps working with it.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

@@ -52,8 +52,8 @@ function createWaiverStore() {
     
     fetchCurrentWaiver,
 
-    checkWaiverStatus: async (roleId = null) => {
-      const eventId = currentEventId();
+    checkWaiverStatus: async (roleId = null, forEventId = null) => {
+      const eventId = currentEventId(forEventId);
       const request = roleId == null && eventId !== BERKELEY_OMNIUM_EVENT_ID
         ? supabase.rpc('event_waiver_is_current', { p_event_id: eventId })
         : supabase.rpc('volunteer_waiver_is_current', { p_role_id: roleId });

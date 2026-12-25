@@ -187,6 +187,8 @@ Apply the [shift reminder migration](../supabase/migrations/20261130000000_add_s
 
 Apply the [shift hand-off migration](../supabase/migrations/20261130000100_add_shift_handoffs.sql) after the shift reminder migration. It adds `shift_handoffs`, the create, cancel, look-up, and accept functions, and the `handoff_invite` and `handoff_accepted` branches of `claim_volunteer_mail`. Redeploy `send-email` for the new templates, then promote the frontend with the `/handoff/:id` route. Acceptance cancels the giver's signup and confirms the recipient in one transaction, and requires the recipient to sign in with the invited address and hold a waiver that covers the shift date. To rehearse, offer a test shift from one fixture account to another, accept it after signing the waiver, and confirm the roster and both emails.
 
+Then apply [the club event waiver fix](../supabase/migrations/20261228100000_handoff_event_waiver.sql) before the frontend that uses it. It makes acceptance check the waiver of the shift's own event. Not yet applied to staging or production.
+
 ## Cancellation notice recipients
 
 When a volunteer cancels, the role's leader gets one email with every account that has the admin role blind-copied, so the leader doesn't see their addresses. A role with no leader sends it to the admins directly. Apply migration `20261208140000` and redeploy `send-email` together.
