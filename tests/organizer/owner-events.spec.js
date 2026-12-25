@@ -1,4 +1,4 @@
-import { test, expect, signInFixture, signInLanding } from '../helpers/browser.js';
+import { test, expect, emergencyContacts, signInFixture, signInLanding } from '../helpers/browser.js';
 
 const omniumId = 'b0000000-0000-4000-8000-000000000001';
 const club = {
@@ -273,10 +273,20 @@ test('an owner sees who is confirmed for each shift and downloads the list safel
   backend.reply('GET', '/rest/v1/waiver_settings', []);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+  const contactReads = [];
+  backend.handle('POST', emergencyContacts, (request) => {
+    contactReads.push(request.postDataJSON());
+    return { body: [{ profile_id: 'v1', emergency_contact_name: 'Sam Rider', emergency_contact_phone: '510-555-0199', emergency_contact_relationship: 'Partner' }] };
+  });
 
   await page.goto(`/#/events/${club.id}`);
   const roster = page.getByRole('region', { name: 'Volunteers' });
   await expect(roster.getByText('2 of 5 spots filled.')).toBeVisible();
+  await expect(roster.getByRole('listitem').filter({ hasText: 'Riley Rider' })).toContainText('Emergency contact: Sam Rider (Partner) · 510-555-0199');
+  await expect(roster.getByRole('link', { name: '510-555-0199' })).toHaveAttribute('href', 'tel:510-555-0199');
+  await expect(roster.getByRole('listitem').filter({ hasText: 'q@example.invalid' })).toContainText('No emergency contact given');
+  // Only confirmed volunteers' contacts are asked for, once.
+  expect(contactReads).toEqual([{ p_profile_ids: ['v1', 'v3'] }]);
   await expect(roster.getByRole('heading', { name: /Start marshal · .* · 2 of 3/ })).toBeVisible();
   await expect(roster.getByText('Riley Rider')).toBeVisible();
   await expect(roster.getByRole('link', { name: 'riley@example.invalid' })).toHaveAttribute('href', 'mailto:riley@example.invalid');
@@ -302,6 +312,8 @@ test('an owner sees who is confirmed for each shift and downloads the list safel
     expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","Riley","Rider","riley@example.invalid","510-555-0100"$/),
     expect.stringMatching(/^"Start marshal",".+","8:00 AM – 10:00 AM","'=HYPERLINK\(""x""\)","Quote""d","q@example.invalid",""$/),
   ]);
+  // Emergency contacts stay on the page, out of the downloaded file.
+  expect(csv).not.toContain('Sam Rider');
 });
 
 test('an owner removes a volunteer from a shift after confirming, and the spot opens', async ({ page, backend }) => {
@@ -605,4 +617,26 @@ test('an owner names a leader for a team and a shift after confirming, and remov
     { eventId: club.id, kind: 'shift', id: shift.id, email: 'max@example.invalid', invite: true },
     { eventId: club.id, kind: 'team', id: team.id, email: '', invite: false },
   ]);
+});
+
+test('an owner is told when emergency contacts can’t be loaded, and the list still shows', async ({ page, backend }) => {
+  const shift = {
+    id: 'shift-a', name: 'Start marshal', description: null, event_date: '2027-06-05', completion_month: null,
+    start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: null,
+    signups: [{ id: 's1', status: 'confirmed', volunteer: { id: 'v1', first_name: 'Riley', last_name: 'Rider', email: 'riley@example.invalid', phone: null } }],
+  };
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [shift]);
+  backend.reply('POST', emergencyContacts, { code: 'XX000', message: 'boom' }, 500);
+
+  await page.goto(`/#/events/${club.id}`);
+  const roster = page.getByRole('region', { name: 'Volunteers' });
+  await expect(roster.getByRole('alert')).toHaveText('Emergency contacts couldn’t be loaded. Reload the page to try again.');
+  await expect(roster.getByText('Riley Rider', { exact: true })).toBeVisible();
+  await expect(roster.getByText('No emergency contact given')).toHaveCount(0);
 });
