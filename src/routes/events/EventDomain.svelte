@@ -54,7 +54,7 @@
     <span class="status" class:live={event.domain_status === 'connected'}>{event.domain_status === 'connected' ? 'Connected' : 'Not finished'}</span>
   </p>
   {#if event.domain_status === 'connected'}
-    <p class="muted">Volunteers can open your shifts at this address.</p>
+    <p class="muted">Volunteers can see your shifts at this address{event.status === 'live' ? '' : ' once you open signups'}.</p>
   {:else}
     <p class="muted">At the company that manages {event.domain}’s DNS, add these records, then check again. DNS changes can take up to a few hours.</p>
     {#if records.length}
