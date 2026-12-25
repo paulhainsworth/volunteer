@@ -1,3 +1,6 @@
+import { get } from 'svelte/store';
+import { isOmniumShift } from './events';
+import { siteEvent } from './siteEvent';
 import { notify } from './stores/notifications';
 import { formatRoleScheduleDate, formatTimeRange } from './utils/timeDisplay';
 
@@ -12,8 +15,11 @@ export async function shareShift(role) {
       const schedule = [formatRoleScheduleDate(role, 'long'), formatTimeRange(role)]
         .filter((part) => part !== 'Flexible')
         .join(' · ');
+      const site = get(siteEvent);
+      const eventName = site.isOmnium && isOmniumShift(role) ? 'the Berkeley Omnium' : role.event?.name || (site.isOmnium ? '' : site.name);
+      const at = eventName ? ` at ${eventName}` : '';
       const details = schedule ? ` (${schedule})` : '';
-      await navigator.share({ title: role.name, text: `Volunteer with me at the Berkeley Omnium for ${role.name}${details}.`, url });
+      await navigator.share({ title: role.name, text: `Volunteer with me${at} for ${role.name}${details}.`, url });
       return;
     }
     await navigator.clipboard.writeText(url);
