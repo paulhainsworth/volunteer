@@ -50,6 +50,8 @@
     }
   }
 
+  $: staffed = rosters.filter((roster) => roster.volunteers.length > 0);
+  $: empty = rosters.filter((roster) => roster.volunteers.length === 0);
   $: confirmedTotal = rosters.reduce((sum, roster) => sum + roster.volunteers.length, 0);
   $: spotsTotal = shifts.reduce((sum, shift) => sum + (shift.positions_total ?? 0), 0);
 
@@ -91,57 +93,80 @@
 
 <section aria-labelledby="roster-heading">
   <h2 id="roster-heading">Volunteers</h2>
-  <p class="muted">{confirmedTotal} of {spotsTotal} spots filled.</p>
+  {#if confirmedTotal > 0}
+    <p class="muted">{confirmedTotal} of {spotsTotal} spots filled.</p>
+  {:else}
+    <p class="muted">No one yet. People appear here once they sign up.</p>
+  {/if}
   {#if message}<p class="success" role="status">{message}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if contactsError}<p class="error" role="alert">{contactsError}</p>{/if}
   {#if confirmedTotal > 0}
-    <button type="button" class="btn" on:click={downloadRoster}>Download volunteer list (CSV)</button>
+    <button type="button" class="btn-secondary" on:click={downloadRoster}>Download volunteer list (CSV)</button>
   {/if}
 
-  {#each rosters as { shift, volunteers } (shift.id)}
+  {#each staffed as { shift, volunteers } (shift.id)}
     <h3>{shift.name} <span class="muted">· {formatRoleScheduleDate(shift)} · {volunteers.length} of {shift.positions_total}</span></h3>
-    {#if volunteers.length === 0}
-      <p class="muted">No one yet.</p>
-    {:else}
-      <ul class="rows">
-        {#each volunteers as person, index (person.signupId ?? index)}
-          <li>
-            <div>
-              <strong>{fullName(person)}</strong>
+    <ul class="rows">
+      {#each volunteers as person, index (person.signupId ?? index)}
+        <li>
+          <div>
+            <strong>{fullName(person)}</strong>
+            <span class="muted">
+              {#if person.email}<a href={`mailto:${person.email}`}>{person.email}</a>{/if}{#if person.email && person.phone}{' · '}{/if}{#if person.phone}<a href={`tel:${person.phone}`}>{person.phone}</a>{/if}
+            </span>
+            {#if contacts[person.id]?.emergency_contact_name}
               <span class="muted">
-                {#if person.email}<a href={`mailto:${person.email}`}>{person.email}</a>{/if}{#if person.email && person.phone}{' · '}{/if}{#if person.phone}<a href={`tel:${person.phone}`}>{person.phone}</a>{/if}
+                Emergency contact: {contacts[person.id].emergency_contact_name}{#if contacts[person.id].emergency_contact_relationship}{' '}({contacts[person.id].emergency_contact_relationship}){/if}{#if contacts[person.id].emergency_contact_phone}{' · '}<a href={`tel:${contacts[person.id].emergency_contact_phone}`}>{contacts[person.id].emergency_contact_phone}</a>{/if}
               </span>
-              {#if contacts[person.id]?.emergency_contact_name}
-                <span class="muted">
-                  Emergency contact: {contacts[person.id].emergency_contact_name}{#if contacts[person.id].emergency_contact_relationship}{' '}({contacts[person.id].emergency_contact_relationship}){/if}{#if contacts[person.id].emergency_contact_phone}{' · '}<a href={`tel:${contacts[person.id].emergency_contact_phone}`}>{contacts[person.id].emergency_contact_phone}</a>{/if}
-                </span>
-              {:else if contactsLoaded}
-                <span class="muted">No emergency contact given</span>
-              {/if}
-            </div>
-            <div class="actions">
-              {#if confirming === person.signupId}
-                <button type="button" class="btn-danger" disabled={!!removing} on:click={() => remove(person, shift)}>
-                  {removing === person.signupId ? 'Removing…' : `Confirm remove ${fullName(person)}`}
-                </button>
-                <button type="button" class="btn-link" disabled={!!removing} on:click={() => (confirming = '')}>Keep</button>
-              {:else}
-                <button type="button" class="btn-link danger" disabled={!!removing} aria-label={`Remove ${fullName(person)} from ${shift.name}`} on:click={() => (confirming = person.signupId)}>Remove</button>
-              {/if}
-            </div>
-          </li>
+            {:else if contactsLoaded}
+              <span class="muted">No emergency contact given</span>
+            {/if}
+          </div>
+          <div class="actions">
+            {#if confirming === person.signupId}
+              <button type="button" class="btn-danger" disabled={!!removing} on:click={() => remove(person, shift)}>
+                {removing === person.signupId ? 'Removing…' : `Confirm remove ${fullName(person)}`}
+              </button>
+              <button type="button" class="btn-link" disabled={!!removing} on:click={() => (confirming = '')}>Keep</button>
+            {:else}
+              <button type="button" class="btn-link danger" disabled={!!removing} aria-label={`Remove ${fullName(person)} from ${shift.name}`} on:click={() => (confirming = person.signupId)}>Remove</button>
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/each}
+
+  {#if empty.length && confirmedTotal > 0}
+    <details>
+      <summary>{empty.length} {empty.length === 1 ? 'shift has' : 'shifts have'} no one yet</summary>
+      <ul>
+        {#each empty as { shift } (shift.id)}
+          <li>{shift.name} <span class="muted">· {formatRoleScheduleDate(shift)} · {shift.positions_total} {shift.positions_total === 1 ? 'spot' : 'spots'}</span></li>
         {/each}
       </ul>
-    {/if}
-  {/each}
+    </details>
+  {/if}
 </section>
 
 <style>
   h3 {
-    margin: 1.25rem 0 0.25rem;
+    margin: 1.25rem 0 0.5rem;
     font-size: 1rem;
     overflow-wrap: anywhere;
+  }
+
+  details {
+    margin-top: 1.5rem;
+  }
+
+  summary {
+    display: list-item;
+    min-height: 44px;
+    padding: 0.625rem 0;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .rows a {

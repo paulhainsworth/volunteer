@@ -125,6 +125,12 @@ Adds `set_my_team_role(role, team, on team)`, which lets a signed-in leader add 
 
 Adds `profiles.updated_at` and the trigger that keeps it current. Production has both from a manual script, so the migration changes nothing there; staging and new databases lack them, and `create-leader` fails for a person who already has an account without the column. Existing profiles get the time the migration runs.
 
+## Event setup progress
+
+**File:** `20270101100000_event_setup_progress.sql`
+
+Adds `events.race_day` and `events.shifts_checked_at`, both empty for existing events, and two functions for an event's owners and administrators. `move_event_shifts(event, from, to)` moves every dated shift by the days between the two race days, moves month-only shifts by whole months, records the new race day, and refuses a repeat of the same move. `mark_event_shifts_checked(event)` records that the owner looked through the shifts. Both refuse Berkeley Omnium. Direct updates of the columns stay blocked by the column grants. Apply it before the frontend that reads the columns.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

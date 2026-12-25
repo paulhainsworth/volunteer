@@ -24,9 +24,10 @@
     .filter((signup) => signup.status === 'confirmed' && signup.volunteer?.email?.trim())
     .map((signup) => signup.volunteer.id)));
   const people = (count) => `${count} ${count === 1 ? 'volunteer' : 'volunteers'}`;
+  $: volunteerCount = confirmedIn(shifts).size;
   $: chosen = audience ? shifts.filter((shift) => shift.id === audience) : shifts;
   $: recipientCount = confirmedIn(chosen).size;
-  $: audienceName = audience ? (chosen[0]?.name ?? 'this shift') : 'all confirmed volunteers';
+  $: audienceName = audience ? (chosen[0]?.name ?? 'this shift') : 'everyone with a shift';
   $: ready = recipientCount > 0 && subject.trim() && message.trim();
 
   function edited() {
@@ -65,23 +66,21 @@
 </script>
 
 <section aria-labelledby="email-heading">
-  <h2 id="email-heading">Email volunteers</h2>
-  <p class="muted" id="email-hint">
-    Email this event’s confirmed volunteers. Each person gets their own copy and can’t see the other addresses. Replies go to the address under “Replies to volunteer email”. An event can send 10 messages a day.
-  </p>
-  {#if !shifts.length}
-    <p class="muted">Add shifts first. Once volunteers sign up, you can email them here.</p>
+  <h2 id="email-heading">Email your volunteers</h2>
+  {#if !volunteerCount}
+    <p class="muted">No one to email yet. Once people sign up, you can email them here.</p>
   {:else}
+    <p class="muted" id="email-hint">Each person gets their own copy and can’t see the other addresses. You can send 10 messages a day.</p>
     <form on:submit|preventDefault={start}>
       <label for="email-audience">Send to</label>
       <select id="email-audience" bind:value={audience} on:change={edited} disabled={sending}>
-        <option value="">All confirmed volunteers</option>
+        <option value="">Everyone with a shift</option>
         {#each shifts as shift (shift.id)}
           <option value={shift.id}>{shift.name} · {formatRoleScheduleDate(shift)}</option>
         {/each}
       </select>
       <p class="muted" aria-live="polite">
-        {recipientCount === 0 ? 'No confirmed volunteers yet.' : `${people(recipientCount)} will get this.`}
+        {recipientCount === 0 ? 'No one has this shift yet.' : `${people(recipientCount)} will get this.`}
       </p>
       <label for="email-subject">Subject</label>
       <input id="email-subject" type="text" maxlength={MAX_SUBJECT} bind:value={subject} on:input={edited} disabled={sending} />
@@ -103,12 +102,3 @@
   {#if sent}<p class="success" role="status">{sent}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
-
-<style>
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-  }
-</style>

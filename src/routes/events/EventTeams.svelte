@@ -1,6 +1,7 @@
 <script>
   import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
+  import { confirmDiscard } from '../../lib/stores/notifications';
 
   /** The event these teams belong to, and its teams as loaded by the event page. */
   export let eventId;
@@ -16,6 +17,8 @@
   let messageAt = '';
   // What was typed in the add form, kept while a team is edited in its row.
   let addDraft = null;
+  // The row's values when its form opened, to tell whether closing it would lose changes.
+  let original = '';
   // The row to focus again if reloading the list moves it.
   let returnFocusTo = null;
   let confirmingDelete = null;
@@ -30,11 +33,13 @@
 
   async function edit(team) {
     if (saving) return;
+    if (form.id && JSON.stringify(form) !== original && !(await confirmDiscard())) return;
     if (!form.id) addDraft = form;
     returnFocusTo = null;
     form = { id: team.id, name: team.name, description: team.description ?? '' };
     formError = '';
     message = '';
+    original = JSON.stringify(form);
     await tick();
     document.getElementById('team-name')?.focus();
   }
@@ -131,7 +136,9 @@
 {/snippet}
 
 <section aria-labelledby="teams-heading">
+  <button type="button" class="btn-link flush" id="teams-back" on:click={() => dispatch('close')}>Back to shifts</button>
   <h2 id="teams-heading">Teams</h2>
+  <p class="muted">Teams group your shifts. Each one can have its own leader.</p>
   {#if message && !messageAt}<p class="success" role="status">{message}</p>{/if}
 
   {#if teams.length === 0}

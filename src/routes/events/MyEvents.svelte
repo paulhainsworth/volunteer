@@ -46,7 +46,7 @@
       {#each events as event (event.id)}
         <li>
           <a href={`#/events/${event.id}`}>{event.name}</a>
-          <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
+          <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
         </li>
       {/each}
     </ul>
