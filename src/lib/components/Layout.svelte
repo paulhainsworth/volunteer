@@ -7,7 +7,7 @@
   import { clubAccess } from '../stores/clubAccess';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
 
   const currentYear = new Date().getFullYear();
 
@@ -72,12 +72,12 @@
     hideTitle = logo + brandGap + titleWidth + rowGap + navMenu.scrollWidth > content;
   }
 
-  onMount(() => {
+  /** Refits the links when the navigation bar appears or changes width. The kids page has no bar. */
+  function refitOnResize(node) {
     const observer = new ResizeObserver(() => fitNav());
-    observer.observe(navContainer);
-    fitNav();
-    return () => observer.disconnect();
-  });
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
 
   // Admins, leaders and volunteers see different links, so refit when the account changes.
   $: $auth.user, $auth.isAdmin, $auth.profile?.role, tick().then(fitNav);
@@ -141,7 +141,7 @@
   <a class="skip-link" href="#main-content" on:click={skipToContent}>Skip to main content</a>
   {#if !isKidsLanding}
   <nav class="navbar" aria-label="Main">
-    <div class="nav-container" bind:this={navContainer}>
+    <div class="nav-container" bind:this={navContainer} use:refitOnResize>
       <a href={navHref('/')} class="nav-brand-link">
         {#if $siteEvent.isOmnium}
           <img src="/bbc-logo.png" alt="Berkeley Bicycle Club" class="nav-logo" width="105" height="31" />
