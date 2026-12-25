@@ -2,6 +2,7 @@
   import { createEventDispatcher } from 'svelte';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
   import { removeVolunteerFromShift } from '../../lib/rosterWrites';
+  import { fetchEmergencyContacts } from '../../lib/profileAccess';
 
   /** The event's name and its shifts, each with its signups and volunteers, as loaded by the event page. */
   export let eventName;
@@ -20,6 +21,34 @@
       .filter((signup) => signup.status === 'confirmed')
       .map((signup) => ({ ...(signup.volunteer ?? {}), signupId: signup.id })),
   }));
+  // Emergency contacts of confirmed volunteers, for reaching someone on the day. They stay on the
+  // page and out of the CSV download.
+  let contacts = {};
+  let contactsError = '';
+  let contactsKey = '';
+  let contactsLoaded = false;
+  let contactsRead = 0;
+  $: loadContacts([...new Set(rosters.flatMap((roster) => roster.volunteers.map((person) => person.id)).filter(Boolean))].sort());
+
+  async function loadContacts(ids) {
+    const key = ids.join(',');
+    if (key === contactsKey) return;
+    contactsKey = key;
+    contactsLoaded = false;
+    const read = ++contactsRead;
+    try {
+      const rows = await fetchEmergencyContacts(ids);
+      if (read !== contactsRead) return;
+      contacts = Object.fromEntries((rows ?? []).map((row) => [row.profile_id, row]));
+      contactsError = '';
+      contactsLoaded = true;
+    } catch {
+      if (read !== contactsRead) return;
+      contactsKey = '';
+      contactsError = 'Emergency contacts couldn’t be loaded. Reload the page to try again.';
+    }
+  }
+
   $: confirmedTotal = rosters.reduce((sum, roster) => sum + roster.volunteers.length, 0);
   $: spotsTotal = shifts.reduce((sum, shift) => sum + (shift.positions_total ?? 0), 0);
 
@@ -71,6 +100,7 @@
   <p class="muted">{confirmedTotal} of {spotsTotal} spots filled.</p>
   {#if message}<p class="success" role="status">{message}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if contactsError}<p class="error" role="alert">{contactsError}</p>{/if}
   {#if confirmedTotal > 0}
     <button type="button" class="btn" on:click={downloadRoster}>Download volunteer list (CSV)</button>
   {/if}
@@ -88,6 +118,13 @@
               <span class="muted">
                 {#if person.email}<a href={`mailto:${person.email}`}>{person.email}</a>{/if}{#if person.email && person.phone}{' · '}{/if}{#if person.phone}<a href={`tel:${person.phone}`}>{person.phone}</a>{/if}
               </span>
+              {#if contacts[person.id]?.emergency_contact_name}
+                <span class="muted">
+                  Emergency contact: {contacts[person.id].emergency_contact_name}{#if contacts[person.id].emergency_contact_relationship}{' '}({contacts[person.id].emergency_contact_relationship}){/if}{#if contacts[person.id].emergency_contact_phone}{' · '}<a href={`tel:${contacts[person.id].emergency_contact_phone}`}>{contacts[person.id].emergency_contact_phone}</a>{/if}
+                </span>
+              {:else if contactsLoaded}
+                <span class="muted">No emergency contact given</span>
+              {/if}
             </div>
             <div class="actions">
               {#if confirming === person.signupId}
