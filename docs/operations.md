@@ -160,6 +160,8 @@ If you select database cron for NICA, confirm `pg_cron`, `pg_net`, and Supabase 
 
 The NICA digest, daily admin summary, and shift reminders require the project’s configured `SUPABASE_SERVICE_ROLE_KEY` in the Authorization Bearer header. Before deploying these functions, confirm that each active scheduler uses the matching key. During rollout, verify an authorized run with test recipients and confirm that a request with no credentials returns HTTP 401.
 
+On staging, the legacy `service_role` key from `supabase projects api-keys` no longer matches the key the functions hold, so an authorized run there returns HTTP 401 (checked 2026-12-25). Production's still matches. Until staging's key is sorted out, run the function locally against staging data with mail delivery captured.
+
 **Open question (2026-12-22).** Scheduled runs since 2026-12-12 get HTTP 401 from `send-nica-coach-digest`. The Actions secret `SUPABASE_SERVICE_ROLE_KEY` was last updated on 2026-04-11, and the function accepts only an exact match with the key configured on the project. Owner: repository maintainer. Why it matters: the digest does not send, and changing the schedule does not repair that rejection. Provisional assumption: setting the Actions secret to the project's current service-role key clears the 401. What can proceed: the twice-daily schedule and the 30-hour freshness check. What stays blocked: delivery, until that secret matches. Do not put the key in the repository or in a chat. Revisit when the digest request step of a scheduled run succeeds.
 
 ### Run the monitor locally on macOS
