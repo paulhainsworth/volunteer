@@ -21,6 +21,7 @@ const titles = {
   '/events': 'My events',
   '/events/:id': 'Manage event',
   '/contacts': 'Event directory',
+  '/help': 'Help',
   '/privacy': 'Privacy notice',
 };
 
