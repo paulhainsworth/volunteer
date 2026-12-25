@@ -1,19 +1,8 @@
-import { writable, derived } from 'svelte/store';
+import { writable } from 'svelte/store';
 import { BERKELEY_OMNIUM_EVENT_ID } from '../events';
 import { supabase } from '../supabaseClient';
 import { supabasePublic } from '../supabasePublic';
-import {
-  getCriticalOpenSpots,
-  getCriticalPositionsFilled,
-  getCriticalPositionsRequired,
-  getNiceToHaveOpenSpots,
-  hasCriticalRequirement
-} from '../utils/criticalSpots';
 import { withSupabaseReadTimeout } from '../utils/withTimeout';
-import {
-  getApproxDaysUntilScheduleEnd,
-  isRoleScheduleInPast
-} from '../utils/timeDisplay';
 
 function createRolesStore() {
   const { subscribe, set, update } = writable([]);
@@ -223,41 +212,3 @@ function createRolesStore() {
 export const roles = createRolesStore();
 
 // Derived store for dashboard stats
-export const dashboardStats = derived(roles, $roles => {
-  const totalPositions = $roles.reduce((sum, role) => sum + role.positions_total, 0);
-  const filledPositions = $roles.reduce((sum, role) => sum + role.positions_filled, 0);
-  const totalRoles = $roles.length;
-  
-  const upcomingRoles = $roles.filter((role) => !isRoleScheduleInPast(role));
-
-  // Time-based "needs attention" (legacy): <50% filled, within 7 days
-  const needsAttentionRoles = upcomingRoles.filter((role) => {
-    const fillPercentage = (role.positions_filled / role.positions_total) * 100;
-    const daysUntil = getApproxDaysUntilScheduleEnd(role);
-    return fillPercentage < 50 && daysUntil <= 7 && daysUntil >= 0;
-  });
-
-  const criticalFlaggedRoles = $roles.filter((role) => hasCriticalRequirement(role));
-  const criticalUnfulfilled = criticalFlaggedRoles.filter((role) => getCriticalOpenSpots(role) > 0);
-  const criticalPositionsTotal = criticalFlaggedRoles.reduce((sum, role) => sum + getCriticalPositionsRequired(role), 0);
-  const criticalPositionsFilled = criticalFlaggedRoles.reduce((sum, role) => sum + getCriticalPositionsFilled(role), 0);
-  const criticalOpenSpots = criticalFlaggedRoles.reduce((sum, role) => sum + getCriticalOpenSpots(role), 0);
-  const niceToHaveUnfulfilled = $roles.filter((role) => getNiceToHaveOpenSpots(role) > 0);
-  const niceToHaveOpenSpots = $roles.reduce((sum, role) => sum + getNiceToHaveOpenSpots(role), 0);
-
-  return {
-    totalPositions,
-    filledPositions,
-    fillPercentage: totalPositions > 0 ? (filledPositions / totalPositions) * 100 : 0,
-    totalRoles,
-    upcomingRoles: upcomingRoles.length,
-    criticalRoles: needsAttentionRoles.length,
-    criticalFlaggedCount: criticalFlaggedRoles.length,
-    criticalUnfulfilledCount: criticalUnfulfilled.length,
-    criticalOpenSpots,
-    criticalFillPercentage: criticalPositionsTotal > 0 ? (criticalPositionsFilled / criticalPositionsTotal) * 100 : 0,
-    niceToHaveUnfulfilledCount: niceToHaveUnfulfilled.length,
-    niceToHaveOpenSpots
-  };
-});
-

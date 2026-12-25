@@ -1,13 +1,14 @@
 <script>
+  /** Where race-day volunteers check in, with a form behind an Edit button. */
   import { loadMeetingPoints, meetingPoints, saveMeetingPoint } from '../meetingPoints';
 
-  /** Start closed behind an Edit button, for pages where this is a side task. */
-  export let collapsible = false;
-  let open = !collapsible;
+  /** Shown as one row of a list instead of a panel of its own. */
+  export let compact = false;
+  let open = false;
 
   const races = [
-    { id: 'bhrr', label: 'Saturday · Road race (BHRR)' },
-    { id: 'bsc', label: 'Sunday · Criterium (BSC)' }
+    { id: 'bhrr', day: 'Sat', label: 'Saturday · Road race (BHRR)' },
+    { id: 'bsc', day: 'Sun', label: 'Sunday · Criterium (BSC)' }
   ];
 
   let drafts = {};
@@ -30,12 +31,15 @@
   }
 </script>
 
-<section class="meeting-points" aria-labelledby="meeting-points-title">
+<section class="meeting-points" class:compact aria-labelledby="meeting-points-title">
   <div class="heading">
-    <h2 id="meeting-points-title">Race-day meeting points</h2>
-    {#if collapsible}
-      <button type="button" class="toggle" aria-expanded={open} aria-label="{open ? 'Close' : 'Edit'} race-day meeting points" on:click={() => (open = !open)}>{open ? 'Close' : 'Edit'}</button>
-    {/if}
+    <div>
+      <svelte:element this={compact ? 'h3' : 'h2'} id="meeting-points-title" class="title">Race-day meeting points</svelte:element>
+      {#if compact && !open}
+        {#each races as race (race.id)}<p class="place">{race.day}: {$meetingPoints[race.id].place}</p>{/each}
+      {/if}
+    </div>
+    <button type="button" class="toggle" aria-expanded={open} aria-label="{open ? 'Close' : 'Edit'} race-day meeting points" on:click={() => (open = !open)}>{open ? 'Close' : 'Edit'}</button>
   </div>
   {#if open}
     <p class="intro">Every race-day shift shows where to check in. The address links to a map on shift pages and appears in calendar files and emails.</p>
@@ -44,7 +48,7 @@
       <div class="races">
         {#each races as race (race.id)}
           <form class="race" on:submit|preventDefault={() => save(race.id)} aria-labelledby="mp-{race.id}-title">
-            <h3 id="mp-{race.id}-title">{race.label}</h3>
+            <svelte:element this={compact ? 'h4' : 'h3'} id="mp-{race.id}-title" class="race-title">{race.label}</svelte:element>
             <label for="mp-{race.id}-place">Meeting place</label>
             <input id="mp-{race.id}-place" bind:value={drafts[race.id].place} required maxlength="120" />
             <label for="mp-{race.id}-address">Street address</label>
@@ -79,9 +83,38 @@
     gap: 1rem;
   }
 
-  h2 {
+  .title {
     margin: 0 0 0.25rem;
     font-size: 1.25rem;
+  }
+
+  .compact {
+    margin: 0;
+    padding: 1rem 1.25rem;
+    border: 0;
+    border-radius: var(--radius-lg);
+  }
+
+  .compact .title {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .compact .toggle {
+    font-size: 1rem;
+  }
+
+  @media (max-width: 640px) {
+    .compact {
+      padding: 1rem;
+    }
+  }
+
+  .place {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+    line-height: 1.45;
   }
 
   .intro {
@@ -100,7 +133,7 @@
     gap: 0.4rem;
   }
 
-  h3 {
+  .race-title {
     margin: 0 0 0.25rem;
     font-size: 1rem;
   }

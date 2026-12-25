@@ -5,6 +5,7 @@
   import { roles } from '../../lib/stores/roles';
   import { activeRosterYear, volunteers } from '../../lib/stores/volunteers';
   import { readVolunteerSeason } from '../../lib/volunteerSeason';
+  import { hasConfirmedSignup, volunteersNeedingWaiver } from '../../lib/waiverReminders';
   import { waiver as waiverStore } from '../../lib/stores/waiver';
   import { supabase } from '../../lib/supabaseClient';
   import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
@@ -140,37 +141,6 @@ Berkeley Omnium Volunteer Team`;
         textarea.focus();
       }, 0);
     }
-  }
-
-  function hasConfirmedSignup(volunteer) {
-    return (volunteer?.signups || []).some((signup) => signup.status === 'confirmed');
-  }
-
-  function localIsoDate() {
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  }
-
-  // Mirrors public.has_applicable_waiver: an adult declaration covers events on or after its assessment date.
-  function hasApplicableWaiver(volunteer, waiverVersion, assessmentDate) {
-    return (volunteer.waivers || []).some((waiver) =>
-      waiver.waiver_version === waiverVersion && waiver.age_assessment_date && (
-        (waiver.declared_minor === true && waiver.parent_signed_at) ||
-        (waiver.declared_minor === false && waiver.age_assessment_date <= assessmentDate)
-      )
-    );
-  }
-
-  // The database checks each confirmed signup against its event date (or today when the role has none).
-  // Past shifts use today, matching the standalone waiver page the reminder link opens.
-  function hasSignedCurrentWaiver(volunteer, waiverVersion) {
-    const today = localIsoDate();
-    return (volunteer.signups || [])
-      .filter((signup) => signup.status === 'confirmed')
-      .every((signup) => {
-        const eventDate = signup.role?.event_date;
-        return hasApplicableWaiver(volunteer, waiverVersion, eventDate && eventDate > today ? eventDate : today);
-      });
   }
 
   function sleep(ms) {
@@ -477,7 +447,7 @@ Berkeley Omnium Volunteer Team`;
   $: volunteersWithConfirmedSignups = $volunteers.filter((volunteer) => hasConfirmedSignup(volunteer));
   $: unsignedVolunteers = currentWaiverVersion == null
     ? []
-    : volunteersWithConfirmedSignups.filter((volunteer) => !hasSignedCurrentWaiver(volunteer, currentWaiverVersion));
+    : volunteersNeedingWaiver($volunteers, currentWaiverVersion);
   $: recipients = (() => {
     if (recipientType === 'all') {
       return $volunteers;

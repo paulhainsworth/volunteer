@@ -197,6 +197,10 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   if (role === 'volunteer_leader') {
     backend.handleDefault('GET', '/rest/v1/team_club_affiliations', () => ({ body: [] }));
   }
+  // Administrators land on the dashboard, which counts volunteers without a current waiver.
+  if (role === 'admin') {
+    backend.handleDefault('GET', '/rest/v1/profiles', () => ({ body: [] }));
+  }
   // The menu asks whether a non-admin leads another club's team (and My Roles lists a leader's teams).
   if (role !== 'admin') {
     backend.handleDefault('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {

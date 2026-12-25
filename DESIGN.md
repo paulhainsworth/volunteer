@@ -264,6 +264,8 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 
 **Shift row** (`src/routes/leader/Dashboard.svelte`, `src/routes/admin/roles/RoleRow.svelte`). Staff rosters list shifts by day in one bordered panel instead of a table per shift. A row shows the time, name, team, and one block per spot (a bar above 12 spots), with open spots in the warning text color and a full shift in the success text color. Opening the row shows one line per volunteer. On phones, the email and phone become 44px icon links. Editing and adding stay hidden until asked for.
 
+**Priority list** (`src/routes/admin/Dashboard.svelte`). The admin dashboard lists the shifts to act on, not totals to read: one bordered panel whose whole rows link to the roster, using the same staffing blocks as a shift row. Lists longer than seven show five until opened. A section with nothing to do says so in a sentence or disappears.
+
 ### Icons
 
 Line icons from `src/lib/components/Icon.svelte`: 24px grid, 1.75 stroke, drawn in the current text color at the text size, and decorative (`aria-hidden`) because the text beside each one carries the meaning. Detail icons use the secondary text color. Emoji are not icons: they render differently on each system and bring their own colors.

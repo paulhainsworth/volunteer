@@ -10,7 +10,7 @@ Then start the new roster. On the same page, enter the first active roster year,
 
 Volunteers with only prior confirmed shifts move to **Users → View archived volunteers** and are excluded from the default mailing lists. A confirmed active-season signup brings them back. Admins and volunteer leaders keep their roles and team assignments. Accounts, signups, and waivers stay on file. The roster year and the year in website messages are set independently.
 
-From the **Admin Dashboard**, select **Open roster** next to a shift that needs volunteers. The Roles page expands and focuses that shift so you can review assignments or add a volunteer.
+From the admin **Dashboard**, select a shift under **Fill these first**, or open a day and select one there. The Roles page expands and focuses that shift so you can review assignments or add a volunteer.
 
 In **Users**, select an **Assigned shift** to find everyone with a confirmed signup for that shift, including archived volunteers. Turn on **View archived volunteers** to limit results to archived accounts. **View signups** opens each person’s current and past assignments. **Export Roster** downloads the matched shift when the filter is set.
 
@@ -133,7 +133,7 @@ Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intend
 
 ## Notification monitoring
 
-Select **Waiver Reminders** on the admin dashboard to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
+Under **Before race day** on the admin dashboard, select **Send reminder** to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
 
 Run the NICA status check from an authenticated terminal or a scheduler separate from GitHub Actions. It needs GitHub read access and uses workflow metadata to check when the last scheduled run started and whether the digest request step passed.
 
