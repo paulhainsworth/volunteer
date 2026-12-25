@@ -2,7 +2,7 @@
   import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { confirmDiscard } from '../../lib/stores/notifications';
-  import { confirmedSignups } from '../../lib/eventSetup';
+  import { addDays, confirmedSignups } from '../../lib/eventSetup';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
   /** The event these shifts belong to, its shifts and its teams, as loaded by the event page. */
@@ -43,6 +43,14 @@
 
   function emptyForm() {
     return { id: null, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
+  }
+
+  /** Moves the dates in the open form and the kept draft after the race day moved every saved shift. */
+  export function moveOpenForms(days) {
+    const move = (values) => (/^\d{4}-/.test(values?.event_date ?? '') ? { ...values, event_date: addDays(values.event_date, days) } : values);
+    form = move(form);
+    addDraft = move(addDraft);
+    if (form.id) original = JSON.stringify(move(JSON.parse(original)));
   }
 
   // The page loads shifts in date order, so the days come out in order too.
@@ -154,6 +162,8 @@
       domain_id: form.domain_id || null,
       description: form.description.trim() || null,
     };
+    // An unchanged date isn't sent, because the race day may have moved the shift since the form opened.
+    if (form.id && form.event_date === JSON.parse(original).event_date) delete values.event_date;
     saving = true;
     const { error } = form.id
       ? await supabase.from('volunteer_roles').update(values).eq('id', form.id).eq('event_id', eventId)

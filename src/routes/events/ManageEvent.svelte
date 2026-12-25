@@ -32,6 +32,7 @@
   let teams = [];
   let shifts = [];
   let setupError = '';
+  let shiftsTab;
 
   $: isOmnium = event?.id === BERKELEY_OMNIUM_EVENT_ID;
 
@@ -129,8 +130,12 @@
 
   function changeEvent({ detail }) {
     event = { ...event, ...detail };
-    // The shifts moved with the race day.
-    if (detail.race_day) loadSetup();
+  }
+
+  // The shifts moved with the race day, so a shift form still open moves with them.
+  async function handleMoved({ detail: days }) {
+    await loadSetup();
+    shiftsTab?.moveOpenForms(days);
   }
 
   const countOf = (rows) => rows?.[0]?.count ?? 0;
@@ -172,15 +177,12 @@
       </div>
       <!-- Every tab stays loaded, so an unfinished form is still there after looking at another tab. -->
       <div role="tabpanel" id="panel-setup" aria-labelledby="tab-setup" hidden={tab !== 'setup'}>
-        <EventSetup {event} {waiver} {shifts} {teams} on:change={changeEvent} on:waiver={({ detail }) => (waiver = { ...waiver, ...detail })}
+        <EventSetup {event} {waiver} {shifts} {teams} on:change={changeEvent} on:moved={handleMoved} on:waiver={({ detail }) => (waiver = { ...waiver, ...detail })}
           on:reload={loadSetup} on:tab={({ detail }) => goToTab(detail)} />
       </div>
       <div role="tabpanel" id="panel-shifts" aria-labelledby="tab-shifts" hidden={tab !== 'shifts'}>
         <div hidden={editingTeams}>
-          <!-- A form opened before the race day moved would save the old date back. -->
-          {#key event.race_day}
-            <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} on:teams={() => { editingTeams = true; focusOn('teams-back'); }} />
-          {/key}
+          <EventShifts bind:this={shiftsTab} eventId={event.id} {shifts} {teams} on:change={loadSetup} on:teams={() => { editingTeams = true; focusOn('teams-back'); }} />
         </div>
         <div hidden={!editingTeams}>
           <EventTeams eventId={event.id} {teams} on:change={loadSetup} on:close={() => { editingTeams = false; focusOn('edit-teams'); }} />
