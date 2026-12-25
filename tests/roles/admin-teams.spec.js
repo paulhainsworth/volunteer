@@ -121,6 +121,29 @@ test('an admin moves a role to another team and out of every team', async ({ pag
   expect(state.patches).toEqual([{ id: 'corner', domain_id: feed.id }, { id: 'corner', domain_id: null }]);
 });
 
+test('an admin moves several roles onto and off a team in one place', async ({ page, backend }) => {
+  const state = await openRoles(page, backend);
+  await page.getByRole('button', { name: 'Open team actions for Course marshals' }).click();
+  await page.getByRole('button', { name: 'Move roles' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Roles on Course marshals' });
+  await dialog.getByRole('button', { name: 'Remove Corner marshal' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Removed Corner marshal.');
+  // Focus stays in the list being worked through.
+  await expect(dialog.getByRole('button', { name: 'Remove Lead car driver' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Add Teardown' }).click();
+  await expect(dialog.getByRole('heading', { name: 'On this team (2)' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Without a team (1)' })).toBeVisible();
+  expect(state.patches).toEqual([{ id: 'corner', domain_id: null }, { id: 'teardown', domain_id: course.id }]);
+
+  backend.reply('PATCH', roles, { message: 'Fixture save failure' }, 500);
+  await dialog.getByRole('button', { name: 'Add Corner marshal' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Fixture save failure');
+  await expect(dialog.getByRole('button', { name: 'Add Corner marshal' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open team actions for Course marshals' })).toBeFocused();
+});
+
 test('a failed change to a role shows an error and puts the setting back', async ({ page, backend }) => {
   await openRoles(page, backend);
   await roleToggle(page, 'Corner marshal').click();

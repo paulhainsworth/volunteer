@@ -76,7 +76,7 @@
     '/admin/roles/:id': load(() => import('./routes/admin/RolesList.svelte')),
     '/admin/volunteers': load(() => import('./routes/admin/VolunteersList.svelte')),
     '/admin/volunteers/season': load(() => import('./routes/admin/SeasonRollover.svelte')),
-    '/admin/domains': load(() => import('./routes/admin/Domains.svelte')),
+    '/admin/domains': load(() => import('./routes/admin/TeamsRedirect.svelte')),
     '/admin/events': load(() => import('./routes/admin/Events.svelte')),
     '/events': load(() => import('./routes/events/MyEvents.svelte')),
     '/events/:id': load(() => import('./routes/events/ManageEvent.svelte')),

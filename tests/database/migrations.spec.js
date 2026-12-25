@@ -2102,6 +2102,81 @@ test('a club event’s leaders see only the volunteers on what they lead, and on
   ]);
 });
 
+test('a leader moves only free roles onto and off their own Berkeley Omnium team', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [leader, otherLeader, volunteer, formerLeader, clubEvent] = ['c01', 'c02', 'c03', 'c04', 'c05'].map(id);
+  const [team, otherTeam, clubTeam, formerTeam] = ['c11', 'c12', 'c13', 'c14'].map(id);
+  const [free, onOther, ledByOther, ledByMe, past, club, undated] = ['c21', 'c22', 'c23', 'c24', 'c25', 'c26', 'c27'].map(id);
+  const as = (who) => `SELECT set_config('request.jwt.claim.sub', '${who}', true);`;
+  const move = (shift, toTeam, onTeam) => `SELECT public.set_my_team_role('${shift}', '${toTeam}', ${onTeam});`;
+  const refused = (tag, shift, toTeam, onTeam, code) => `
+    DO $$ BEGIN
+      PERFORM public.set_my_team_role('${shift}', '${toTeam}', ${onTeam});
+      RAISE EXCEPTION '${tag} was allowed' USING ERRCODE = 'XX000';
+    EXCEPTION WHEN SQLSTATE '${code}' THEN NULL; END $$;
+    SELECT '${tag}|refused';`;
+  const teamOf = (tag, shift) => `SELECT '${tag}|' || coalesce((SELECT domain_id::text FROM public.volunteer_roles WHERE id = '${shift}'), 'none');`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT ON public.volunteer_roles, public.volunteer_leader_domains TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${leader}', 'move-leader@example.invalid', '{}'), ('${otherLeader}', 'move-other@example.invalid', '{}'),
+      ('${volunteer}', 'move-volunteer@example.invalid', '{}'), ('${formerLeader}', 'move-former@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE id IN ('${leader}', '${otherLeader}');
+    UPDATE public.volunteer_season SET active_year = 2098 WHERE id = 1;
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${clubEvent}', 'move-club', 'Move Club', 'live');
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id, leader_id) VALUES
+      ('${team}', 'Move team', '${omnium}', '${leader}'), ('${otherTeam}', 'Move other team', '${omnium}', '${otherLeader}'),
+      ('${clubTeam}', 'Move club team', '${clubEvent}', '${leader}'), ('${formerTeam}', 'Move former team', '${omnium}', '${formerLeader}');
+    INSERT INTO public.volunteer_roles (id, name, event_id, domain_id, leader_id, positions_total, event_date) VALUES
+      ('${free}', 'Free', '${omnium}', NULL, NULL, 1, '2098-06-01'),
+      ('${onOther}', 'On other team', '${omnium}', '${otherTeam}', NULL, 1, '2098-06-01'),
+      ('${ledByOther}', 'Led by other', '${omnium}', NULL, '${otherLeader}', 1, '2098-06-01'),
+      ('${ledByMe}', 'Led by me', '${omnium}', NULL, '${leader}', 1, '2098-06-01'),
+      ('${past}', 'Past', '${omnium}', NULL, NULL, 1, '2097-12-31'),
+      ('${club}', 'Club', '${clubEvent}', NULL, NULL, 1, '2098-06-01'),
+      ('${undated}', 'Undated', '${omnium}', NULL, NULL, 1, NULL);
+
+    SET LOCAL ROLE authenticated;
+    ${as(leader)}
+    ${move(free, team, true)}
+    ${move(free, team, true)}
+    ${teamOf('added', free)}
+    ${move(ledByMe, team, true)}
+    ${teamOf('added-own', ledByMe)}
+    ${move(undated, team, true)}
+    ${teamOf('added-undated', undated)}
+    ${refused('takes-from-team', onOther, team, true, 'P0001')}
+    ${refused('takes-from-leader', ledByOther, team, true, 'P0001')}
+    ${refused('takes-past-season', past, team, true, 'P0001')}
+    ${refused('takes-club-shift', club, team, true, 'P0001')}
+    ${refused('adds-to-other-team', free, otherTeam, true, '42501')}
+    ${refused('removes-from-other-team', onOther, otherTeam, false, '42501')}
+    ${refused('uses-club-team', club, clubTeam, true, '42501')}
+    ${move(onOther, team, false)}
+    ${teamOf('other-team-kept', onOther)}
+    ${move(free, team, false)}
+    ${teamOf('removed', free)}
+    ${as(formerLeader)}
+    ${refused('no-longer-a-leader', free, formerTeam, true, '42501')}
+    ${as(volunteer)}
+    ${refused('volunteer', free, team, true, '42501')}
+    RESET ROLE;
+    SET LOCAL ROLE anon;
+    ${refused('anonymous', free, team, true, '42501')}
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    `added|${team}`, `added-own|${team}`, `added-undated|${team}`,
+    'takes-from-team|refused', 'takes-from-leader|refused', 'takes-past-season|refused', 'takes-club-shift|refused',
+    'adds-to-other-team|refused', 'removes-from-other-team|refused', 'uses-club-team|refused',
+    `other-team-kept|${otherTeam}`, 'removed|none',
+    'no-longer-a-leader|refused', 'volunteer|refused', 'anonymous|refused',
+  ]);
+});
+
 test('only the domain function writes an event’s domain, and domains stay unique and well-formed', () => {
   const admin = '00000000-0000-4000-8000-000000000c01';
   const omnium = 'b0000000-0000-4000-8000-000000000001';

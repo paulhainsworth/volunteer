@@ -587,63 +587,13 @@ test('a new leader’s invite email escapes the leader and team names', async ({
   await expect(form).toHaveCount(0);
 });
 
-test('admin creates, edits, and deletes a team on the Teams page', async ({ page, backend }) => {
-  const domainId = '00000000-0000-4000-8000-000000000015';
-  const leader = { ...profile, email: 'leader@example.invalid', role: 'volunteer_leader' };
-  let domain;
+test('old Teams page links open Roles', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/admin$/);
   mockAdminReads(backend);
-  backend.reply('GET', '/rest/v1/profiles', [leader]);
-  backend.handle('GET', domains, () => ({ body: domain ? [domain] : [] }));
-  backend.handle('POST', domains, (request) => {
-    domain = { ...request.postDataJSON(), id: domainId };
-    return { body: domain };
-  });
-  backend.handle('PATCH', domains, (request) => {
-    domain = { ...domain, ...request.postDataJSON() };
-    return { body: domain };
-  });
-  backend.handle('DELETE', domains, (_, url) => {
-    expect(url.searchParams.get('id')).toBe(`eq.${domainId}`);
-    domain = undefined;
-    return { body: {} };
-  });
-
-  await page.goto('/#/admin/domains');
-  await page.getByRole('button', { name: /create team/i }).click();
-  await page.getByLabel(/Team Name/).fill('Fixture Course Operations');
-  await page.getByLabel('Assign Volunteer Leader').selectOption(leader.id);
-  await page.getByRole('button', { name: 'Create Team', exact: true }).click();
-  await expect(page.getByText('Fixture Course Operations', { exact: true })).toBeVisible();
-  expect(domain.leader_id).toBe(leader.id);
-  // The table leaves out the description, keeps the leader's name on one line, and puts
-  // Manage roles with the other row actions.
-  domain = { ...domain, description: 'Fixture description', leader };
-  await page.goto('/#/admin');
-  await page.goto('/#/admin/domains');
-  const table = page.getByRole('table');
-  await expect(table.getByRole('columnheader')).toHaveText(['Team', 'Leader', 'Contact', 'Roles', 'Actions']);
-  await expect(table).not.toContainText('Fixture description');
-  const row = table.getByRole('row', { name: /Fixture Course Operations/ });
-  await expect(row.getByRole('button', { name: 'Manage roles for Fixture Course Operations' })).toBeVisible();
-  expect(await row.locator('.leader-name').evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
-  })).toBe(1);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  await page.getByLabel(/Team Name/).fill('Fixture Updated Operations');
-  await page.getByRole('button', { name: 'Update Team', exact: true }).click();
-  await expect(page.getByText('Fixture Updated Operations', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: 'Delete this team?' });
-  await confirmation.getByRole('button', { name: 'Cancel' }).click();
-  await expect(confirmation).toHaveCount(0);
-  await expect(page.getByText('Fixture Updated Operations', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await confirmation.getByRole('button', { name: 'Delete team' }).click();
-  await expect(page.getByRole('heading', { name: 'No teams yet' })).toBeVisible();
+  await page.goto('/#/admin/domains?manageDomain=fixture-team');
+  await expect(page).toHaveURL(/#\/admin\/roles$/);
+  await expect(page.getByRole('heading', { name: 'Roles', exact: true })).toBeVisible();
 });
 
 test('an admin can lead a team and still use the admin dashboard', async ({ page, backend }) => {
@@ -652,29 +602,17 @@ test('an admin can lead a team and still use the admin dashboard', async ({ page
   mockAdminReads(backend);
   const admin = { ...profile, role: 'admin' };
   const domainId = '00000000-0000-4000-8000-000000000015';
-  let domain;
+  const domain = { id: domainId, name: 'Fixture Course Operations', leader_id: admin.id, leader: admin };
   backend.handle('GET', '/rest/v1/profiles', (_request, url) => ({
     body: ['eq.' + admin.id, null].includes(url.searchParams.get('id')) &&
       (!url.searchParams.has('role') || url.searchParams.get('role').includes('admin')) ? [admin] : [],
   }));
   backend.handle('GET', domains, (_request, url) => ({
-    body: domain && (!url.searchParams.has('leader_id') || url.searchParams.get('leader_id') === `eq.${admin.id}`) ? [domain] : [],
+    body: !url.searchParams.has('leader_id') || url.searchParams.get('leader_id') === `eq.${admin.id}` ? [domain] : [],
   }));
-  backend.handle('POST', domains, (request) => {
-    domain = { ...request.postDataJSON(), id: domainId };
-    return { body: domain };
-  });
   backend.handle('GET', roles, (_request, url) => ({
     body: url.searchParams.get('domain_id') === `in.(${domainId})` ? [{ ...role, domain_id: domainId }] : [],
   }));
-
-  await page.getByRole('link', { name: 'Teams', exact: true }).click();
-  await page.getByRole('button', { name: /create team/i }).click();
-  await page.getByLabel(/Team Name/).fill('Fixture Course Operations');
-  await page.getByLabel('Assign Volunteer Leader').selectOption(admin.id);
-  await page.getByRole('button', { name: 'Create Team', exact: true }).click();
-  await expect(page.getByText('Fixture Course Operations', { exact: true })).toBeVisible();
-  expect(domain.leader_id).toBe(admin.id);
 
   await page.getByRole('link', { name: 'My Roles', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();

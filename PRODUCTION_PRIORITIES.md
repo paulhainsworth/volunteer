@@ -72,7 +72,7 @@ Original organizer priorities from January 2026. Use the [production readiness r
 
 ### Current state
 - **Domains:** `volunteer_leader_domains` with `leader_id` → `profiles`.
-- **Admin UI:** Domains.svelte → create/edit domain → “Assign Volunteer Leader” dropdown. Only **existing** users with `volunteer_leader` role can be chosen.
+- **Admin UI:** Roles page (`RolesList.svelte`) → create the team, then **Assign leader** in its panel.
 - **Flow:** You must first **create** a leader (e.g. promote a user to `volunteer_leader` in Users), **then** assign them to a domain. There is no “add by email and invite” flow.
 
 ### Gaps / changes

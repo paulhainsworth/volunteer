@@ -168,7 +168,7 @@
     {#if isOmnium}
       <section aria-labelledby="setup-heading">
         <h2 id="setup-heading">Shifts and teams</h2>
-        <p>Edit Berkeley Omnium’s shifts under <a href="#/admin/roles">Roles</a> and its teams under <a href="#/admin/domains">Teams</a>.</p>
+        <p>Edit Berkeley Omnium’s shifts and teams under <a href="#/admin/roles">Roles</a>.</p>
       </section>
     {:else if setupError}
       <p class="error" role="alert">{setupError}</p>

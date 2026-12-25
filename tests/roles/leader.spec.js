@@ -102,32 +102,99 @@ test('leader sends a message to a volunteer on the assigned roster', async ({ pa
 });
 
 
-test('leader assigns and removes roles in their own team', async ({ page, backend }) => {
-  const domainId = '00000000-0000-4000-8000-000000000016';
-  const domain = { id: domainId, name: 'Fixture Leader Team', leader_id: user.id };
-  let assigned = null;
+const omnium = 'b0000000-0000-4000-8000-000000000001';
+const myTeam = { id: '00000000-0000-4000-8000-000000000016', name: 'Fixture Leader Team', leader_id: user.id, event_id: omnium };
+const moveRole = '/rest/v1/rpc/set_my_team_role';
+
+/** My Roles for the leader of `teams`, over shifts that keep the moves the page saves. */
+async function openMyTeam(page, backend, { teams = [myTeam], shifts = [{ ...role, domain_id: null }] } = {}) {
+  const state = { shifts, moves: [] };
   await signInFixture(page, backend, 'volunteer_leader');
   await expect(page).toHaveURL(/#\/leader$/);
+  backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2026 }]);
   backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
     expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);
-    return { body: [domain] };
+    return { body: teams };
   });
-  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({
-    body: [{ ...role, domain_id: assigned }],
-  }));
-  backend.handle('PATCH', '/rest/v1/volunteer_roles', (request) => {
-    assigned = request.postDataJSON().domain_id;
-    return { body: {} };
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_, url) => {
+    const team = url.searchParams.get('domain_id');
+    if (team === 'is.null') {
+      expect(url.searchParams.get('event_id')).toBe(`eq.${omnium}`);
+      expect(url.searchParams.getAll('or')).toEqual([
+        expect.stringContaining('event_date.gte.2026-01-01'), `(leader_id.is.null,leader_id.eq.${user.id})`,
+      ]);
+      return { body: state.shifts.filter((shift) => !shift.domain_id) };
+    }
+    return { body: team ? state.shifts.filter((shift) => team.includes(shift.domain_id)) : [] };
   });
-  await page.goto(`/#/admin/domains?manageDomain=${domainId}`);
-  await expect(page.getByRole('heading', { name: `Assign Roles to ${domain.name}` })).toBeVisible();
-  await expect(page.getByRole('button', { name: '+ Create Team' })).toHaveCount(0);
-  await page.getByTitle('Add to team').click();
-  await expect(page.getByRole('heading', { name: 'Assigned Roles (1)', exact: true })).toBeVisible();
-  expect(assigned).toBe(domainId);
-  await page.getByTitle('Remove from team').click();
-  await expect(page.getByRole('heading', { name: 'Assigned Roles (0)', exact: true })).toBeVisible();
-  expect(assigned).toBeNull();
+  backend.handle('POST', moveRole, (request) => {
+    const move = request.postDataJSON();
+    state.moves.push(move);
+    state.shifts = state.shifts.map((shift) => shift.id === move.p_role_id
+      ? { ...shift, domain_id: move.p_on_team ? move.p_team_id : null } : shift);
+    return { status: 204 };
+  });
+  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  return state;
+}
+
+test('leader adds a role to their empty team and removes it again', async ({ page, backend }) => {
+  const state = await openMyTeam(page, backend);
+  await expect(page.getByText('Add roles to your team below', { exact: false })).toBeVisible();
+  const open = page.getByRole('button', { name: `Add or remove roles on ${myTeam.name}` });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: `Roles on ${myTeam.name}` });
+  await dialog.getByRole('button', { name: `Add ${role.name}` }).click();
+  await expect(dialog.getByRole('status')).toHaveText(`Added ${role.name}.`);
+  await expect(dialog.getByRole('heading', { name: 'On this team (1)' })).toBeVisible();
+  await expect(dialog.getByText('No roles left to add.')).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).include('dialog').analyze();
+  expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0].target}`)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(open).toBeFocused();
+  await expect(page.locator('.shift-toggle').filter({ hasText: role.name })).toBeVisible();
+
+  await open.click();
+  await dialog.getByRole('button', { name: `Remove ${role.name}` }).click();
+  await expect(dialog.getByRole('heading', { name: 'On this team (0)' })).toBeVisible();
+  const ids = { p_role_id: role.id, p_team_id: myTeam.id };
+  expect(state.moves).toEqual([{ ...ids, p_on_team: true }, { ...ids, p_on_team: false }]);
+  // The table policy refuses these changes, so they have to go through the function.
+  expect(backend.calls('PATCH', '/rest/v1/volunteer_roles')).toBe(0);
+});
+
+test('leader sees why a role could not be added', async ({ page, backend }) => {
+  await openMyTeam(page, backend);
+  backend.reply('POST', moveRole, { code: 'P0001', message: 'This role is no longer available to add.' }, 400);
+  await page.getByRole('button', { name: `Add or remove roles on ${myTeam.name}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Roles on ${myTeam.name}` });
+  await dialog.getByRole('button', { name: `Add ${role.name}` }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('This role is no longer available to add.');
+  await expect(dialog.getByRole('button', { name: `Add ${role.name}` })).toBeFocused();
+  await expect(dialog.getByRole('heading', { name: 'On this team (0)' })).toBeVisible();
+});
+
+test('leader searches a long list of roles, and a club event team is not offered', async ({ page, backend }) => {
+  const shifts = Array.from({ length: 12 }, (_, index) => ({ ...role, id: `shift-${index}`, name: `Corner marshal ${index + 1}`, domain_id: null }));
+  await openMyTeam(page, backend, { teams: [myTeam, { ...myTeam, id: 'club-team', name: 'Club Team', event_id: 'club-event' }], shifts });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('heading', { name: 'Your team', exact: true })).toBeVisible();
+  await expect(page.getByText('Club Team')).toHaveCount(0);
+  await page.getByRole('button', { name: `Add or remove roles on ${myTeam.name}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Roles on ${myTeam.name}` });
+  await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('searchbox').fill('marshal 12');
+  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(1);
+  await dialog.getByRole('searchbox').fill('zzz');
+  await expect(dialog.getByText('No roles match.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('an old Teams page link opens My Roles for a leader', async ({ page, backend }) => {
+  await openMyTeam(page, backend);
+  await page.goto(`/#/admin/domains?manageDomain=${myTeam.id}`);
+  await expect(page).toHaveURL(/#\/leader$/);
+  await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();
 });
 
 test('leader sees how many spots are filled, without counting pending signups', async ({ page, backend }) => {

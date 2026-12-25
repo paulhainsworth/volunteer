@@ -14,11 +14,9 @@ function createDomainsStore() {
   return {
     subscribe,
     
-    fetchDomains: async (options = {}) => {
-      const { leaderId } = options;
-
+    fetchDomains: async () => {
       const { data, error } = await withSupabaseReadTimeout(async () => {
-        let query = clientForReads()
+        return clientForReads()
           .from('volunteer_leader_domains')
           .select(`
             *,
@@ -31,15 +29,8 @@ function createDomainsStore() {
             ),
             roles:volunteer_roles(count)
           `)
+          .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
           .order('name', { ascending: true });
-
-        if (leaderId) {
-          query = query.eq('leader_id', leaderId);
-        } else {
-          query = query.eq('event_id', BERKELEY_OMNIUM_EVENT_ID);
-        }
-
-        return query;
       }, 'domains.fetchDomains');
 
       if (error) throw error;
@@ -154,20 +145,6 @@ function createDomainsStore() {
       if (error) throw error;
 
       update(domains => domains.filter(d => d.id !== id));
-    },
-
-    assignLeader: async (domainId, leaderId) => {
-      const { data, error } = await supabase
-        .from('volunteer_leader_domains')
-        .update({ leader_id: leaderId })
-        .eq('id', domainId)
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      update(domains => domains.map(d => d.id === domainId ? { ...d, leader_id: leaderId } : d));
-      return data;
     }
   };
 }
