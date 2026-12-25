@@ -551,7 +551,8 @@ test('an owner names a leader for a team and a shift after confirming, and remov
     if (body.email === 'taken@example.invalid') return { status: 400, body: { error: 'That email can’t lead this event.' } };
     const row = body.kind === 'team' ? team : shift;
     row.leader = body.email ? { id: 'p1', first_name: body.kind === 'team' ? 'Ada' : null, last_name: body.kind === 'team' ? 'Lead' : null, email: body.email } : null;
-    return { body: { success: true, leader: row.leader } };
+    if (!body.invite) return { body: { success: true, leader: row.leader } };
+    return { body: { success: true, leader: row.leader, invited: body.email !== 'max@example.invalid' } };
   });
 
   await page.goto(`/#/events/${club.id}`);
@@ -562,13 +563,14 @@ test('an owner names a leader for a team and a shift after confirming, and remov
 
   await section.getByLabel('Team or shift').selectOption(`team:${team.id}`);
   await section.getByLabel('Leader’s email').fill('ada@example.invalid');
+  await expect(section.getByLabel('Email them an invitation')).toBeChecked();
   await save.click();
-  await expect(section.getByText('ada@example.invalid will lead Course and see its confirmed volunteers’ details, emergency contacts included.')).toBeVisible();
+  await expect(section.getByText('ada@example.invalid will lead Course and see its confirmed volunteers’ details, emergency contacts included. They’ll get an invitation email.')).toBeVisible();
   await section.getByRole('button', { name: 'Keep editing' }).click();
   expect(calls).toHaveLength(0);
   await save.click();
   await section.getByRole('button', { name: 'Confirm leader' }).click();
-  await expect(section.getByRole('status')).toHaveText('Ada Lead now leads Course.');
+  await expect(section.getByRole('status')).toHaveText('Ada Lead now leads Course. An invitation email is on its way.');
   await expect(section.getByRole('listitem').filter({ hasText: 'Course (team)' })).toContainText('Ada Lead · ada@example.invalid');
 
   await section.getByLabel('Team or shift').selectOption(`shift:${shift.id}`);
@@ -579,18 +581,28 @@ test('an owner names a leader for a team and a shift after confirming, and remov
 
   await section.getByLabel('Team or shift').selectOption(`shift:${shift.id}`);
   await section.getByLabel('Leader’s email').fill('sam@example.invalid');
+  await section.getByLabel('Email them an invitation').uncheck();
   await save.click();
+  await expect(section.getByText('sam@example.invalid will lead Start marshal and see its confirmed volunteers’ details, emergency contacts included.', { exact: true })).toBeVisible();
   await section.getByRole('button', { name: 'Confirm leader' }).click();
   await expect(section.getByRole('status')).toHaveText('sam@example.invalid now leads Start marshal.');
+
+  await section.getByLabel('Team or shift').selectOption(`shift:${shift.id}`);
+  await section.getByLabel('Leader’s email').fill('max@example.invalid');
+  await expect(section.getByLabel('Email them an invitation')).toBeChecked();
+  await save.click();
+  await section.getByRole('button', { name: 'Confirm leader' }).click();
+  await expect(section.getByRole('status')).toHaveText('max@example.invalid now leads Start marshal. The invitation email could not be sent, so let them know yourself.');
 
   await section.getByRole('button', { name: 'Remove leader of Course' }).click();
   await expect(section.getByRole('status')).toHaveText('Course has no leader now.');
   await expect(section.getByRole('listitem').filter({ hasText: 'Course (team)' })).toHaveCount(0);
 
   expect(calls).toEqual([
-    { eventId: club.id, kind: 'team', id: team.id, email: 'ada@example.invalid' },
-    { eventId: club.id, kind: 'shift', id: shift.id, email: 'taken@example.invalid' },
-    { eventId: club.id, kind: 'shift', id: shift.id, email: 'sam@example.invalid' },
-    { eventId: club.id, kind: 'team', id: team.id, email: '' },
+    { eventId: club.id, kind: 'team', id: team.id, email: 'ada@example.invalid', invite: true },
+    { eventId: club.id, kind: 'shift', id: shift.id, email: 'taken@example.invalid', invite: true },
+    { eventId: club.id, kind: 'shift', id: shift.id, email: 'sam@example.invalid', invite: false },
+    { eventId: club.id, kind: 'shift', id: shift.id, email: 'max@example.invalid', invite: true },
+    { eventId: club.id, kind: 'team', id: team.id, email: '', invite: false },
   ]);
 });

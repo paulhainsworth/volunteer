@@ -13,6 +13,7 @@
 
   let target = '';
   let email = '';
+  let sendInvite = true;
   let confirming = false;
   let saving = false;
   let removing = '';
@@ -42,15 +43,17 @@
     confirming = true;
   }
 
-  async function save(row, nextEmail) {
+  async function save(row, nextEmail, invite = false) {
     const { data, error: invokeError } = await supabase.functions.invoke('set-event-leader', {
-      body: { eventId, kind: row.kind, id: row.id, email: nextEmail },
+      body: { eventId, kind: row.kind, id: row.id, email: nextEmail, invite: invite && !!nextEmail },
     });
     if (invokeError || !data?.success) {
       error = await getEdgeInvokeErrorMessage(data, invokeError, 'Could not save the leader. Try again.');
       return false;
     }
     message = data.leader ? `${leaderName(data.leader)} now leads ${row.name}.` : `${row.name} has no leader now.`;
+    if (data.invited === true) message += ' An invitation email is on its way.';
+    if (data.invited === false) message += ' The invitation email could not be sent, so let them know yourself.';
     dispatch('change');
     return true;
   }
@@ -58,12 +61,13 @@
   async function confirm() {
     if (saving || !chosen) return;
     saving = true;
-    const saved = await save(chosen, email.trim());
+    const saved = await save(chosen, email.trim(), sendInvite);
     saving = false;
     confirming = false;
     if (saved) {
       target = '';
       email = '';
+      sendInvite = true;
     }
   }
 
@@ -80,7 +84,7 @@
 <section aria-labelledby="leaders-heading">
   <h2 id="leaders-heading">Leaders</h2>
   <p class="muted" id="leaders-hint">
-    A leader sees the name, email, phone number and emergency contact of the volunteers confirmed on the team or shift they lead, and nothing else in the hub. You’ll see the leader’s name, email and phone number. If the email has no account yet, one is set up, and the person signs in to the hub with that email.
+    A leader sees the name, email, phone number and emergency contact of the volunteers confirmed on the team or shift they lead, and nothing else in the hub. You’ll see the leader’s name, email and phone number. If the email has no account yet, one is set up, and the person signs in to the hub with that email. With the invitation ticked, they get an email saying what they lead and where to see it.
   </p>
 
   {#if !rows.length}
@@ -117,10 +121,13 @@
         <label for="leader-email">Leader’s email</label>
         <input id="leader-email" type="email" autocomplete="off" spellcheck="false" maxlength="254" aria-describedby="leaders-hint"
           bind:value={email} disabled={!chosen} on:input={() => (confirming = false)} />
+        {#if chosen && email.trim()}
+          <label class="check"><input type="checkbox" bind:checked={sendInvite} /> Email them an invitation</label>
+        {/if}
         {#if confirming && chosen}
           <p id="leader-confirm">
             {email.trim()
-              ? `${email.trim()} will lead ${chosen.name} and see its confirmed volunteers’ details, emergency contacts included.`
+              ? `${email.trim()} will lead ${chosen.name} and see its confirmed volunteers’ details, emergency contacts included.${sendInvite ? ' They’ll get an invitation email.' : ''}`
               : `${chosen.name} will have no leader.`}
           </p>
           <div class="actions">
@@ -138,6 +145,13 @@
 </section>
 
 <style>
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+  }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
