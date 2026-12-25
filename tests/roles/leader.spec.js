@@ -47,21 +47,18 @@ test('leader shares an invite link for the assigned role', async ({ page, backen
   expect(await page.evaluate(() => window.fixtureInvite)).toMatch(new RegExp(`#/signup/${role.id}$`));
 });
 
-test('leader edits a roster entry and removes it after confirmation', async ({ page, backend }) => {
+test('leader edits only the shift phone number of a roster entry and removes it after confirmation', async ({ page, backend }) => {
   let entry = { ...signup, volunteer: { ...volunteer } };
   const signups = '/rest/v1/signups';
   await openRoster(page, backend, () => entry ? [entry] : []);
-  backend.handle('PATCH', '/rest/v1/profiles', (request, url) => {
-    expect(url.searchParams.get('id')).toBe(`eq.${volunteer.id}`);
-    const payload = request.postDataJSON();
-    expect(payload.first_name).toBe('Updated');
-    entry.volunteer = { ...entry.volunteer, ...payload };
-    return { body: {} };
-  });
   backend.handle('PATCH', signups, (request, url) => {
     expect(url.searchParams.get('id')).toBe(`eq.${signupId}`);
     // Removing keeps the signup as cancelled; editing only changes the phone.
     if (request.postDataJSON().status === 'cancelled') entry = null;
+    else {
+      expect(request.postDataJSON()).toEqual({ phone: '5550199' });
+      entry = { ...entry, phone: '5550199' };
+    }
     return { body: {} };
   });
 
@@ -69,21 +66,45 @@ test('leader edits a roster entry and removes it after confirmation', async ({ p
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'View emergency contact' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Edit volunteer', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Edit phone number', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await page.getByLabel(`Edit first name for ${volunteer.email}`).fill('Updated');
+  await expect(page.getByLabel(/^Edit (first name|last name|email) for/)).toHaveCount(0);
+  await page.getByLabel(`Edit phone for this shift for ${volunteer.email}`).fill('5550199');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Updated Fixture', { exact: true })).toBeVisible();
+  await expect(page.getByText('Phone number updated.')).toBeVisible();
+  await expect(page.getByText('5550199', { exact: true })).toBeVisible();
+  expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(0);
   await page.getByRole('button', { name: 'Open volunteer actions' }).press('Enter');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Remove volunteer', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await page.getByRole('dialog', { name: /^Remove Updated/ }).getByRole('button', { name: 'Remove volunteer' }).click();
+  await page.getByRole('dialog', { name: /^Remove Roster/ }).getByRole('button', { name: 'Remove volunteer' }).click();
   await expect(page.getByText('Volunteer removed.')).toBeVisible();
-  await expect(page.getByText('Updated Fixture', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Roster Fixture', { exact: true })).toHaveCount(0);
   expect(backend.calls('DELETE', signups)).toBe(0);
+});
+
+test('an administrator who leads a shift can still edit the volunteer’s name', async ({ page, backend }) => {
+  let entry = signup;
+  await signInFixture(page, backend, 'admin');
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [{ ...role, signups: [entry] }] }));
+  backend.handle('PATCH', '/rest/v1/profiles', (request, url) => {
+    expect(url.searchParams.get('id')).toBe(`eq.${volunteer.id}`);
+    entry = { ...entry, volunteer: { ...volunteer, ...request.postDataJSON() } };
+    return { body: {} };
+  });
+  backend.reply('PATCH', '/rest/v1/signups', {});
+  await page.goto('/#/leader');
+  await page.getByRole('button', { name: 'Open volunteer actions' }).click();
+  await page.getByRole('button', { name: 'Edit volunteer', exact: true }).click();
+  await page.getByLabel(`Edit first name for ${volunteer.email}`).fill('Updated');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Volunteer updated.')).toBeVisible();
+  await expect(page.getByText('Updated Fixture', { exact: true })).toBeVisible();
 });
 
 test('leader sends a message to a volunteer on the assigned roster', async ({ page, backend }) => {

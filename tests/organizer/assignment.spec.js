@@ -105,7 +105,7 @@ for (const outcome of ['sent', 'delivery failed', 'assignment rejected', 'reacti
     const contacts = '/rest/v1/volunteer_contacts';
     const emailAddress = 'leader-fixture@example.invalid';
     const existing = outcome === 'reactivated'
-      ? [{ ...profile, email: emailAddress, team_club_affiliation_id: 'fixture-team' }]
+      ? [{ ...profile, email: emailAddress, team_club_affiliation_id: 'another-team' }]
       : [];
     // Leaders land on the dashboard, which caches the team list, so the fixture team goes in first.
     backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
@@ -169,6 +169,7 @@ for (const outcome of ['sent', 'delivery failed', 'assignment rejected', 'reacti
     if (outcome === 'reactivated') {
       expect(backend.calls('PATCH', signups)).toBe(1);
       expect(backend.calls('POST', assignment)).toBe(0);
+      expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(0);
     } else {
       expect(backend.calls('POST', assignment)).toBe(1);
     }

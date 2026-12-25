@@ -84,3 +84,31 @@ BEGIN
 END
 $$;
 ROLLBACK;
+
+-- A leader changes the phone number on their shift's signup, but not the volunteer's profile.
+BEGIN;
+INSERT INTO auth.users (id, email) VALUES
+  ('00000000-0000-4000-8000-000000000005', 'leader-profile@example.invalid');
+UPDATE profiles SET role = 'volunteer_leader' WHERE id = '00000000-0000-4000-8000-000000000005';
+INSERT INTO volunteer_roles (id, name, positions_total, leader_id)
+VALUES ('00000000-0000-4000-8000-000000000007', 'Profile edit fixture', 2,
+  '00000000-0000-4000-8000-000000000005');
+INSERT INTO signups (volunteer_id, role_id) VALUES
+  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000007');
+GRANT SELECT, UPDATE ON signups TO authenticated;
+GRANT SELECT ON volunteer_roles, volunteer_leader_domains TO authenticated;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000005', true);
+DO $$
+DECLARE changed integer;
+BEGIN
+  UPDATE profiles SET first_name = 'Leader edit' WHERE id = '00000000-0000-4000-8000-000000000001';
+  GET DIAGNOSTICS changed = ROW_COUNT;
+  IF changed <> 0 THEN RAISE EXCEPTION 'A leader must not change a volunteer profile'; END IF;
+  UPDATE signups SET phone = '555-0199' WHERE role_id = '00000000-0000-4000-8000-000000000007';
+  GET DIAGNOSTICS changed = ROW_COUNT;
+  IF changed <> 1 THEN RAISE EXCEPTION 'A leader should change the phone on their shift signup'; END IF;
+END
+$$;
+ROLLBACK;

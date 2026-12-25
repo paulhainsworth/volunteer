@@ -323,6 +323,11 @@ test('explicit baseline patches support migrations, profile editing, and scoped 
     (name, event_date, start_time, end_time, positions_total)
     VALUES ('Existing shift', '2099-04-18', '08:00', '09:00', 1)`]);
   expect(seed.status, seed.stderr).toBe(0);
+  // Production had this policy from a manual script; the migrations must remove it.
+  const leaderPolicy = sql('patched', ['-c', `CREATE POLICY "Users, admins, or leaders can update profiles"
+    ON profiles FOR UPDATE USING (id = auth.uid() OR EXISTS (SELECT FROM profiles editor
+      WHERE editor.id = auth.uid() AND editor.role IN ('admin', 'volunteer_leader')))`]);
+  expect(leaderPolicy.status, leaderPolicy.stderr).toBe(0);
   for (const file of migrations) apply('patched', `${migrationDirectory}/${file}`);
   apply('patched', 'tests/database/profile-access.sql');
   apply('patched', 'tests/database/emergency-contact-access.sql');
