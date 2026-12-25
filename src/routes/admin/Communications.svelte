@@ -1,4 +1,5 @@
 <script>
+  import { escapeHtml } from '../../lib/utils/escapeHtml';
   import { onMount } from 'svelte';
   import { auth } from '../../lib/stores/auth';
   import { roles } from '../../lib/stores/roles';
@@ -174,15 +175,6 @@ Berkeley Omnium Volunteer Team`;
 
   function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  function escapeHtml(value) {
-    return String(value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
   }
 
   function formatEmailBodyHtml(text) {

@@ -1,4 +1,5 @@
 <script>
+  import { escapeHtml } from '../../lib/utils/escapeHtml';
   import VolunteerManagementDialogs from './volunteers/VolunteerManagementDialogs.svelte';
   import { onMount } from 'svelte';
   import { activeRosterYear, archivedVolunteers, volunteers } from '../../lib/stores/volunteers';
@@ -143,15 +144,6 @@
       remainingLabel: nicaRemainingLabel(volunteerSpots)
     };
   });
-
-  function escapeHtml(value) {
-    return String(value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
 
   function getNicaSummaryPlainText() {
     return [
