@@ -118,6 +118,19 @@ for (const failure of ['once', 'twice']) {
         await route.continue();
       }
     });
+    // Record which page load first shows the unavailable message. A message shown on the
+    // page that is about to reload would flash before the retry, so it must not appear there.
+    await page.addInitScript(() => {
+      const load = Number(sessionStorage.getItem('test:page-loads') || 0) + 1;
+      sessionStorage.setItem('test:page-loads', String(load));
+      new MutationObserver(() => {
+        if (sessionStorage.getItem('test:unavailable-on-load')) return;
+        if (/is unavailable$/.test(document.querySelector('h1')?.textContent || '')) {
+          sessionStorage.setItem('test:unavailable-on-load', String(load));
+        }
+      }).observe(document, { childList: true, subtree: true, characterData: true });
+    });
+    const unavailableOnLoad = () => page.evaluate(() => sessionStorage.getItem('test:unavailable-on-load'));
 
     await page.goto('/#/volunteer');
     await page.getByRole('link', { name: /What this job involves: Marketing and club outreach/i }).click();
@@ -125,6 +138,8 @@ for (const failure of ['once', 'twice']) {
     if (failure === 'twice') {
       await expect(page.getByRole('heading', { name: 'Marketing and club outreach is unavailable' })).toBeVisible();
       expect(requests).toBe(2);
+      // The first failure reloads straight away; only the second page load says it's unavailable.
+      expect(await unavailableOnLoad()).toBe('2');
       await expect(page.getByRole('link', { name: 'Browse open shifts' }).last()).toHaveAttribute('href', '#/volunteer');
       await page.getByRole('button', { name: 'Reload page' }).click();
     }
@@ -133,6 +148,7 @@ for (const failure of ['once', 'twice']) {
     await expect(page.getByRole('heading', { name: 'Marketing and club outreach' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Duties' })).toBeVisible();
     expect(requests).toBe(failure === 'once' ? 2 : 3);
+    if (failure === 'once') expect(await unavailableOnLoad()).toBeNull();
   });
 }
 
