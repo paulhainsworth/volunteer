@@ -84,6 +84,7 @@
     '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
     '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
     '/board': load(() => import('./routes/Board.svelte')),
+    '/help': load(() => import('./routes/Help.svelte')),
     '/privacy': load(() => import('./routes/Privacy.svelte')),
     '/kids': load(() => import('./routes/KidsClinic.svelte')),
     '/contacts': load(() => import('./routes/Contacts.svelte'))
@@ -101,6 +102,7 @@
     '/signup/:id/*': omniumRoutes['/signup/:id/*'],
     '/my-signups': omniumRoutes['/my-signups'],
     '/handoff/:id': omniumRoutes['/handoff/:id'],
+    '/help': omniumRoutes['/help'],
     '/privacy': omniumRoutes['/privacy'],
     '/profile': omniumRoutes['/profile'],
     '/onboarding': omniumRoutes['/onboarding'],

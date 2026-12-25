@@ -63,8 +63,8 @@ test('the footer shows the current calendar year', async ({ page, backend }) => 
 });
 
 for (const [accountRole, destinations] of [
-  ['volunteer', ['Browse Roles', 'My Signups']],
-  ['volunteer_leader', ['My Roles', 'Browse Roles', 'My Signups']],
+  ['volunteer', ['Browse Roles', 'My Signups', 'Help']],
+  ['volunteer_leader', ['My Roles', 'Browse Roles', 'My Signups', 'Help']],
   ['admin', ['Dashboard', 'Roles', 'My Roles', 'Domains', 'Users', 'Communications', 'Browse Roles']],
 ]) {
   test(`header fits the desktop and tablet layout for ${accountRole}`, async ({ page, backend }) => {

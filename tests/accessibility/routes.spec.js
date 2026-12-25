@@ -17,6 +17,7 @@ const routes = [
   { path: '/privacy', host: 'volunteer.club.example', label: '/privacy on an event domain', ready: 'This site doesn’t use analytics or advertising cookies' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },
   { path: '/profile', account: 'volunteer', ready: 'Emergency Contact Name' },
+  { path: '/help', account: 'admin', ready: 'Common questions' },
   { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
   { path: '/leader', account: 'volunteer_leader', ready: role.name },
   { path: '/leading', account: 'volunteer', ready: 'No one is confirmed yet.' },
