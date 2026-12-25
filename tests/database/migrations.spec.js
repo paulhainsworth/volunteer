@@ -1878,6 +1878,95 @@ test('an event owner publishes their event once it has a waiver, and takes it ba
   ]);
 });
 
+test('an event’s owners email only that event’s confirmed volunteers, at most 10 times a day', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, otherOwner, vol1, vol2, vol3, clubEvent, otherEvent, shiftA, shiftB, otherShift, emptyShift] =
+    ['a71', 'a72', 'a73', 'a74', 'a75', 'a76', 'a81', 'a82', 'a91', 'a92', 'a93', 'a94'].map(id);
+  const draft = (n) => `00000000-0000-4000-8000-00000000b${String(n).padStart(3, '0')}`;
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value OR raise_exception THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const claim = (sender, event, role, n) => `public.claim_event_mail('${sender}', '${event}', ${role ? `'${role}'` : 'NULL'}, '${draft(n)}', 'Fixture subject')`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT ON public.volunteer_roles, public.volunteer_leader_domains TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'mail-admin@example.invalid', '{}'),
+      ('${owner}', 'mail-owner@example.invalid', '{}'),
+      ('${otherOwner}', 'mail-other@example.invalid', '{}'),
+      ('${vol1}', 'Vol1@example.invalid', '{}'),
+      ('${vol2}', 'vol2@example.invalid', '{}'),
+      ('${vol3}', 'vol3@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${clubEvent}', 'mail-club', 'Mail Club', 'live'), ('${otherEvent}', 'mail-other', 'Mail Other', 'live');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}'), ('${otherEvent}', '${otherOwner}');
+    INSERT INTO public.volunteer_roles (id, name, event_id, positions_total, event_date, start_time, end_time) VALUES
+      ('${shiftA}', 'Shift A', '${clubEvent}', 5, '2099-06-01', '08:00', '10:00'),
+      ('${shiftB}', 'Shift B', '${clubEvent}', 5, '2099-06-01', '10:00', '12:00'),
+      ('${otherShift}', 'Other shift', '${otherEvent}', 5, '2099-06-01', '08:00', '10:00'),
+      ('${emptyShift}', 'Empty shift', '${clubEvent}', 5, '2099-06-01', '12:00', '14:00');
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES
+      ('${vol1}', '${shiftA}', 'confirmed'), ('${vol1}', '${shiftB}', 'confirmed'),
+      ('${vol2}', '${shiftB}', 'cancelled'), ('${vol2}', '${emptyShift}', 'cancelled'), ('${vol3}', '${otherShift}', 'confirmed');
+
+    SET LOCAL ROLE service_role;
+    SELECT 'all|' || ((${claim(owner, clubEvent, null, 1)})->>'recipients');
+    SELECT 'repeat|' || ((${claim(owner, clubEvent, null, 1)})->>'repeat') || '|' || ((${claim(owner, clubEvent, null, 1)})->>'delivered') || '|' || ((${claim(owner, clubEvent, null, 1)})->>'recipients');
+    SELECT 'one-shift|' || ((${claim(admin, clubEvent, shiftA, 2)})->>'recipients');
+    ${refused('other-owner', claim(otherOwner, clubEvent, null, 3))}
+    ${refused('stranger', claim(vol1, clubEvent, null, 4))}
+    ${refused('omnium', claim(admin, omnium, null, 5))}
+    ${refused('other-event-shift', claim(owner, clubEvent, otherShift, 6))}
+    ${refused('nobody-left', claim(owner, clubEvent, emptyShift, 7))}
+    RESET ROLE;
+    SELECT 'rows|' || count(*) || '|' || sum(recipient_count) FROM public.event_mail_sends;
+    SET LOCAL ROLE service_role;
+    ${Array.from({ length: 8 }, (_, i) => `SELECT 'n${i}|' || ((${claim(owner, clubEvent, null, 10 + i)})->>'repeat');`).join('\n    ')}
+    ${refused('eleventh', claim(owner, clubEvent, null, 30))}
+    RESET ROLE;
+    UPDATE public.event_mail_sends SET delivered_at = now() WHERE draft_id = '${draft(1)}';
+    SET LOCAL ROLE service_role;
+    SELECT 'repeat-after-limit|' || ((${claim(owner, clubEvent, null, 1)})->>'repeat') || '|' || ((${claim(owner, clubEvent, null, 1)})->>'delivered');
+    SELECT 'other-event-free|' || ((${claim(otherOwner, otherEvent, null, 31)})->>'recipients');
+    RESET ROLE;
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${refused('authenticated-call', claim(owner, clubEvent, null, 40))}
+    DO $$ BEGIN PERFORM 1 FROM public.event_mail_sends; RAISE EXCEPTION 'read was allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+    SELECT 'authenticated-read|refused';
+    RESET ROLE;
+    SET LOCAL ROLE anon;
+    ${refused('anon-call', claim(owner, clubEvent, null, 41))}
+    RESET ROLE;
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'all|["vol1@example.invalid"]',
+    'repeat|true|false|["vol1@example.invalid"]',
+    'one-shift|["vol1@example.invalid"]',
+    'other-owner|refused',
+    'stranger|refused',
+    'omnium|refused',
+    'other-event-shift|refused',
+    'nobody-left|refused',
+    'rows|2|2',
+    ...Array.from({ length: 8 }, (_, i) => `n${i}|false`),
+    'eleventh|refused',
+    'repeat-after-limit|true|true',
+    'other-event-free|["vol3@example.invalid"]',
+    'authenticated-call|refused',
+    'authenticated-read|refused',
+    'anon-call|refused',
+  ]);
+});
+
 test('only the domain function writes an event’s domain, and domains stay unique and well-formed', () => {
   const admin = '00000000-0000-4000-8000-000000000c01';
   const omnium = 'b0000000-0000-4000-8000-000000000001';

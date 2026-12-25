@@ -10,6 +10,7 @@
   import EventDomain from './EventDomain.svelte';
   import EventReplyTo from './EventReplyTo.svelte';
   import EventPublish from './EventPublish.svelte';
+  import EventEmail from './EventEmail.svelte';
 
   export let params = {};
 
@@ -175,6 +176,7 @@
       <EventShifts eventId={event.id} {shifts} {teams} on:change={loadSetup} />
       <EventTeams eventId={event.id} {teams} on:change={loadSetup} />
       <EventRoster eventName={event.name} {shifts} on:change={loadSetup} />
+      <EventEmail eventId={event.id} {shifts} />
     {/if}
   {/if}
 </div>

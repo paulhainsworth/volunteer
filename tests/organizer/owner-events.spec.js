@@ -119,6 +119,7 @@ test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page,
   await expect(page.getByRole('region', { name: 'Domain' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Publish' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Replies to volunteer email' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Email volunteers' })).toHaveCount(0);
   expect(backend.calls('GET', '/rest/v1/event_mail_settings')).toBe(0);
 });
 
@@ -449,4 +450,77 @@ test('an owner sends replies to their club’s address, and clearing it sends th
     { p_event_id: club.id, p_email: 'volunteers@club.example' },
     { p_event_id: club.id, p_email: '' },
   ]);
+});
+
+test('an owner emails their event’s confirmed volunteers, and a retry reuses the same message', async ({ page, backend }) => {
+  const person = (id, email) => ({ id, first_name: id, last_name: 'Rider', email, phone: null });
+  const shifts = [
+    {
+      id: '00000000-0000-4000-8000-0000000000a1', name: 'Start marshal', description: null, event_date: '2027-06-05', completion_month: null,
+      start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 3, domain_id: null,
+      signups: [
+        { id: 's1', status: 'confirmed', volunteer: person('v1', 'one@example.invalid') },
+        { id: 's2', status: 'cancelled', volunteer: person('v2', 'two@example.invalid') },
+      ],
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000a2', name: 'Finish marshal', description: null, event_date: '2027-06-05', completion_month: null,
+      start_time: '10:00:00', end_time: '12:00:00', location: null, positions_total: 2, domain_id: null,
+      signups: [
+        { id: 's3', status: 'confirmed', volunteer: person('v1', 'one@example.invalid') },
+        { id: 's4', status: 'confirmed', volunteer: person('v3', 'three@example.invalid') },
+      ],
+    },
+  ];
+  const sends = [];
+  await signInFixture(page, backend, 'volunteer');
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', [club]);
+  backend.reply('GET', '/rest/v1/waiver_settings', []);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.handle('POST', '/functions/v1/send-event-email', (request) => {
+    sends.push(request.postDataJSON());
+    if (sends.length === 1) return { status: 502, body: { error: 'Some messages weren’t sent. Send again; nobody gets it twice.' } };
+    return { body: { success: true, recipients: 1, repeat: sends.length === 2 } };
+  });
+
+  await page.goto(`/#/events/${club.id}`);
+  const section = page.getByRole('region', { name: 'Email volunteers' });
+  await expect(section.getByText('2 volunteers will get this.')).toBeVisible();
+  const sendButton = section.getByRole('button', { name: 'Send email' });
+  await expect(sendButton).toBeDisabled();
+
+  await section.getByLabel('Send to').selectOption(shifts[0].id);
+  await expect(section.getByText('1 volunteer will get this.')).toBeVisible();
+  await section.getByLabel('Subject').fill('Course walk');
+  await section.getByLabel('Message').fill('Meet at the start <8am>.\n\nThanks!');
+  await sendButton.click();
+  await expect(section.getByText('Send “Course walk” to 1 volunteer (Start marshal)?')).toBeVisible();
+  await section.getByRole('button', { name: 'Keep editing' }).click();
+  expect(sends).toHaveLength(0);
+
+  await sendButton.click();
+  await section.getByRole('button', { name: 'Confirm send' }).click();
+  await expect(section.getByRole('alert')).toHaveText('Some messages weren’t sent. Send again; nobody gets it twice.');
+  await sendButton.click();
+  await section.getByRole('button', { name: 'Confirm send' }).click();
+  await expect(section.getByRole('status')).toHaveText('Sent to 1 volunteer.');
+  await expect(section.getByLabel('Subject')).toHaveValue('');
+
+  expect(sends[0]).toEqual({
+    eventId: club.id, roleId: shifts[0].id, draftId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    subject: 'Course walk', message: 'Meet at the start <8am>.\n\nThanks!',
+  });
+  expect(sends[1]).toEqual(sends[0]);
+
+  await section.getByLabel('Send to').selectOption('');
+  await section.getByLabel('Subject').fill('Thanks');
+  await section.getByLabel('Message').fill('See you next year.');
+  await sendButton.click();
+  await section.getByRole('button', { name: 'Confirm send' }).click();
+  await expect(section.getByRole('status')).toHaveText('Sent to 1 volunteer.');
+  expect(sends[2]).toMatchObject({ roleId: null, subject: 'Thanks' });
+  expect(sends[2].draftId).not.toBe(sends[0].draftId);
 });
