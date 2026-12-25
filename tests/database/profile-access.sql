@@ -112,3 +112,15 @@ BEGIN
 END
 $$;
 ROLLBACK;
+
+-- create-leader writes updated_at, and every profile change keeps it current.
+BEGIN;
+UPDATE profiles SET updated_at = '2020-01-01' WHERE id = '00000000-0000-4000-8000-000000000001';
+DO $$
+BEGIN
+  IF (SELECT updated_at FROM profiles WHERE id = '00000000-0000-4000-8000-000000000001') IS DISTINCT FROM now() THEN
+    RAISE EXCEPTION 'A profile change should set updated_at';
+  END IF;
+END
+$$;
+ROLLBACK;

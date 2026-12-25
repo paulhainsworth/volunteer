@@ -204,7 +204,7 @@
   .settings { display: grid; grid-template-columns: auto auto minmax(0, 15rem); justify-content: start; gap: 0.75rem 1.75rem; align-items: end; padding: var(--spacing-md) 0; border-top: 1px solid var(--border-color); }
   .setting-label { font-size: 0.9375rem; font-weight: 600; }
   .stepper { display: flex; align-items: center; width: max-content; margin-top: var(--spacing-xs); border: 1px solid var(--input-border); border-radius: var(--radius-md); background: var(--bg-primary); }
-  .stepper button { width: 44px; height: 42px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font-size: 1.25rem; }
+  .stepper button { width: 44px; height: 44px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font-size: 1.25rem; }
   .stepper button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
   .stepper output { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
   .homepage { display: flex; align-items: center; gap: 0.625rem; min-height: 44px; font-size: 0.9375rem; font-weight: 600; cursor: pointer; }

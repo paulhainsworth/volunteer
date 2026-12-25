@@ -73,7 +73,7 @@ for (const role of ['admin', 'volunteer']) {
         equal(profileWrites.length, 1);
         const { updated_at, ...fields } = profileWrites[0] as Record<string, unknown>;
         equal(typeof updated_at, 'string');
-        deepEqual(fields, { role: 'volunteer_leader', first_name: 'Fixture', last_name: 'Leader', phone: null });
+        deepEqual(fields, { role: 'volunteer_leader', first_name: 'Fixture', last_name: 'Leader' });
       }
     } finally {
       globalThis.fetch = originalFetch;

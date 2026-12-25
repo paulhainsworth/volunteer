@@ -4,29 +4,6 @@
   import { supabase } from '../../../lib/supabaseClient';
   import { getUserPostgrestClient } from '../../../lib/supabaseUserRest';
 
-  export let showDomainLeaderModal;
-  export let selectedDomain;
-  export let closeDomainLeaderModal;
-  export let domainModalError;
-  export let loadingLeaders;
-  export let availableLeaders;
-  export let selectedLeaderId;
-  export let handleLeaderSelectChange;
-  export let assigningLeader;
-  export let getUserDisplay;
-  export let assignDomainLeader;
-  export let showAddVolunteerModal;
-  export let closeAddVolunteerModal;
-  export let pendingDomainForNewLeader;
-  export let addVolunteerError;
-  export let addVolunteerForm;
-  export let scheduleAddVolunteerSuggestions;
-  export let addVolunteerSuggestionLoading;
-  export let addVolunteerSuggestions;
-  export let applyAddVolunteerSuggestion;
-  export let addingVolunteer;
-  export let createVolunteerLeader;
-
   let emailModalGroup = null;
   let emailSubject = '';
   let emailBody = '';
@@ -133,59 +110,6 @@
   }
 </script>
 
-{#if showDomainLeaderModal && selectedDomain}
-  <dialog
-    class="modal-content"
-    aria-labelledby="domain-leader-modal-title"
-    use:modalDialog={{ onClose: closeDomainLeaderModal, lightDismiss: false }}
-  >
-    <div class="modal-header">
-      <h2 id="domain-leader-modal-title">Assign Team Leader</h2>
-      <button class="modal-close" on:click={closeDomainLeaderModal} aria-label="Close">
-        ×
-      </button>
-    </div>
-    <div class="modal-body">
-      <p class="modal-domain-name">{selectedDomain.name}</p>
-      {#if selectedDomain.description}
-        <p class="modal-domain-description">{selectedDomain.description}</p>
-      {/if}
-
-      {#if domainModalError}
-        <div class="alert alert-error">{domainModalError}</div>
-      {/if}
-
-      {#if loadingLeaders}
-        <div class="loading">Loading users...</div>
-      {:else if availableLeaders.length === 0}
-        <p>No users available to assign.</p>
-      {:else}
-        <div class="form-group">
-          <label for="domain-leader-select">Select a leader</label>
-          <select
-            id="domain-leader-select"
-            bind:value={selectedLeaderId}
-            on:change={handleLeaderSelectChange}
-            disabled={assigningLeader}
-          >
-            <option value="">-- Choose a leader --</option>
-            {#each availableLeaders as user (user.id)}
-              <option value={user.id}>{getUserDisplay(user)}</option>
-            {/each}
-            <option value="__add_new__">+ Add new volunteer leader…</option>
-          </select>
-        </div>
-      {/if}
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" on:click={closeDomainLeaderModal} disabled={assigningLeader}>Cancel</button>
-      <button class="btn btn-primary" on:click={assignDomainLeader} disabled={assigningLeader || !selectedLeaderId}>
-        {assigningLeader ? 'Saving...' : 'Save'}
-      </button>
-    </div>
-  </dialog>
-{/if}
-
 {#if emailModalGroup}
   <dialog
     class="modal-content"
@@ -248,108 +172,6 @@
   </dialog>
 {/if}
 
-{#if showAddVolunteerModal}
-  <dialog
-    class="modal-content large"
-    aria-labelledby="add-leader-modal-title"
-    use:modalDialog={{ onClose: closeAddVolunteerModal, lightDismiss: false }}
-  >
-    <div class="modal-header">
-      <h2 id="add-leader-modal-title">Add Volunteer Leader</h2>
-      <button class="modal-close" on:click={closeAddVolunteerModal} aria-label="Close">×</button>
-    </div>
-    <div class="modal-body">
-      {#if pendingDomainForNewLeader}
-        <div class="domain-summary">
-          <h3>{pendingDomainForNewLeader.name}</h3>
-          <p>{pendingDomainForNewLeader.description || 'No description provided for this team.'}</p>
-        </div>
-      {/if}
-
-      {#if addVolunteerError}
-        <div class="alert alert-error">{addVolunteerError}</div>
-      {/if}
-
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="new-leader-first-name">First name</label>
-          <input
-            id="new-leader-first-name"
-            type="text"
-            bind:value={addVolunteerForm.first_name}
-            on:input={scheduleAddVolunteerSuggestions}
-            placeholder="Jane"
-            required
-          />
-        </div>
-        <div class="form-group">
-          <label for="new-leader-last-name">Last name</label>
-          <input
-            id="new-leader-last-name"
-            type="text"
-            bind:value={addVolunteerForm.last_name}
-            on:input={scheduleAddVolunteerSuggestions}
-            placeholder="Doe"
-            required
-          />
-        </div>
-      </div>
-
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="new-leader-email">Email</label>
-          <input
-            id="new-leader-email"
-            on:input={scheduleAddVolunteerSuggestions}
-            type="email"
-            bind:value={addVolunteerForm.email}
-            placeholder="leader@example.com"
-            required
-          />
-        </div>
-        <div class="form-group">
-          <label for="new-leader-phone">Phone (optional)</label>
-          <input
-            id="new-leader-phone"
-            type="tel"
-            bind:value={addVolunteerForm.phone}
-            placeholder="(555) 123-4567"
-          />
-        </div>
-      </div>
-
-      {#if addVolunteerSuggestionLoading}
-        <div class="add-volunteer-suggestions add-volunteer-suggestions--loading">Searching…</div>
-      {:else if addVolunteerSuggestions.length}
-        <div class="add-volunteer-suggestions">
-          <span class="add-volunteer-suggestions-intro">Select to fill form:</span>
-          <div class="add-volunteer-suggestions-list">
-            {#each addVolunteerSuggestions as person (person.id)}
-              <button type="button" class="add-volunteer-suggestion-chip" on:click={() => applyAddVolunteerSuggestion(person)}>
-                <span class="name">{person.first_name || ''} {person.last_name || ''}</span>
-                <span class="email">{person.email}</span>
-                {#if person.source === 'contact'}
-                  <span class="badge">Past volunteer</span>
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-
-      <p class="helper-text">
-        We’ll email them a sign-in link. They’ll be added as volunteer leader for this team automatically.
-      </p>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" on:click={closeAddVolunteerModal} disabled={addingVolunteer}>Cancel</button>
-      <button class="btn btn-primary" on:click={createVolunteerLeader} disabled={addingVolunteer}>
-        {addingVolunteer ? 'Creating...' : 'Create Leader'}
-      </button>
-    </div>
-  </dialog>
-{/if}
-
 <style>
   .alert {
     padding: 1rem;
@@ -361,12 +183,6 @@
     background: var(--danger-surface);
     color: var(--danger-text);
     border: 1px solid var(--danger-border);
-  }
-
-  .loading {
-    text-align: center;
-    padding: 3rem;
-    color: var(--text-secondary);
   }
 
   @keyframes slideDown {
@@ -429,10 +245,6 @@
     flex-direction: column;
   }
 
-  .modal-content.large {
-    max-width: 620px;
-  }
-
   .modal-header {
     display: flex;
     justify-content: space-between;
@@ -475,17 +287,6 @@
     gap: 1rem;
   }
 
-  .modal-domain-name {
-    font-weight: 600;
-    margin: 0;
-    color: var(--text-muted);
-  }
-
-  .modal-domain-description {
-    margin: 0;
-    color: var(--text-secondary);
-  }
-
   .modal-footer {
     display: flex;
     justify-content: flex-end;
@@ -507,97 +308,12 @@
     gap: 0.5rem;
   }
 
-  .form-group select {
-    width: 100%;
-    padding: 0.75rem;
-    border: 1px solid var(--input-border);
-    border-radius: 6px;
-    font-size: 1rem;
-    color: var(--text-muted);
-  }
-
   .form-group input {
     width: 100%;
     padding: 0.75rem;
     border: 1px solid var(--input-border);
     border-radius: 6px;
     font-size: 1rem;
-    color: var(--text-muted);
-  }
-
-  .form-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 1rem;
-  }
-
-  .add-volunteer-suggestions {
-    margin-bottom: 1rem;
-  }
-  .add-volunteer-suggestions--loading {
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-  .add-volunteer-suggestions-intro {
-    display: block;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    margin-bottom: 0.5rem;
-  }
-  .add-volunteer-suggestions-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .add-volunteer-suggestion-chip {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--bg-secondary);
-    cursor: pointer;
-    font-size: 0.9rem;
-    text-align: left;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .add-volunteer-suggestion-chip:hover {
-      border-color: var(--primary-color);
-      background: var(--info-surface);
-    }
-  }
-  .add-volunteer-suggestion-chip .name {
-    font-weight: 600;
-  }
-  .add-volunteer-suggestion-chip .email {
-    color: var(--primary-color);
-    font-size: 0.85rem;
-  }
-  .add-volunteer-suggestion-chip .badge {
-    font-size: 0.7rem;
-    color: var(--text-secondary);
-    margin-top: 2px;
-  }
-
-  .helper-text {
-    margin: 0;
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-  }
-
-  .domain-summary {
-    background: var(--bg-secondary);
-    border-radius: 8px;
-    padding: 1rem;
-  }
-
-  .domain-summary h3 {
-    margin: 0 0 0.5rem 0;
-  }
-
-  .domain-summary p {
-    margin: 0;
     color: var(--text-muted);
   }
 </style>

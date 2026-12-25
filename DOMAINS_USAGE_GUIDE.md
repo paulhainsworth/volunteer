@@ -20,7 +20,7 @@ Before using teams, you **must** run these SQL scripts in Supabase:
 Open **Roles** in the admin menu. Each team is a panel with its leader, roles and open spots.
 
 - **Create a team** - **More → Create team**
-- **Assign a leader** - **Assign leader** on a team without one, or **Change leader** in the team's three-dot menu
+- **Assign a leader** - **Assign leader** on a team without one, or **Change leader** in the team's three-dot menu. Either way, the person gets leader access and an invitation email. The previous leader keeps their leader access
 - **Move one role** - Open the role and choose another team under **Team**
 - **Move several roles** - **Move roles** in the team's three-dot menu, then **Add** or **Remove** each role
 - **Edit or delete a team** - The team's three-dot menu. Move its roles to another team before deleting it
