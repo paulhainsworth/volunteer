@@ -71,6 +71,20 @@ test('the sidebar keeps its section highlighted on the pages inside it', async (
   await expect(link(page, 'My Signups')).toHaveAttribute('aria-current', 'page');
 });
 
+test('pointing at a sidebar link looks different from the current page', async ({ page, backend }) => {
+  await signInAdmin(page, backend);
+  const background = (name) => link(page, name).evaluate((element) => getComputedStyle(element).backgroundColor);
+  for (const theme of ['Light mode', 'Dark mode']) {
+    await page.mouse.move(700, 400);
+    const [plain, current] = [await background('Roles'), await background('Dashboard')];
+    await link(page, 'Roles').hover();
+    expect([plain, current]).not.toContain(await background('Roles'));
+    await link(page, 'Dashboard').hover();
+    expect(await background('Dashboard')).toBe(current);
+    await sidebar(page).getByRole('button', { name: `Switch to ${theme.toLowerCase()}` }).click();
+  }
+});
+
 test('on a narrow window the sidebar opens as a panel and closes every way it should', async ({ page, backend }) => {
   await signInAdmin(page, backend);
   await page.setViewportSize({ width: 390, height: 844 });
