@@ -75,7 +75,8 @@ The Berkeley Omnium Volunteer Hub supports events on separate club domains. The 
 - Kids' clinic waiver text: `src/lib/data/kidsClinicUsacWaiver.js`.
 - Administrator promotion procedure: `docs/admin-access.md`.
 - Local demo accounts and a fictional 2026 Omnium seed: `docs/local-development.md` and `supabase/demo/omnium-2026.sql`. Those records are synthetic. Do not present them as real volunteers, real assignments, or testimonials.
-- No customer quotes, press clippings, pricing, or usage metrics are in the repository. Do not fabricate them.
+- The hub is free for other clubs (decided December 25, 2026).
+- No customer quotes, press clippings, or usage metrics are in the repository. Do not fabricate them.
 
 ## Product Principles
 
