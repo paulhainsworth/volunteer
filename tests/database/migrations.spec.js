@@ -329,6 +329,8 @@ test('explicit baseline patches support migrations, profile editing, and scoped 
       WHERE editor.id = auth.uid() AND editor.role IN ('admin', 'volunteer_leader')))`]);
   expect(leaderPolicy.status, leaderPolicy.stderr).toBe(0);
   for (const file of migrations) apply('patched', `${migrationDirectory}/${file}`);
+  // Production already has updated_at and its trigger, so the migration must also run where they exist.
+  apply('patched', `${migrationDirectory}/20261231100000_profiles_updated_at.sql`);
   apply('patched', 'tests/database/profile-access.sql');
   apply('patched', 'tests/database/emergency-contact-access.sql');
   apply('patched', 'tests/database/cleanup-scope.sql');

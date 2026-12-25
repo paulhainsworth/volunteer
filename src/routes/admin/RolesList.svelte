@@ -22,7 +22,6 @@ import RoleRow from './roles/RoleRow.svelte';
 import TeamDialog from './roles/TeamDialog.svelte';
 import TeamRolesDialog from './roles/TeamRolesDialog.svelte';
 import './roles/roles-ui.css';
-import { searchLeaderCandidates } from '../../lib/leaderSearch';
 import { confirmAction, notify } from '../../lib/stores/notifications';
 import {
   getCriticalOpenSpots,
@@ -52,26 +51,6 @@ import {
   let expandedRoles = new Set(); // Track which roles are expanded
   let roleVolunteers = {}; // Store volunteers for each role
   let showAllVolunteers = false; // Track if all volunteers are shown
-  let showDomainLeaderModal = false;
-  let selectedDomain = null;
-  let availableLeaders = [];
-  let selectedLeaderId = '';
-  let loadingLeaders = false;
-  let assigningLeader = false;
-  let domainModalError = '';
-  let pendingDomainForNewLeader = null;
-  let showAddVolunteerModal = false;
-  let addVolunteerForm = {
-    email: '',
-    first_name: '',
-    last_name: '',
-    phone: ''
-  };
-  let addingVolunteer = false;
-  let addVolunteerError = '';
-  let addVolunteerSuggestions = [];
-  let addVolunteerSuggestionLoading = false;
-  let addVolunteerSuggestionTimer = null;
   let defaultDomainId = null;
   let roleDialogs;
 
@@ -515,100 +494,6 @@ import {
     URL.revokeObjectURL(url);
   }
 
-  async function loadLeaderOptions() {
-    loadingLeaders = true;
-    try {
-      const { data, error: profilesError } = await supabase
-        .from('profiles')
-        .select('id, first_name, last_name, email')
-        .order('first_name', { ascending: true })
-        .order('last_name', { ascending: true });
-
-      if (profilesError) throw profilesError;
-
-      availableLeaders = data || [];
-    } catch (err) {
-      console.error('Error loading users:', err);
-      domainModalError = 'Failed to load users: ' + err.message;
-    } finally {
-      loadingLeaders = false;
-    }
-  }
-
-  async function openDomainLeaderModal(domain) {
-    if (!domain) return;
-
-    const fullDomain = domain.id ? ($domains.find(d => d.id === domain.id) || domain) : domain;
-
-    selectedDomain = fullDomain;
-    selectedLeaderId = fullDomain.leader?.id || '';
-    domainModalError = '';
-    showDomainLeaderModal = true;
-
-    if (availableLeaders.length === 0) {
-      await loadLeaderOptions();
-    }
-  }
-
-  function closeDomainLeaderModal() {
-    showDomainLeaderModal = false;
-    selectedDomain = null;
-    selectedLeaderId = '';
-    assigningLeader = false;
-    domainModalError = '';
-    pendingDomainForNewLeader = null;
-  }
-
-  async function assignDomainLeader() {
-    if (!selectedDomain || !selectedLeaderId) {
-      domainModalError = 'Please select a leader.';
-      return;
-    }
-
-    assigningLeader = true;
-    domainModalError = '';
-
-    try {
-      await updateDomainLeader(selectedDomain.id, selectedLeaderId);
-      closeDomainLeaderModal();
-    } catch (err) {
-      console.error('Error assigning leader:', err);
-      domainModalError = 'Failed to assign leader: ' + err.message;
-    } finally {
-      assigningLeader = false;
-    }
-  }
-
-  function handleLeaderSelectChange(event) {
-    const value = /** @type {HTMLSelectElement} */ (event.currentTarget).value;
-
-    if (value === '__add_new__') {
-      pendingDomainForNewLeader = selectedDomain;
-      addVolunteerForm = {
-        email: '',
-        first_name: '',
-        last_name: '',
-        phone: ''
-      };
-      addVolunteerError = '';
-      showAddVolunteerModal = true;
-      selectedLeaderId = '';
-      /** @type {HTMLSelectElement} */ (event.currentTarget).value = '';
-      return;
-    }
-
-    selectedLeaderId = value;
-  }
-
-  function getUserDisplay(user) {
-    if (!user) return 'Unnamed user';
-    const parts = [user.first_name, user.last_name].filter(Boolean).join(' ').trim();
-    if (parts) {
-      return user.email ? `${parts} (${user.email})` : parts;
-    }
-    return user.email || 'Unnamed user';
-  }
-
   /** Every team with its roles, by name. Roles without a team come last. Finished roles follow the rest. */
   function buildTeams(rolesList, domainList) {
     const byId = new Map(domainList.map((domain) => [domain.id, { id: domain.id, domain, roles: [] }]));
@@ -729,9 +614,7 @@ import {
       ...(leader?.phone ? [{ label: `Call ${fullName(leader)}`, href: `tel:${leader.phone}` }] : []),
       { label: 'Move roles', onSelect: () => (movingRolesOn = team.id) },
       { label: 'Add role', href: `#/admin/roles/new?domainId=${encodeURIComponent(team.id)}` },
-      leader
-        ? { label: 'Change leader', onSelect: () => openDomainLeaderModal(team.domain) }
-        : { label: 'Assign leader', onSelect: () => (assigningLeaderTo = team.id) },
+      { label: leader ? 'Change leader' : 'Assign leader', onSelect: () => (assigningLeaderTo = team.id) },
       { label: 'Edit team', onSelect: () => (teamDialog = { team: team.domain }) },
       { label: 'Delete team', danger: true, onSelect: () => deleteTeam(team) },
     ];
@@ -827,70 +710,6 @@ import {
     }
   }
 
-  async function updateDomainLeader(domainId, leaderId) {
-    const { data, error: updateError } = await supabase
-      .from('volunteer_leader_domains')
-      .update({ leader_id: leaderId })
-      .eq('id', domainId)
-      .select()
-      .maybeSingle();
-
-    if (updateError) throw updateError;
-    if (!data) {
-      throw new Error('Failed to assign leader — update returned no rows. You may need admin permissions.');
-    }
-
-    await Promise.all([roles.fetchRoles(), domains.fetchDomains()]);
-  }
-
-  function closeAddVolunteerModal() {
-    showAddVolunteerModal = false;
-    addingVolunteer = false;
-    addVolunteerError = '';
-    pendingDomainForNewLeader = null;
-    if (addVolunteerSuggestionTimer) {
-      clearTimeout(addVolunteerSuggestionTimer);
-      addVolunteerSuggestionTimer = null;
-    }
-    addVolunteerSuggestions = [];
-  }
-
-  function scheduleAddVolunteerSuggestions() {
-    if (addVolunteerSuggestionTimer) clearTimeout(addVolunteerSuggestionTimer);
-    const email = (addVolunteerForm.email || '').trim();
-    const first = (addVolunteerForm.first_name || '').trim();
-    const last = (addVolunteerForm.last_name || '').trim();
-    if (!email && first.length < 2 && last.length < 2) {
-      addVolunteerSuggestions = [];
-      addVolunteerSuggestionLoading = false;
-      return;
-    }
-    addVolunteerSuggestionLoading = true;
-    addVolunteerSuggestionTimer = setTimeout(() => fetchAddVolunteerSuggestions(), 300);
-  }
-
-  async function fetchAddVolunteerSuggestions() {
-    addVolunteerSuggestionTimer = null;
-    try {
-      addVolunteerSuggestions = await searchLeaderCandidates(addVolunteerForm);
-    } catch (err) {
-      console.error('Add leader suggestions error:', err);
-      addVolunteerSuggestions = [];
-    } finally {
-      addVolunteerSuggestionLoading = false;
-    }
-  }
-
-  function applyAddVolunteerSuggestion(person) {
-    addVolunteerForm = {
-      first_name: person.first_name || '',
-      last_name: person.last_name || '',
-      email: person.email || '',
-      phone: person.phone || addVolunteerForm.phone
-    };
-    addVolunteerSuggestions = [];
-  }
-
   /** Give a team a new leader (their account is created if needed) and email the invitation. */
   async function createTeamLeader(team, details) {
     const { data, error: invokeError } = await supabase.functions.invoke('create-leader', {
@@ -899,8 +718,6 @@ import {
     if (invokeError || data?.error) throw new Error(await getEdgeInvokeErrorMessage(data, invokeError, 'Failed to create leader'));
     if (!data?.userId) throw new Error('No user ID returned');
 
-    // The person may be new or have a new role, so the leader list loads again when next needed.
-    availableLeaders = [];
     await refreshTeams();
 
     const name = fullName(details);
@@ -912,41 +729,10 @@ import {
       });
   }
 
-  async function assignFirstLeader(team, details) {
+  async function assignLeader(team, details) {
     await createTeamLeader(team.domain, details);
     assigningLeaderTo = null;
     focusTeam(team.id);
-  }
-
-  async function createVolunteerLeader() {
-    if (!pendingDomainForNewLeader) {
-      addVolunteerError = 'No team selected.';
-      return;
-    }
-
-    if (!addVolunteerForm.email.trim() || !addVolunteerForm.first_name.trim() || !addVolunteerForm.last_name.trim()) {
-      addVolunteerError = 'Email, first name, and last name are required.';
-      return;
-    }
-
-    addingVolunteer = true;
-    addVolunteerError = '';
-
-    try {
-      await createTeamLeader(pendingDomainForNewLeader, {
-        first_name: addVolunteerForm.first_name.trim(),
-        last_name: addVolunteerForm.last_name.trim(),
-        email: addVolunteerForm.email.trim(),
-        phone: addVolunteerForm.phone?.trim() || null
-      });
-      closeAddVolunteerModal();
-      closeDomainLeaderModal();
-    } catch (err) {
-      console.error('Create volunteer leader error:', err);
-      addVolunteerError = 'Failed to create volunteer: ' + err.message;
-    } finally {
-      addingVolunteer = false;
-    }
   }
 </script>
 
@@ -1082,7 +868,8 @@ import {
             {#if assigningLeaderTo === team.id}
               <AssignLeaderForm
                 team={team.domain}
-                onAssign={(details) => assignFirstLeader(team, details)}
+                currentLeader={fullName(team.leader)}
+                onAssign={(details) => assignLeader(team, details)}
                 onCancel={() => { assigningLeaderTo = null; focusTeam(team.id); }}
               />
             {/if}
@@ -1129,31 +916,7 @@ import {
   />
 {/if}
 
-<RoleManagementDialogs
-  bind:this={roleDialogs}
-  {showDomainLeaderModal}
-  {selectedDomain}
-  {closeDomainLeaderModal}
-  {domainModalError}
-  {loadingLeaders}
-  {availableLeaders}
-  bind:selectedLeaderId
-  {handleLeaderSelectChange}
-  {assigningLeader}
-  {getUserDisplay}
-  {assignDomainLeader}
-  {showAddVolunteerModal}
-  {closeAddVolunteerModal}
-  {pendingDomainForNewLeader}
-  {addVolunteerError}
-  bind:addVolunteerForm
-  {scheduleAddVolunteerSuggestions}
-  {addVolunteerSuggestionLoading}
-  {addVolunteerSuggestions}
-  {applyAddVolunteerSuggestion}
-  {addingVolunteer}
-  {createVolunteerLeader}
-/>
+<RoleManagementDialogs bind:this={roleDialogs} />
 
 <style>
   .form-container { max-width: 800px; margin: 0 auto; }
