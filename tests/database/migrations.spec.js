@@ -1937,6 +1937,11 @@ test('an event’s owners email only that event’s confirmed volunteers, at mos
     SET LOCAL ROLE service_role;
     SELECT 'after-failed-send|' || ((${claim(owner, clubEvent, null, 32)})->>'repeat');
     ${refused('limit-again', claim(owner, clubEvent, null, 33))}
+    ${refused('failed-retry-at-limit', claim(owner, clubEvent, null, 10))}
+    RESET ROLE;
+    UPDATE public.event_mail_sends SET failed_at = now() WHERE draft_id = '${draft(32)}';
+    SET LOCAL ROLE service_role;
+    SELECT 'failed-retry-with-room|' || ((${claim(owner, clubEvent, null, 10)})->>'repeat');
     SELECT 'other-event-free|' || ((${claim(otherOwner, otherEvent, null, 31)})->>'recipients');
     RESET ROLE;
 
@@ -1968,6 +1973,8 @@ test('an event’s owners email only that event’s confirmed volunteers, at mos
     'repeat-after-limit|true|true',
     'after-failed-send|false',
     'limit-again|refused',
+    'failed-retry-at-limit|refused',
+    'failed-retry-with-room|true',
     'other-event-free|["vol3@example.invalid"]',
     'authenticated-call|refused',
     'authenticated-read|refused',

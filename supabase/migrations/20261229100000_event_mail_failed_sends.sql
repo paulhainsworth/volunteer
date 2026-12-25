@@ -1,7 +1,7 @@
 -- Owner email: a send that reached no one no longer counts toward an event's 10 messages in
 -- 24 hours. send-event-email sets failed_at when an attempt fails before any batch was accepted,
 -- and clears it when a failing attempt had already reached someone. A delivered send always
--- counts. Grants on claim_event_mail are unchanged (CREATE OR REPLACE keeps them).
+-- counts, and retrying a send that reached no one is checked against the limit again. Grants on claim_event_mail are unchanged (CREATE OR REPLACE keeps them).
 
 ALTER TABLE public.event_mail_sends ADD COLUMN failed_at timestamptz;
 
@@ -38,6 +38,14 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('event-mail:' || p_event::text, 0));
 
   SELECT * INTO existing FROM public.event_mail_sends WHERE event_id = p_event AND draft_id = p_draft;
+  -- A retry of a send that reached no one counts again, so it can't pass a limit reached since.
+  IF FOUND AND existing.failed_at IS NOT NULL AND existing.delivered_at IS NULL AND (
+    SELECT count(*) FROM public.event_mail_sends
+    WHERE event_id = p_event AND created_at > now() - interval '24 hours' AND id <> existing.id
+      AND (failed_at IS NULL OR delivered_at IS NOT NULL)
+  ) >= 10 THEN
+    RAISE EXCEPTION 'This event has sent 10 messages in the last 24 hours' USING ERRCODE = 'P0001', HINT = 'daily_limit';
+  END IF;
   IF FOUND THEN
     RETURN jsonb_build_object(
       'id', existing.id,
