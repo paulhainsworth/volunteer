@@ -1810,6 +1810,74 @@ test('replies to an event’s email go to its owner unless the owner chooses ano
   ]);
 });
 
+test('an event owner publishes their event once it has a waiver, and takes it back to draft', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, otherOwner, clubEvent, otherEvent] = ['f01', 'f02', 'f03', 'f11', 'f12'].map(id);
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'pub-admin@example.invalid', '{}'),
+      ('${owner}', 'pub-owner@example.invalid', '{}'),
+      ('${otherOwner}', 'pub-other@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name) VALUES ('${clubEvent}', 'pub-club', 'Pub Club'), ('${otherEvent}', 'pub-other', 'Pub Other');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}'), ('${otherEvent}', '${otherOwner}');
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${refused('no-waiver', `public.set_event_status('${clubEvent}', 'live')`)}
+    SELECT 'still|' || status FROM public.events WHERE id = '${clubEvent}';
+    SELECT 'waiver|' || public.save_event_waiver('${clubEvent}', 'I accept the risks.');
+    SELECT 'published|' || public.set_event_status('${clubEvent}', 'live');
+    SELECT 'again|' || public.set_event_status('${clubEvent}', 'live');
+    ${refused('other-event', `public.set_event_status('${otherEvent}', 'draft')`)}
+    ${refused('omnium-by-owner', `public.set_event_status('${omnium}', 'draft')`)}
+    ${refused('bad-status', `public.set_event_status('${clubEvent}', 'archived')`)}
+    WITH changed AS (UPDATE public.events SET status = 'draft' WHERE id = '${clubEvent}' RETURNING 1)
+    SELECT 'direct-update|' || count(*) FROM changed;
+    RESET ROLE;
+    SET LOCAL ROLE anon;
+    SELECT 'visitor-sees|' || count(*) FROM public.events WHERE id = '${clubEvent}';
+    ${refused('anon', `public.set_event_status('${clubEvent}', 'draft')`)}
+    RESET ROLE;
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'unpublished|' || public.set_event_status('${clubEvent}', 'draft');
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium-by-admin', `public.set_event_status('${omnium}', 'draft')`)}
+    SELECT 'admin-publishes|' || public.set_event_status('${clubEvent}', 'live');
+    RESET ROLE;
+    SELECT 'omnium|' || status FROM public.events WHERE id = '${omnium}';
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'no-waiver|refused',
+    'still|draft',
+    'waiver|1',
+    'published|live',
+    'again|live',
+    'other-event|refused',
+    'omnium-by-owner|refused',
+    'bad-status|refused',
+    'direct-update|0',
+    'visitor-sees|1',
+    'anon|refused',
+    'unpublished|draft',
+    'omnium-by-admin|refused',
+    'admin-publishes|live',
+    'omnium|live',
+  ]);
+});
+
 test('only the domain function writes an event’s domain, and domains stay unique and well-formed', () => {
   const admin = '00000000-0000-4000-8000-000000000c01';
   const omnium = 'b0000000-0000-4000-8000-000000000001';

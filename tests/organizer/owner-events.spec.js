@@ -9,8 +9,9 @@ const club = {
   volunteer_leader_domains: [{ count: 24 }],
 };
 
-test('an event owner opens their event from My Events and saves its waiver as a new version', async ({ page, backend }) => {
+test('an event owner opens their event from My Events, saves its waiver as a new version and publishes it', async ({ page, backend }) => {
   let savedVersion = 0;
+  const statusCalls = [];
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
   await signInFixture(page, backend, 'volunteer');
   backend.reply('GET', '/rest/v1/event_mail_settings', []);
@@ -34,6 +35,12 @@ test('an event owner opens their event from My Events and saves its waiver as a 
     expect(request.postDataJSON()).toEqual({ p_event_id: club.id, p_waiver_text: 'I accept the risks of marshalling.' });
     return { body: 1 };
   });
+  backend.handle('POST', '/rest/v1/rpc/set_event_status', (request) => {
+    const call = request.postDataJSON();
+    statusCalls.push(call);
+    if (statusCalls.length === 1) return { body: { code: 'XX000', message: 'boom' }, status: 500 };
+    return { body: call.p_status };
+  });
 
   await page.getByRole('link', { name: 'My Events' }).click();
   await expect(page).toHaveTitle(/^My events ·/);
@@ -41,7 +48,9 @@ test('an event owner opens their event from My Events and saves its waiver as a 
 
   await expect(page.getByRole('heading', { name: 'Club Crit 2027', level: 1 })).toBeVisible();
   await expect(page.getByText('0 shifts · 0 teams')).toBeVisible();
-  await expect(page.getByText('Draft events are not shown to volunteers yet.')).toBeVisible();
+  const publish = page.getByRole('region', { name: 'Publish' });
+  await expect(publish.getByText(/This event is a draft\. Volunteers can’t see its shifts yet\. Save the volunteer waiver below before publishing\./)).toBeVisible();
+  await expect(publish.getByRole('button', { name: 'Publish event' })).toBeDisabled();
   await expect(page.getByText('No waiver saved yet.')).toBeVisible();
 
   const save = page.getByRole('button', { name: 'Save waiver' });
@@ -53,6 +62,30 @@ test('an event owner opens their event from My Events and saves its waiver as a 
   await expect(page.getByRole('status')).toHaveText('Waiver saved as version 1.');
   await expect(page.getByText('Current version: 1')).toBeVisible();
   await expect(save).toBeDisabled();
+
+  // Publishing asks first; Keep as draft sends nothing.
+  await publish.getByRole('button', { name: 'Publish event' }).click();
+  await publish.getByRole('button', { name: 'Keep as draft' }).click();
+  expect(statusCalls).toEqual([]);
+  await publish.getByRole('button', { name: 'Publish event' }).click();
+  await publish.getByRole('button', { name: 'Confirm publish Club Crit 2027' }).click();
+  await expect(publish.getByRole('alert')).toHaveText('Could not change the event. Try again.');
+  await expect(page.locator('.status')).toHaveText('Draft');
+  await publish.getByRole('button', { name: 'Publish event' }).click();
+  await publish.getByRole('button', { name: 'Confirm publish Club Crit 2027' }).click();
+  await expect(publish.getByRole('status')).toHaveText('Club Crit 2027 is live. Volunteers can see its shifts and sign up.');
+  await expect(page.locator('.status')).toHaveText('Live');
+
+  await publish.getByRole('button', { name: 'Move back to draft' }).click();
+  await expect(publish.getByText('Volunteers who already signed up keep their shifts, but no one new can sign up.')).toBeVisible();
+  await publish.getByRole('button', { name: 'Confirm move to draft' }).click();
+  await expect(publish.getByRole('status')).toHaveText('Club Crit 2027 is back to draft. No one new can sign up.');
+  await expect(page.locator('.status')).toHaveText('Draft');
+  expect(statusCalls).toEqual([
+    { p_event_id: club.id, p_status: 'live' },
+    { p_event_id: club.id, p_status: 'live' },
+    { p_event_id: club.id, p_status: 'draft' },
+  ]);
 });
 
 test('someone who does not manage an event sees no event data and no My Events link', async ({ page, backend }) => {
@@ -84,6 +117,7 @@ test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page,
   await expect(page.getByRole('link', { name: 'Roles' }).last()).toHaveAttribute('href', '#/admin/roles');
   await expect(page.getByLabel('Shift name')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Domain' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Publish' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Replies to volunteer email' })).toHaveCount(0);
   expect(backend.calls('GET', '/rest/v1/event_mail_settings')).toBe(0);
 });

@@ -9,6 +9,7 @@
   import EventRoster from './EventRoster.svelte';
   import EventDomain from './EventDomain.svelte';
   import EventReplyTo from './EventReplyTo.svelte';
+  import EventPublish from './EventPublish.svelte';
 
   export let params = {};
 
@@ -137,11 +138,8 @@
       <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
     </div>
     <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
-    {#if event.status !== 'live'}
-      <p class="muted">Draft events are not shown to volunteers yet.</p>
-    {/if}
-
     {#if !isOmnium}
+      <EventPublish {event} hasWaiver={!!waiver?.waiver_text} on:change={(change) => (event = { ...event, ...change.detail })} />
       <EventDomain {event} on:change={(change) => (event = { ...event, ...change.detail })} />
       <EventReplyTo eventId={event.id} />
     {/if}
