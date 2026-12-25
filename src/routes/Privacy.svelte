@@ -1,7 +1,9 @@
 <script>
   import { CLUB_CONTACT_URL } from '../lib/contactsAvailability';
+  import { siteEvent } from '../lib/siteEvent';
 </script>
 
+{#if $siteEvent.isOmnium}
 <article class="privacy-page">
   <header>
     <h1>Privacy notice</h1>
@@ -80,6 +82,71 @@
     </p>
   </section>
 </article>
+{:else}
+<!-- Another club's event site: its organizers run the event on the Berkeley Bicycle Club's hub.
+     Analytics never loads on these sites (src/lib/analytics.js checks the origin). -->
+<article class="privacy-page">
+  <header>
+    <h1>Privacy notice</h1>
+    <p class="effective">Effective December 25, 2026</p>
+    <p class="lede">
+      {$siteEvent.name}’s organizers use the Berkeley Bicycle Club’s volunteer hub to staff their event. We
+      collect only what it takes to fill shifts and keep volunteers safe. The organizers and the club’s hub
+      staff use it to run the event. We don’t sell it, use it for ads or measure your visits.
+    </p>
+    <p>
+      Here “we” means {$siteEvent.name}’s organizers and the Berkeley Bicycle Club. This notice covers this
+      volunteer site; the organizers’ own websites have their own policies.
+    </p>
+  </header>
+
+  <section aria-labelledby="privacy-collect">
+    <h2 id="privacy-collect">We collect what it takes to staff a shift</h2>
+    <ul>
+      <li>Your account: name, email, phone number and the team or club you ride with.</li>
+      <li>An emergency contact: their name and phone number, and your relationship if you give it.</li>
+      <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person’s email address.</li>
+      <li>Your waiver: {$siteEvent.name}’s waiver, the name you signed with, the date and your age declaration. For a volunteer under 18, a parent or guardian adds their name, email, phone number and signature.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="privacy-who">
+    <h2 id="privacy-who">The event’s organizers and the club’s hub staff see your details</h2>
+    <ul>
+      <li>{$siteEvent.name}’s organizers see the account details of everyone who signs up for their event’s shifts: name, email, phone number and team or club. They don’t see your emergency contact.</li>
+      <li>The Berkeley Bicycle Club runs the hub. Its administrators and volunteer leaders can look up a volunteer’s contact details and emergency contact, so someone can be reached quickly on the day.</li>
+      <li>The public sees how many spots on each shift are filled, not who filled them.</li>
+    </ul>
+    <p>
+      Services that run the hub handle your information for us: Supabase stores it, Resend sends the emails
+      and Vercel hosts the site.
+    </p>
+  </section>
+
+  <section aria-labelledby="privacy-analytics">
+    <h2 id="privacy-analytics">This site doesn’t use analytics or advertising cookies</h2>
+    <p>
+      We don’t measure visits to this site, and no Google or advertising code loads here. Your browser stores
+      only your sign-in and your light or dark theme. Signing out clears your sign-in.
+    </p>
+  </section>
+
+  <section aria-labelledby="privacy-keep">
+    <h2 id="privacy-keep">We keep records across seasons, and you can ask to see or delete yours</h2>
+    <p>
+      One account works for every event on the hub, including the Berkeley Omnium. Your account, shifts and
+      waivers stay on file from one season to the next, and the signed waiver is the record of your consent.
+      Hand-off invitations expire.
+    </p>
+    <p>
+      You can update your name, phone number and emergency contact on your profile. To reach
+      {$siteEvent.name}’s organizers, reply to any email you got about the event. To see, correct or delete
+      anything else we hold about you, <a href={CLUB_CONTACT_URL}>contact the Berkeley Bicycle Club</a>.
+      If this notice changes, we’ll update the date at the top.
+    </p>
+  </section>
+</article>
+{/if}
 
 <style>
   .privacy-page {

@@ -100,6 +100,7 @@
     '/signup/:id/*': omniumRoutes['/signup/:id/*'],
     '/my-signups': omniumRoutes['/my-signups'],
     '/handoff/:id': omniumRoutes['/handoff/:id'],
+    '/privacy': omniumRoutes['/privacy'],
     '/profile': omniumRoutes['/profile'],
     '/onboarding': omniumRoutes['/onboarding'],
     '/leader': omniumRoutes['/leader'],
