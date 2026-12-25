@@ -15,6 +15,7 @@ const routes = [
   { path: '/kids', ready: 'Free Kids Skills Clinic and Race' },
   { path: '/for-clubs', ready: 'You start with a copy of our race setup' },
   { path: '/bike-race-volunteers', ready: 'Course marshals take a quarter of the spots' },
+  { path: '/bike-race-volunteer-timeline', ready: 'Race week takes 35 spots before anyone races' },
   { path: '/privacy', ready: 'Only the people running the event see your details' },
   { path: '/privacy', host: 'volunteer.club.example', label: '/privacy on an event domain', ready: 'This site doesn’t use analytics or advertising cookies' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },

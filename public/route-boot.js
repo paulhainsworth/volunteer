@@ -17,7 +17,7 @@
       location.hash = '/board';
       return;
     }
-    if (path === '/for-clubs' || path === '/bike-race-volunteers') {
+    if (path === '/for-clubs' || path === '/bike-race-volunteers' || path === '/bike-race-volunteer-timeline') {
       location.hash = path;
       return;
     }

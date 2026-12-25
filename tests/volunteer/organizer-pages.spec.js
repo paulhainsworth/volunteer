@@ -5,6 +5,7 @@ const site = 'https://volunteer.berkeleyomnium.com';
 const pages = [
   { path: '/for-clubs', heading: 'Run your event’s volunteer sign-up on our hub', title: 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium', text: 'It’s free for other clubs.', link: '/bike-race-volunteers' },
   { path: '/bike-race-volunteers', heading: 'How many volunteers does a bike race need?', title: 'How Many Volunteers Does a Bike Race Need? Our 2027 Plan', text: '290 volunteer spots across 89 shifts', link: '/for-clubs' },
+  { path: '/bike-race-volunteer-timeline', heading: 'When to line up volunteers for a bike race', title: 'Bike Race Volunteer Timeline: What to Staff and When', text: 'the first volunteer job is on January 20', link: '/bike-race-volunteers' },
 ];
 
 for (const { path, heading, title, text, link } of pages) {
@@ -33,10 +34,13 @@ for (const { path, heading, title, text, link } of pages) {
   });
 }
 
-test('the race-day table adds up to its totals', async ({ page }) => {
-  await page.goto('/#/bike-race-volunteers');
-  const cells = (row) => row.locator('td').allTextContents();
-  const rows = await Promise.all((await page.locator('#main-content tbody tr').all()).map(cells));
-  const totals = [0, 1].map((column) => String(rows.reduce((sum, row) => sum + Number(row[column]), 0)));
-  expect(totals).toEqual(await cells(page.locator('#main-content tfoot tr')));
-});
+for (const path of ['/bike-race-volunteers', '/bike-race-volunteer-timeline']) {
+  test(`the table on ${path} adds up to its totals`, async ({ page }) => {
+    await page.goto(`/#${path}`);
+    await expect(page.locator('#main-content tfoot tr')).toBeVisible();
+    const cells = (row) => row.locator('td').allTextContents();
+    const rows = await Promise.all((await page.locator('#main-content tbody tr').all()).map(cells));
+    const totals = await cells(page.locator('#main-content tfoot tr'));
+    expect(totals.map((_, column) => String(rows.reduce((sum, row) => sum + Number(row[column]), 0)))).toEqual(totals);
+  });
+}
