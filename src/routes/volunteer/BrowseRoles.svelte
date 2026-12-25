@@ -1,5 +1,6 @@
 <script>
   import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
+  import SignupSteps from '../../lib/components/SignupSteps.svelte';
   import { confirmDiscard } from '../../lib/stores/notifications';
   import VolunteerStories from '../../lib/components/VolunteerStories.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
@@ -1142,17 +1143,16 @@
       <button class="modal-close" on:click={dismissPiiModal} aria-label="Close">×</button>
       <div class="modal-header">
         <h2 id="shift-signup-title">Sign up for {piiRole.name}</h2>
-        {#if !awaitingVerification}
-          <p class="modal-subtitle">New volunteers may need to verify their email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
-        {/if}
       </div>
       {#if awaitingVerification}
         <div class="modal-body" role="status">
+          <SignupSteps current={2} />
           <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
           <OpenMailButton email={piiForm.email} />
         </div>
       {:else}
       <div class="modal-body">
+        <SignupSteps />
         <ReturningVolunteerLink roleId={piiRole.id} hasEdits={hasPiiEdits} submitting={piiSubmitting} />
         {#if piiError}
           <div class="alert alert-error">{piiError}</div>
@@ -1995,16 +1995,6 @@
   .pii-modal .modal-body {
     overflow-y: auto;
     min-height: 0;
-  }
-
-  .pii-modal .modal-subtitle {
-    margin: 0.75rem 0 0;
-    color: var(--text-primary);
-    font-size: 1rem;
-    font-weight: 400;
-    line-height: 1.5;
-    max-width: 65ch;
-    text-wrap: pretty;
   }
 
   .modal-content:focus {

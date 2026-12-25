@@ -26,7 +26,11 @@ test('requests identity verification before collecting consent or assigning a se
   await openSignup(page, backend);
   const submit = page.getByRole('button', { name: 'Email me the link' });
   await expect(page.getByRole('heading', { name: 'Liability Waiver' })).toHaveCount(0);
+  const steps = page.getByRole('list', { name: 'Steps to sign up' });
+  await expect(steps.getByRole('listitem')).toHaveText([/Fill in your details/, /Open the link we email you/, /Sign the waiver to get your spot/]);
+  await expect(steps.locator('[aria-current="step"]')).toContainText('Fill in your details');
   await submit.click();
+  await expect(steps.locator('[aria-current="step"]')).toContainText('Open the link we email you');
   await expect(page.getByRole('heading', { name: 'Check your email to finish signing up' })).toBeVisible();
   await expect(page.getByText('A spot has not been reserved.', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add to Calendar' })).toHaveCount(0);
@@ -44,6 +48,7 @@ test('a failed confirmation keeps the role form available and sends no email', a
   await page.getByRole('button', { name: 'Confirm Signup' }).click();
   await expect(page.getByText('This role is already full', { exact: true })).toBeVisible();
   await expect(page.getByText("You're all set!")).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Steps to sign up' })).toHaveCount(0);
   expect(backend.calls('POST', confirmation)).toBe(1);
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 });

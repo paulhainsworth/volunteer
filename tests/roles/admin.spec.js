@@ -270,6 +270,7 @@ test('admin previews and starts the 2027 roster while keeping staff and returnin
   await page.getByLabel('Subject').fill('Fixture notice');
   await page.getByLabel('Message', { exact: true }).fill('Fixture body');
   await page.getByRole('button', { name: 'Send Email to 3 Recipients' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Send to 3 people' }).click();
   await expect(page.getByText('The roster year changed. Reload Communications to review the current recipients.')).toBeVisible();
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
   activeYear = 2027;
@@ -683,6 +684,15 @@ test('admin email completes after a successful session refresh', async ({ page, 
   await page.getByLabel('Subject').fill('Fixture organizer update');
   await page.getByLabel('Message', { exact: true }).fill('Hi {volunteer_name}');
   await page.getByRole('button', { name: 'Send Email to 1 Recipient' }).click();
+  const check = page.getByRole('dialog', { name: 'Send this email to 1 person?' });
+  await expect(check).toContainText('Subject: “Fixture organizer update”');
+  await check.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(check).toHaveCount(0);
+  await expect(page.getByLabel('Subject')).toHaveValue('Fixture organizer update');
+  expect(backend.calls('POST', token)).toBe(0);
+  expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
+  await page.getByRole('button', { name: 'Send Email to 1 Recipient' }).click();
+  await check.getByRole('button', { name: 'Send to 1 person' }).click();
   await expect.poll(() => backend.calls('POST', token)).toBe(1);
   await expect(page.getByText('Email sent to 1 recipient.')).toBeVisible();
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(1);
@@ -716,11 +726,13 @@ test('Communications sends a group announcement in BCC batches and safely retrie
   await expect(page.getByText('Recipients are blind-copied.')).toBeVisible();
   const send = page.getByRole('button', { name: 'Send Email to 50 Recipients' });
   await send.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Send to 50 people' }).click();
   await expect(page.getByText('Couldn’t send to 1 of 50 recipients.')).toBeVisible();
   expect(outgoing.map(({ bcc }) => bcc.length)).toEqual([49, 1]);
   expect(outgoing.flatMap(({ bcc }) => bcc)).toEqual(recipients.map(({ email }) => email));
   expect(outgoing[0].idempotencyKey).not.toBe(outgoing[1].idempotencyKey);
   await send.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Send to 50 people' }).click();
   await expect(page.getByText('Email sent to 50 recipients.')).toBeVisible();
   expect(outgoing.slice(2)).toEqual([outgoing[1]]);
 });
@@ -859,6 +871,7 @@ for (const mode of ['bulk', 'individual']) {
     await page.getByRole('button', { name: 'Use waiver reminder template' }).click();
     const expected = mode === 'individual' ? [legacy.email] : [pending.email, legacy.email];
     await page.getByRole('button', { name: new RegExp(`Send Email to ${expected.length} Recipient`) }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Send to/ }).click();
     await expect(page.getByText(new RegExp(`Email sent to ${expected.length} recipient`))).toBeVisible();
     expect(linkRecipients).toEqual(expected);
     expect(sentRecipients).toEqual(expected);

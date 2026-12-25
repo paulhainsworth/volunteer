@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
 
   /** The event these teams belong to, and its teams as loaded by the event page. */
@@ -12,16 +12,56 @@
   let saving = false;
   let formError = '';
   let message = '';
+  /** Where the message shows: a team’s ID, 'form' for the add form, or '' above the list. */
+  let messageAt = '';
+  // What was typed in the add form, kept while a team is edited in its row.
+  let addDraft = null;
+  // The row to focus again if reloading the list moves it.
+  let returnFocusTo = null;
   let confirmingDelete = null;
+
+  // The team being edited was deleted somewhere else, so its row and form are gone.
+  $: if (form.id && !teams.some((team) => team.id === form.id)) closeEdit();
+  $: restoreFocus(teams);
 
   function emptyForm() {
     return { id: null, name: '', description: '' };
   }
 
-  function edit(team) {
+  async function edit(team) {
+    if (saving) return;
+    if (!form.id) addDraft = form;
+    returnFocusTo = null;
     form = { id: team.id, name: team.name, description: team.description ?? '' };
     formError = '';
     message = '';
+    await tick();
+    document.getElementById('team-name')?.focus();
+  }
+
+  function closeEdit() {
+    form = addDraft ?? emptyForm();
+    addDraft = null;
+    formError = '';
+  }
+
+  async function cancelEdit() {
+    const id = form.id;
+    closeEdit();
+    await focusEditButton(id);
+  }
+
+  async function focusEditButton(id) {
+    await tick();
+    document.getElementById(`edit-team-${id}`)?.focus();
+  }
+
+  async function restoreFocus() {
+    const id = returnFocusTo;
+    returnFocusTo = null;
+    if (!id) return;
+    await tick();
+    if (document.activeElement === document.body) focusEditButton(id);
   }
 
   async function save() {
@@ -41,10 +81,22 @@
     saving = false;
     if (error) {
       formError = error.code === '23505' ? 'Another team in this event already has that name.' : 'Could not save the team. Try again.';
+      await tick();
+      document.getElementById('team-name')?.focus();
       return;
     }
-    message = form.id ? `${name} was updated.` : `${name} was added.`;
-    form = emptyForm();
+    if (form.id) {
+      message = `${name} was updated.`;
+      messageAt = form.id;
+      const id = form.id;
+      closeEdit();
+      await focusEditButton(id);
+      returnFocusTo = id;
+    } else {
+      message = `${name} was added.`;
+      messageAt = 'form';
+      form = emptyForm();
+    }
     dispatch('change');
   }
 
@@ -52,18 +104,35 @@
     const { error } = await supabase.from('volunteer_leader_domains').delete().eq('id', team.id).eq('event_id', eventId);
     confirmingDelete = null;
     if (error) {
+      messageAt = team.id;
       message = `Could not delete ${team.name}. Try again.`;
       return;
     }
-    if (form.id === team.id) form = emptyForm();
+    messageAt = '';
     message = `${team.name} was deleted. Its shifts no longer have a team.`;
     dispatch('change');
   }
 </script>
 
+<!-- One form at a time: in the row being edited, or under the list to add. -->
+{#snippet teamForm()}
+  <form on:submit|preventDefault={save}>
+    <fieldset disabled={saving}>
+      <legend>{form.id ? `Edit ${teams.find((team) => team.id === form.id)?.name}` : 'Add a team'}</legend>
+      <label for="team-name">Team name</label>
+      <input id="team-name" type="text" maxlength="120" bind:value={form.name} />
+      <label for="team-description">Description (optional)</label>
+      <input id="team-description" type="text" maxlength="500" bind:value={form.description} />
+      <button class="btn" type="submit">{saving ? 'Saving…' : form.id ? 'Save team' : 'Add team'}</button>
+      {#if form.id}<button type="button" class="btn-link" on:click={cancelEdit}>Cancel</button>{/if}
+    </fieldset>
+    {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+  </form>
+{/snippet}
+
 <section aria-labelledby="teams-heading">
   <h2 id="teams-heading">Teams</h2>
-  {#if message}<p class="success" role="status">{message}</p>{/if}
+  {#if message && !messageAt}<p class="success" role="status">{message}</p>{/if}
 
   {#if teams.length === 0}
     <p class="muted">No teams yet.</p>
@@ -71,34 +140,31 @@
     <ul class="rows">
       {#each teams as team (team.id)}
         <li>
-          <div>
-            <strong>{team.name}</strong>
-            {#if team.description}<span class="muted">{team.description}</span>{/if}
-          </div>
-          <div class="actions">
-            {#if confirmingDelete === team.id}
-              <button type="button" class="btn-danger" on:click={() => remove(team)}>Confirm delete<span class="visually-hidden"> {team.name}</span></button>
-              <button type="button" class="btn-link" on:click={() => (confirmingDelete = null)}>Keep<span class="visually-hidden"> {team.name}</span></button>
-            {:else}
-              <button type="button" class="btn-link" on:click={() => edit(team)}>Edit<span class="visually-hidden"> {team.name}</span></button>
-              <button type="button" class="btn-link danger" on:click={() => (confirmingDelete = team.id)}>Delete<span class="visually-hidden"> {team.name}</span></button>
-            {/if}
-          </div>
+          {#if form.id === team.id}
+            {@render teamForm()}
+          {:else}
+            <div>
+              <strong>{team.name}</strong>
+              {#if team.description}<span class="muted">{team.description}</span>{/if}
+            </div>
+            <div class="actions">
+              {#if confirmingDelete === team.id}
+                <button type="button" class="btn-danger" on:click={() => remove(team)}>Confirm delete<span class="visually-hidden"> {team.name}</span></button>
+                <button type="button" class="btn-link" on:click={() => (confirmingDelete = null)}>Keep<span class="visually-hidden"> {team.name}</span></button>
+              {:else}
+                <button type="button" id="edit-team-{team.id}" class="btn-link" on:click={() => edit(team)}>Edit<span class="visually-hidden"> {team.name}</span></button>
+                <button type="button" class="btn-link danger" on:click={() => (confirmingDelete = team.id)}>Delete<span class="visually-hidden"> {team.name}</span></button>
+              {/if}
+            </div>
+            {#if message && messageAt === team.id}<p class="success" role="status">{message}</p>{/if}
+          {/if}
         </li>
       {/each}
     </ul>
   {/if}
 
-  <form on:submit|preventDefault={save}>
-    <fieldset disabled={saving}>
-      <legend>{form.id ? 'Edit team' : 'Add a team'}</legend>
-      <label for="team-name">Team name</label>
-      <input id="team-name" type="text" maxlength="120" bind:value={form.name} />
-      <label for="team-description">Description (optional)</label>
-      <input id="team-description" type="text" maxlength="500" bind:value={form.description} />
-      <button class="btn" type="submit">{saving ? 'Saving…' : form.id ? 'Save team' : 'Add team'}</button>
-      {#if form.id}<button type="button" class="btn-link" on:click={() => (form = emptyForm())}>Cancel</button>{/if}
-    </fieldset>
-    {#if formError}<p class="error" role="alert">{formError}</p>{/if}
-  </form>
+  {#if !form.id}
+    {@render teamForm()}
+    {#if message && messageAt === 'form'}<p class="success" role="status">{message}</p>{/if}
+  {/if}
 </section>

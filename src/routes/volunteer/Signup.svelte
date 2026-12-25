@@ -1,5 +1,6 @@
 <script>
   import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
+  import SignupSteps from '../../lib/components/SignupSteps.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
@@ -519,6 +520,7 @@
   {:else if awaitingVerification}
     <div class="success-card" role="status">
       <h2>Check your email to finish signing up</h2>
+      <SignupSteps current={2} />
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
       <OpenMailButton email={guestForm.email} />
     </div>
@@ -556,9 +558,6 @@
           <h2>{role.name}</h2>
           <button type="button" class="see-other-shifts" on:click={scrollToOtherShifts}>See other shifts</button>
         </div>
-        {#if !isAuthenticated}
-          <p class="signup-stakes">You may need to verify your email before signing the waiver. If you’re under 18, a parent or guardian must sign. We’ll show a confirmation when your spot is reserved.</p>
-        {/if}
 
         <dl class="summary-details">
           <div class="detail"><dt>Date</dt><dd>{formatRoleScheduleDate(role, 'long')}</dd></div>
@@ -603,6 +602,7 @@
       {#if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
+          <SignupSteps />
           <ReturningVolunteerLink {roleId} hasEdits={Object.values(guestForm).some(Boolean)} submitting={guestSubmitting} />
 
           {#if guestError && !guestInvalidField}
@@ -997,10 +997,6 @@
     margin: 0 0 1rem;
   }
 
-  .role-title-row:has(+ .signup-stakes) {
-    margin-bottom: 0.5rem;
-  }
-
   .role-summary h2 {
     margin: 0;
     min-width: 0;
@@ -1025,14 +1021,6 @@
   .see-other-shifts:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
-  }
-
-  .signup-stakes {
-    margin: 0 0 1rem 0;
-    max-width: 65ch;
-    color: var(--text-secondary);
-    line-height: 1.5;
-    text-wrap: pretty;
   }
 
   .field-error {

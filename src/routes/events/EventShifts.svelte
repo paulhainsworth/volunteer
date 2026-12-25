@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
@@ -14,11 +14,21 @@
   let saving = false;
   let formError = '';
   let message = '';
+  /** Where the message shows: a shift’s ID, 'form' for the add form, or '' above the list. */
+  let messageAt = '';
+  // What was typed in the add form, kept while a shift is edited in its row.
+  let addDraft = null;
+  // The row to focus again if reloading the list moves it.
+  let returnFocusTo = null;
   let confirmingDelete = null;
 
   $: teamNames = Object.fromEntries(teams.map((team) => [team.id, team.name]));
   // A team deleted while its shift is open in the form leaves the shift without a team.
   $: if (form.domain_id && !teamNames[form.domain_id]) form.domain_id = '';
+
+  // The shift being edited was deleted somewhere else, so its row and form are gone.
+  $: if (form.id && !shifts.some((shift) => shift.id === form.id)) closeEdit();
+  $: restoreFocus(shifts);
 
   function emptyForm() {
     return { id: null, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
@@ -27,7 +37,10 @@
   // Every signup counts, cancelled ones too, because deleting a shift deletes them all.
   const signupCount = (shift) => shift.signups?.length ?? 0;
 
-  function edit(shift) {
+  async function edit(shift) {
+    if (saving) return;
+    if (!form.id) addDraft = form;
+    returnFocusTo = null;
     form = {
       id: shift.id,
       name: shift.name,
@@ -41,6 +54,33 @@
     };
     formError = '';
     message = '';
+    await tick();
+    document.getElementById('shift-name')?.focus();
+  }
+
+  function closeEdit() {
+    form = addDraft ?? emptyForm();
+    addDraft = null;
+    formError = '';
+  }
+
+  async function cancelEdit() {
+    const id = form.id;
+    closeEdit();
+    await focusEditButton(id);
+  }
+
+  async function focusEditButton(id) {
+    await tick();
+    document.getElementById(`edit-shift-${id}`)?.focus();
+  }
+
+  async function restoreFocus() {
+    const id = returnFocusTo;
+    returnFocusTo = null;
+    if (!id) return;
+    await tick();
+    if (document.activeElement === document.body) focusEditButton(id);
   }
 
   async function save() {
@@ -78,10 +118,22 @@
     saving = false;
     if (error) {
       formError = 'Could not save the shift. Try again.';
+      await tick();
+      document.getElementById('shift-name')?.focus();
       return;
     }
-    message = form.id ? `${name} was updated.` : `${name} was added.`;
-    form = emptyForm();
+    if (form.id) {
+      message = `${name} was updated.`;
+      messageAt = form.id;
+      const id = form.id;
+      closeEdit();
+      await focusEditButton(id);
+      returnFocusTo = id;
+    } else {
+      message = `${name} was added.`;
+      messageAt = 'form';
+      form = emptyForm();
+    }
     dispatch('change');
   }
 
@@ -89,55 +141,27 @@
     confirmingDelete = null;
     // Deleting a shift deletes its signups, so a shift with signups stays.
     if (signupCount(shift) > 0) {
+      messageAt = shift.id;
       message = `${shift.name} has signups, so it can’t be deleted.`;
       return;
     }
     const { error } = await supabase.from('volunteer_roles').delete().eq('id', shift.id).eq('event_id', eventId);
     if (error) {
+      messageAt = shift.id;
       message = `Could not delete ${shift.name}. Try again.`;
       return;
     }
-    if (form.id === shift.id) form = emptyForm();
+    messageAt = '';
     message = `${shift.name} was deleted.`;
     dispatch('change');
   }
 </script>
 
-<section aria-labelledby="shifts-heading">
-  <h2 id="shifts-heading">Shifts</h2>
-  {#if message}<p class="success" role="status">{message}</p>{/if}
-
-  {#if shifts.length === 0}
-    <p class="muted">No shifts yet.</p>
-  {:else}
-    <ul class="rows">
-      {#each shifts as shift (shift.id)}
-        <li>
-          <div>
-            <strong>{shift.name}</strong>
-            <span class="muted">
-              {formatRoleScheduleDate(shift)} · {formatTimeRange(shift)} · {shift.positions_total} {shift.positions_total === 1 ? 'spot' : 'spots'}{#if shift.domain_id && teamNames[shift.domain_id]}{' · '}{teamNames[shift.domain_id]}{/if}{#if signupCount(shift) > 0}{' · '}{signupCount(shift)} {signupCount(shift) === 1 ? 'signup' : 'signups'}{/if}
-            </span>
-          </div>
-          <div class="actions">
-            {#if confirmingDelete === shift.id}
-              <button type="button" class="btn-danger" on:click={() => remove(shift)}>Confirm delete<span class="visually-hidden"> {shift.name}</span></button>
-              <button type="button" class="btn-link" on:click={() => (confirmingDelete = null)}>Keep<span class="visually-hidden"> {shift.name}</span></button>
-            {:else}
-              <button type="button" class="btn-link" on:click={() => edit(shift)}>Edit<span class="visually-hidden"> {shift.name}</span></button>
-              {#if signupCount(shift) === 0}
-                <button type="button" class="btn-link danger" on:click={() => (confirmingDelete = shift.id)}>Delete<span class="visually-hidden"> {shift.name}</span></button>
-              {/if}
-            {/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
+<!-- One form at a time: in the row being edited, or under the list to add. -->
+{#snippet shiftForm()}
   <form on:submit|preventDefault={save}>
     <fieldset disabled={saving}>
-      <legend>{form.id ? 'Edit shift' : 'Add a shift'}</legend>
+      <legend>{form.id ? `Edit ${shifts.find((shift) => shift.id === form.id)?.name}` : 'Add a shift'}</legend>
       <label for="shift-name">Shift name</label>
       <input id="shift-name" type="text" maxlength="200" bind:value={form.name} />
       <div class="fields">
@@ -168,8 +192,51 @@
       <label for="shift-description">Description (optional)</label>
       <textarea id="shift-description" rows="4" maxlength="5000" bind:value={form.description}></textarea>
       <button class="btn" type="submit">{saving ? 'Saving…' : form.id ? 'Save shift' : 'Add shift'}</button>
-      {#if form.id}<button type="button" class="btn-link" on:click={() => (form = emptyForm())}>Cancel</button>{/if}
+      {#if form.id}<button type="button" class="btn-link" on:click={cancelEdit}>Cancel</button>{/if}
     </fieldset>
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
   </form>
+{/snippet}
+
+<section aria-labelledby="shifts-heading">
+  <h2 id="shifts-heading">Shifts</h2>
+  {#if message && !messageAt}<p class="success" role="status">{message}</p>{/if}
+
+  {#if shifts.length === 0}
+    <p class="muted">No shifts yet.</p>
+  {:else}
+    <ul class="rows">
+      {#each shifts as shift (shift.id)}
+        <li>
+          {#if form.id === shift.id}
+            {@render shiftForm()}
+          {:else}
+            <div>
+              <strong>{shift.name}</strong>
+              <span class="muted">
+                {formatRoleScheduleDate(shift)} · {formatTimeRange(shift)} · {shift.positions_total} {shift.positions_total === 1 ? 'spot' : 'spots'}{#if shift.domain_id && teamNames[shift.domain_id]}{' · '}{teamNames[shift.domain_id]}{/if}{#if signupCount(shift) > 0}{' · '}{signupCount(shift)} {signupCount(shift) === 1 ? 'signup' : 'signups'}{/if}
+              </span>
+            </div>
+            <div class="actions">
+              {#if confirmingDelete === shift.id}
+                <button type="button" class="btn-danger" on:click={() => remove(shift)}>Confirm delete<span class="visually-hidden"> {shift.name}</span></button>
+                <button type="button" class="btn-link" on:click={() => (confirmingDelete = null)}>Keep<span class="visually-hidden"> {shift.name}</span></button>
+              {:else}
+                <button type="button" id="edit-shift-{shift.id}" class="btn-link" on:click={() => edit(shift)}>Edit<span class="visually-hidden"> {shift.name}</span></button>
+                {#if signupCount(shift) === 0}
+                  <button type="button" class="btn-link danger" on:click={() => (confirmingDelete = shift.id)}>Delete<span class="visually-hidden"> {shift.name}</span></button>
+                {/if}
+              {/if}
+            </div>
+            {#if message && messageAt === shift.id}<p class="success" role="status">{message}</p>{/if}
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if !form.id}
+    {@render shiftForm()}
+    {#if message && messageAt === 'form'}<p class="success" role="status">{message}</p>{/if}
+  {/if}
 </section>

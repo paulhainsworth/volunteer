@@ -136,7 +136,7 @@ Check that `AUTH_MAIL_ALLOWED_ORIGINS` in the Edge Functions includes the intend
 
 ## Notification monitoring
 
-Under **Before race day** on the admin dashboard, select **Send reminder** to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
+Under **Before race day** on the admin dashboard, select **Send reminder** to open Communications with the eligible recipients selected. Choose everyone in that group or pick one person by name or email. Select **Use waiver reminder template**, review the recipient count and message, then send and confirm. The template includes a personal sign-in link that opens the waiver. Current valid waivers and cancelled signups are excluded. A waiver counts as valid when it covers the event date of every upcoming confirmed shift, the same rule the database uses at signup. Shifts that already happened are checked against today.
 
 Run the NICA status check from an authenticated terminal or a scheduler separate from GitHub Actions. It needs GitHub read access and uses workflow metadata to check when the last scheduled run started and whether the digest request step passed.
 

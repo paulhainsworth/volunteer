@@ -288,6 +288,13 @@
     overflow-wrap: anywhere;
   }
 
+  .manage-event :global(.rows li > form),
+  .manage-event :global(.rows li > p) {
+    flex-basis: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+
   .manage-event :global(.rows li > div:first-child) {
     display: grid;
     gap: 0.125rem;
