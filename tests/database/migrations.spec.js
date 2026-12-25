@@ -1967,6 +1967,126 @@ test('an event’s owners email only that event’s confirmed volunteers, at mos
   ]);
 });
 
+test('a club event’s leaders see only the volunteers on what they lead, and only administrators choose them', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, otherOwner, shiftLeader, teamLeader, omniumLeader, vol1, vol2, vol3, vol4, omniumVol, stranger] =
+    ['b71', 'b72', 'b73', 'b74', 'b75', 'b76', 'b77', 'b78', 'b79', 'b7a', 'b7b', 'b7c'].map(id);
+  const [clubEvent, otherEvent, team, shiftA, shiftB, otherShift, omniumShift, newShift, omniumLedShift] =
+    ['b81', 'b82', 'b83', 'b91', 'b92', 'b93', 'b94', 'b95', 'b96'].map(id);
+  const omniumTeam = id('b84');
+  const all = [vol1, vol2, vol3, vol4, omniumVol].map((v) => `'${v}'`).join(', ');
+  const names = { [vol1]: 'vol1', [vol2]: 'vol2', [vol3]: 'vol3', [vol4]: 'vol4', [omniumVol]: 'omniumVol' };
+  const label = `CASE p.id ${Object.entries(names).map(([k, v]) => `WHEN '${k}' THEN '${v}'`).join(' ')} END`;
+  const as = (who) => `SELECT set_config('request.jwt.claim.sub', '${who}', true);`;
+  const sees = (tag, who) => `
+    ${as(who)}
+    SELECT '${tag}-profiles|' || coalesce(string_agg(${label}, ',' ORDER BY ${label}), '') FROM public.profiles p WHERE p.id IN (${all});
+    SELECT '${tag}-contacts|' || coalesce(string_agg(${label}, ',' ORDER BY ${label}), '')
+      FROM public.get_volunteer_emergency_contacts(ARRAY[${all}]::uuid[]) c JOIN public.profiles p ON p.id = c.profile_id;`;
+  const refused = (tag, statement) => `
+    DO $$ BEGIN
+      ${statement};
+      RAISE EXCEPTION '${tag} was allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+    SELECT '${tag}|refused';`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.volunteer_roles, public.volunteer_leader_domains, public.signups TO authenticated;
+    -- Staging and production have this newer version of the site-wide leader policy, which lets a
+    -- team leader choose a leader for a shift in their team; the local schema has an older one.
+    DROP POLICY "Volunteer leaders can update their assigned roles" ON public.volunteer_roles;
+    CREATE POLICY "Volunteer leaders can update their assigned roles" ON public.volunteer_roles FOR UPDATE TO authenticated
+      USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.role = 'volunteer_leader')
+        AND (leader_id = auth.uid() OR domain_id IN (SELECT id FROM public.volunteer_leader_domains WHERE leader_id = auth.uid())))
+      WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.role = 'volunteer_leader')
+        AND (leader_id = auth.uid() OR domain_id IN (SELECT id FROM public.volunteer_leader_domains WHERE leader_id = auth.uid())));
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'lead-admin@example.invalid', '{}'), ('${owner}', 'lead-owner@example.invalid', '{}'),
+      ('${otherOwner}', 'lead-other@example.invalid', '{}'), ('${shiftLeader}', 'lead-shift@example.invalid', '{}'),
+      ('${teamLeader}', 'lead-team@example.invalid', '{}'), ('${omniumLeader}', 'lead-omnium@example.invalid', '{}'),
+      ('${vol1}', 'lead-vol1@example.invalid', '{}'), ('${vol2}', 'lead-vol2@example.invalid', '{}'),
+      ('${vol3}', 'lead-vol3@example.invalid', '{}'), ('${vol4}', 'lead-vol4@example.invalid', '{}'),
+      ('${omniumVol}', 'lead-omniumvol@example.invalid', '{}'), ('${stranger}', 'lead-stranger@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    UPDATE public.profiles SET role = 'volunteer_leader' WHERE id = '${omniumLeader}';
+    UPDATE public.profiles SET emergency_contact_name = 'Contact', emergency_contact_phone = '510-555-0100'
+      WHERE id IN (${all});
+    INSERT INTO public.events (id, slug, name, status) VALUES
+      ('${clubEvent}', 'lead-club', 'Lead Club', 'live'), ('${otherEvent}', 'lead-other', 'Lead Other', 'live');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${clubEvent}', '${owner}'), ('${otherEvent}', '${otherOwner}');
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id, leader_id) VALUES
+      ('${team}', 'Lead team', '${clubEvent}', '${teamLeader}'), ('${omniumTeam}', 'Omnium lead team', '${omnium}', '${omniumLeader}');
+    INSERT INTO public.volunteer_roles (id, name, event_id, domain_id, leader_id, positions_total, event_date, start_time, end_time) VALUES
+      ('${shiftA}', 'Shift A', '${clubEvent}', NULL, '${shiftLeader}', 5, '2099-06-01', '08:00', '10:00'),
+      ('${shiftB}', 'Shift B', '${clubEvent}', '${team}', NULL, 5, '2099-06-01', '10:00', '12:00'),
+      ('${otherShift}', 'Other shift', '${otherEvent}', NULL, '${shiftLeader}', 5, '2099-06-01', '08:00', '10:00'),
+      ('${omniumShift}', 'Omnium shift', '${omnium}', NULL, '${shiftLeader}', 5, '2099-06-01', '08:00', '10:00'),
+      ('${omniumLedShift}', 'Omnium team shift', '${omnium}', '${omniumTeam}', NULL, 5, '2099-06-01', '10:00', '12:00');
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES
+      ('${vol1}', '${shiftA}', 'confirmed'), ('${vol3}', '${shiftA}', 'cancelled'),
+      ('${vol2}', '${shiftB}', 'confirmed'), ('${vol4}', '${otherShift}', 'cancelled'),
+      ('${omniumVol}', '${omniumShift}', 'confirmed');
+
+    SET LOCAL ROLE authenticated;
+    ${sees('shift-leader', shiftLeader)}
+    ${sees('team-leader', teamLeader)}
+    ${sees('owner', owner)}
+    ${sees('other-owner', otherOwner)}
+    ${sees('stranger', stranger)}
+
+    ${as(owner)}
+    ${refused('owner-sets-shift-leader', `UPDATE public.volunteer_roles SET leader_id = '${stranger}' WHERE id = '${shiftA}'`)}
+    ${refused('owner-clears-shift-leader', `UPDATE public.volunteer_roles SET leader_id = NULL WHERE id = '${shiftA}'`)}
+    ${refused('owner-sets-team-leader', `UPDATE public.volunteer_leader_domains SET leader_id = '${stranger}' WHERE id = '${team}'`)}
+    ${refused('owner-adds-led-shift', `INSERT INTO public.volunteer_roles (id, name, event_id, leader_id, positions_total) VALUES ('${newShift}', 'New', '${clubEvent}', '${stranger}', 1)`)}
+    UPDATE public.volunteer_roles SET name = 'Shift A renamed' WHERE id = '${shiftA}';
+    INSERT INTO public.volunteer_roles (id, name, event_id, positions_total) VALUES ('${newShift}', 'New', '${clubEvent}', 1);
+    SELECT 'owner-edits|' || (SELECT name FROM public.volunteer_roles WHERE id = '${shiftA}') || '|' || (SELECT count(*) FROM public.volunteer_roles WHERE id = '${newShift}');
+    SELECT 'stranger-hidden|' || NOT public.profile_visible_to_current_volunteer('${stranger}');
+
+    ${as(omniumLeader)}
+    -- On Berkeley Omnium, a site-wide team leader still chooses a leader for a shift in their team, as today.
+    UPDATE public.volunteer_roles SET leader_id = '${shiftLeader}' WHERE id = '${omniumLedShift}';
+
+    ${as(admin)}
+    UPDATE public.volunteer_roles SET leader_id = '${vol1}' WHERE id = '${newShift}';
+    SELECT 'admin-sets|' || (SELECT leader_id = '${vol1}' FROM public.volunteer_roles WHERE id = '${newShift}');
+    RESET ROLE;
+
+    SELECT 'omnium-unchanged|' || coalesce((SELECT leader_id = '${shiftLeader}' FROM public.volunteer_roles WHERE id = '${omniumLedShift}')::text, 'missing');
+    -- Server code (the service role, or a function run as the database owner) still can.
+    UPDATE public.volunteer_leader_domains SET leader_id = '${stranger}' WHERE id = '${team}';
+    SELECT 'server-sets|' || (SELECT leader_id = '${stranger}' FROM public.volunteer_leader_domains WHERE id = '${team}');
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    // A shift leader sees the confirmed volunteer on the club shift they lead, not a cancelled one,
+    // not another event's, and not Berkeley Omnium's (whose access is unchanged).
+    'shift-leader-profiles|vol1',
+    'shift-leader-contacts|vol1',
+    'team-leader-profiles|vol2',
+    'team-leader-contacts|vol2',
+    // Owners already see everyone who signed up; now they also get confirmed volunteers' emergency contacts.
+    'owner-profiles|vol1,vol2,vol3',
+    'owner-contacts|vol1,vol2',
+    'other-owner-profiles|vol4',
+    'other-owner-contacts|',
+    'stranger-profiles|',
+    'stranger-contacts|',
+    'owner-sets-shift-leader|refused',
+    'owner-clears-shift-leader|refused',
+    'owner-sets-team-leader|refused',
+    'owner-adds-led-shift|refused',
+    'owner-edits|Shift A renamed|1',
+    'stranger-hidden|true',
+    'admin-sets|true',
+    'omnium-unchanged|true',
+    'server-sets|true',
+  ]);
+});
+
 test('only the domain function writes an event’s domain, and domains stay unique and well-formed', () => {
   const admin = '00000000-0000-4000-8000-000000000c01';
   const omnium = 'b0000000-0000-4000-8000-000000000001';
