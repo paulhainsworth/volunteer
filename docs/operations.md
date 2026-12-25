@@ -4,15 +4,17 @@ Use the [production readiness roadmap](../PRODUCTION_READINESS_ROADMAP.md) for r
 
 ## Start a new volunteer roster year
 
-To reuse last year's shifts, first open **Users → Season rollover**, enter the year in **Copy shifts from**, and select **Load shifts**. Each event day defaults to the same weekday about a year later, such as Saturday, June 13, 2026 to Saturday, June 12, 2027. Change any date if the event moves. Month-only shifts keep their month. Review the count and list, confirm, and select **Copy**. The shifts are created together in one locked database transaction, with the same domain, leader, times, location, and spots, and without signups. A shift already present in the new year with the same name, date, and start time is skipped, so copying twice, or two admins copying at once, adds nothing. Admin notes on shifts are not copied; add them again on the new shifts if they still apply.
+To reuse last year's shifts, first open **Users → More → Start a new season**, enter the year in **Copy shifts from**, and select **Load shifts**. Each event day defaults to the same weekday about a year later, such as Saturday, June 13, 2026 to Saturday, June 12, 2027. Change any date if the event moves. Month-only shifts keep their month. Review the count and list, confirm, and select **Copy**. The shifts are created together in one locked database transaction, with the same domain, leader, times, location, and spots, and without signups. A shift already present in the new year with the same name, date, and start time is skipped, so copying twice, or two admins copying at once, adds nothing. Admin notes on shifts are not copied; add them again on the new shifts if they still apply.
 
 Then start the new roster. On the same page, enter the first active roster year, and select **Preview rollover**. Review the shift, volunteer, and staff counts. Confirm and start the new roster when you are ready. For 2027, shifts scheduled before January 1, 2027 move to history. Fully undated shifts stay available and can be scheduled separately.
 
-Volunteers with only prior confirmed shifts move to **Users → View archived volunteers** and are excluded from the default mailing lists. A confirmed active-season signup brings them back. Admins and volunteer leaders keep their roles and team assignments. Accounts, signups, and waivers stay on file. The roster year and the year in website messages are set independently.
+Volunteers with only prior confirmed shifts move to **Users → Past seasons** and are excluded from the default mailing lists. A confirmed active-season signup brings them back. Admins and volunteer leaders keep their roles and team assignments. Accounts, signups, and waivers stay on file. The roster year and the year in website messages are set independently.
 
 From the admin **Dashboard**, select a shift under **Fill these first**, or open a day and select one there. The Roles page expands and focuses that shift so you can review assignments or add a volunteer.
 
-In **Users**, select an **Assigned shift** to find everyone with a confirmed signup for that shift, including archived volunteers. Turn on **View archived volunteers** to limit results to archived accounts. **View signups** opens each person’s current and past assignments. **Export Roster** downloads the matched shift when the filter is set.
+In **Users**, choose a shift from the **Any shift** menu to find everyone with a confirmed signup for it, including people from past seasons. Turn on **Past seasons** to list only those people. Open a person to see their upcoming and past shifts, assign or remove one, change their access, or send a waiver reminder. **More → Export shift roster** downloads the matched shift when one is chosen.
+
+**Users → NICA teams** shows each team's progress toward 10 volunteer spots, its coaches, and its roster PDF. Add or edit coaches there, and turn their daily email on or off.
 
 ## Update website messages for the next Omnium
 

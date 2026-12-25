@@ -63,6 +63,7 @@ Berkeley Omnium Volunteer Team`;
     const searchParams = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1));
     if (searchParams.get('recipient') === 'waiver_unsigned') {
       recipientType = 'waiver_unsigned';
+      selectedWaiverVolunteerId = searchParams.get('volunteer') ?? '';
     }
 
     try {

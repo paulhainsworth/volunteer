@@ -14,11 +14,14 @@ test('admin can download the selected team roster as a PDF', async ({ page, back
     id: 'fixture-team', name: 'Albany High School Mountain Bike Team',
   }]);
   await page.getByRole('link', { name: 'Users', exact: true }).click();
-  await page.getByLabel('NICA team for PDF export').selectOption('Albany');
+  backend.reply('GET', '/rest/v1/nica_coaches', []);
+  backend.reply('GET', '/rest/v1/email_digest_settings', { nica_coach_daily_digest_enabled: true });
+  await page.getByRole('link', { name: 'NICA teams' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Albany' })).toContainText('9 to go');
   await expect(page.getByRole('button', { name: 'Add team or club' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Manage NICA beneficiaries' })).toHaveCount(0);
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'NICA Export' }).click();
+  await page.getByRole('button', { name: 'Download PDF for Albany' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/albany.*\.pdf$/i);
   const contents = await readFile(await download.path());

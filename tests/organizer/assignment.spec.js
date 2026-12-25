@@ -2,7 +2,7 @@ import { test, expect, emergencyContacts, profile, role, signInFixture } from '.
 
 async function fillAdminAssignment(page, email) {
   await page.getByRole('link', { name: 'Users', exact: true }).click();
-  await page.getByRole('button', { name: '+ Add Volunteer' }).click();
+  await page.getByRole('button', { name: 'Add volunteer', exact: true }).click();
   await page.getByLabel(/First Name/).fill('New');
   await page.getByLabel(/Last Name/).fill('Volunteer');
   await page.getByLabel(/Email Address/).fill(email);
@@ -37,10 +37,11 @@ test('an organizer creates one volunteer assignment and requests a welcome email
   });
 
   await fillAdminAssignment(page, newVolunteer.email);
-  await page.getByRole('button', { name: 'Create Volunteer' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add volunteer' }).click();
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Volunteer created successfully');
-  await expect(page.getByText(newVolunteer.email, { exact: true })).toBeVisible();
-  await expect(page.getByTitle('Has emergency contact')).toBeVisible();
+  await page.getByRole('button', { name: /^New Volunteer/ }).click();
+  await expect(page.getByRole('link', { name: newVolunteer.email })).toBeVisible();
+  await expect(page.getByText('Fixture Admin Roster Contact')).toBeVisible();
   expect(backend.calls('POST', assignment)).toBe(1);
   await expect.poll(() => backend.calls('POST', welcome)).toBe(1);
 });
@@ -90,9 +91,9 @@ test('a rejected organizer assignment shows an error and sends no welcome email'
   const assignment = '/functions/v1/create-volunteer-and-signup';
   backend.reply('POST', assignment, { error: 'Fixture role is full' });
   await fillAdminAssignment(page, 'new@example.invalid');
-  await page.getByRole('button', { name: 'Create Volunteer' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add volunteer' }).click();
   await expect(page.getByText('Failed to create volunteer: Fixture role is full').last()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Create Volunteer' })).toBeEnabled();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Add volunteer' })).toBeEnabled();
   expect(backend.calls('POST', assignment)).toBe(1);
   expect(backend.calls('POST', '/functions/v1/send-welcome-with-magic-link')).toBe(0);
 });

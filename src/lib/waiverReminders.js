@@ -1,4 +1,4 @@
-/** Who still has to sign the current waiver. The dashboard count and the reminder email both use this. */
+/** Who still has to sign the current waiver. The dashboard, the Users page and the reminder email all use this. */
 
 function localIsoDate() {
   const now = new Date();
@@ -19,19 +19,21 @@ function hasApplicableWaiver(volunteer, waiverVersion, assessmentDate) {
   );
 }
 
-// The database checks each confirmed signup against its event date (or today when the role has none).
-// Past shifts use today, matching the standalone waiver page the reminder link opens.
-function hasSignedCurrentWaiver(volunteer, waiverVersion) {
+/**
+ * Whether the volunteer's waiver is current and covers their confirmed shifts.
+ * The database checks each confirmed signup against its event date (or today when the role has none).
+ * Past shifts and volunteers without a shift use today, matching the standalone waiver page the reminder link opens.
+ */
+export function hasCurrentWaiver(volunteer, waiverVersion) {
   const today = localIsoDate();
-  return (volunteer.signups || [])
+  const dates = (volunteer.signups || [])
     .filter((signup) => signup.status === 'confirmed')
-    .every((signup) => {
-      const eventDate = signup.role?.event_date;
-      return hasApplicableWaiver(volunteer, waiverVersion, eventDate && eventDate > today ? eventDate : today);
-    });
+    .map((signup) => signup.role?.event_date)
+    .map((date) => (date && date > today ? date : today));
+  return (dates.length > 0 ? dates : [today]).every((date) => hasApplicableWaiver(volunteer, waiverVersion, date));
 }
 
 /** Volunteers with a confirmed shift whose waiver is missing, out of date or doesn't cover it. */
 export function volunteersNeedingWaiver(volunteers, waiverVersion) {
-  return volunteers.filter((volunteer) => hasConfirmedSignup(volunteer) && !hasSignedCurrentWaiver(volunteer, waiverVersion));
+  return volunteers.filter((volunteer) => hasConfirmedSignup(volunteer) && !hasCurrentWaiver(volunteer, waiverVersion));
 }
