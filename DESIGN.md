@@ -284,7 +284,7 @@ Line icons from `src/lib/components/Icon.svelte`: 24px grid, 1.75 stroke, drawn 
 
 The bar is the sunken surface with a hairline under it. The brand is the club logo plus the title "Omnium Volunteer Hub". In the dark theme the logo is inverted to white. Links are label-sized, primary text, medium radius. Hover and the current page use the raised step, not Shift Blue text. Focus uses the same 2px ring as buttons. At 1140px and below the links move into an overlay with the large shadow. The menu button is 44px square.
 
-**Administrator sidebar** (`src/lib/components/AdminNav.svelte`). The logo sits above the title. Each link is a 44px row with a line icon, and the current one uses the raised step with semibold text, including on pages inside that section. Links for running the event come first; the administrator's own shifts sit under a small "Your volunteering" label. Help, the theme switch and the account stay at the bottom. As a panel it dims the page behind it.
+**Administrator sidebar** (`src/lib/components/AdminNav.svelte`). The logo sits above the title. Each link is a 44px row with a line icon, and the current one uses the raised step with semibold text, including on pages inside that section. Hover on any other link uses half that step, so only one looks selected. Links for running the event come first; the administrator's own shifts sit under a small "Your volunteering" label. Help, the theme switch and the account stay at the bottom. As a panel it dims the page behind it.
 
 ### Status
 

@@ -295,9 +295,13 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .item:hover,
     .icon-button:hover {
       background: var(--bg-tertiary);
+    }
+
+    /* Half the current page's step, so only one link looks selected. */
+    .item:not([aria-current]):hover {
+      background: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);
     }
   }
 
