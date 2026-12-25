@@ -164,7 +164,7 @@ The default theme is dark. Frontmatter colors without a `light-` prefix are that
 
 - **Night Page** (`page`): The page behind everything.
 - **Panel** (`surface`): Cards, fields, and the secondary button fill.
-- **Sunken Bar** (`surface-sunken`): The navigation bar and the footer.
+- **Sunken Bar** (`surface-sunken`): The navigation bar, the administrator sidebar and the footer.
 - **Raised Step** (`surface-raised`): The current nav item and the open mobile control.
 - **Mist Text** (`text`): Primary text.
 - **Secondary Text** (`text-secondary`): Footer and supporting text.
@@ -208,6 +208,8 @@ Spacing steps are extra-small, small, medium, large, and extra-large. Reach for 
 
 The bar spans up to 1440px, wider than page content. When the links leave no room for the title, the title text is hidden (it stays in the link's accessible name) and the logo remains. At 1140px and below, the bar collapses to a logo, a 44px menu button, and an overlay menu. The overlay is at most 23rem wide.
 
+Administrators have more links than a bar can hold, so on Berkeley Omnium's site they get a 14.5rem sidebar on the left that stays in place while the page scrolls. At 1140px and below it becomes a panel, at most 20rem wide, that slides in from the right.
+
 ## Imagery
 
 The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Each team in the shift list shows a small photo of its job, matched by team name in `src/lib/teamPhotos.js`; a team with no photo of its own job shows its race. Row photos are decorative because the team name labels the row, and the shift's Details window shows the same photo with alt text. Photos stay off admin, shift signup forms, and roster screens. My Signups uses one photo beside the schedule heading. Upcoming shifts and teammate shifts sit side by side on desktop and stack in that order on phones. Each job page at `#/roles/:id` shows the same team photo beside its title.
@@ -222,7 +224,7 @@ Surfaces are flat at rest. Depth is a background step plus a 1px hairline. A sha
 
 - **Rest:** none. Use a hairline and a surface step.
 - **Point:** the medium shadow. Hover on a shift card or a homepage button, and only when the pointer can hover.
-- **Overlay:** the large shadow. The mobile menu.
+- **Overlay:** the large shadow. The mobile menu and the administrator panel.
 - **Whisper:** the small shadow. A minor raised control, not a card at rest.
 
 ### Named Rules
@@ -280,7 +282,9 @@ Line icons from `src/lib/components/Icon.svelte`: 24px grid, 1.75 stroke, drawn 
 
 ### Navigation
 
-The bar is the sunken surface with a hairline under it. The brand is the club logo plus the title "Omnium Volunteer Hub". In the dark theme the logo is inverted to white. Links are label-sized, primary text, medium radius. Hover and the current page use the raised step, not Shift Blue text. Focus uses the same 2px ring as buttons. Below 1100px the links move into an overlay with the large shadow. The menu button is 44px square.
+The bar is the sunken surface with a hairline under it. The brand is the club logo plus the title "Omnium Volunteer Hub". In the dark theme the logo is inverted to white. Links are label-sized, primary text, medium radius. Hover and the current page use the raised step, not Shift Blue text. Focus uses the same 2px ring as buttons. At 1140px and below the links move into an overlay with the large shadow. The menu button is 44px square.
+
+**Administrator sidebar** (`src/lib/components/AdminNav.svelte`). The logo sits above the title. Each link is a 44px row with a line icon, and the current one uses the raised step with semibold text, including on pages inside that section. Links for running the event come first; the administrator's own shifts sit under a small "Your volunteering" label. Help, the theme switch and the account stay at the bottom. As a panel it dims the page behind it.
 
 ### Status
 
