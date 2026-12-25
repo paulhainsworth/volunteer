@@ -18,6 +18,9 @@ type Fixture = { role?: string; owner?: boolean; rowEvent?: string | null; exist
 function stubDatabase({ role = 'volunteer', owner = true, rowEvent = eventId, existing = true }: Fixture = {}) {
   const writes: { table: string; values: Record<string, unknown>; filters: Record<string, string> }[] = [];
   setClient(() => ({
+    rpc(fn: string) {
+      return Promise.resolve({ data: fn === 'event_reply_to' ? 'crew@club.example' : null, error: null });
+    },
     from(table: string) {
       const filters: Record<string, string> = {};
       let columns = '';
@@ -32,11 +35,12 @@ function stubDatabase({ role = 'volunteer', owner = true, rowEvent = eventId, ex
         },
         maybeSingle() {
           if (table === 'profiles' && columns === 'role') return { data: { role } };
+          if (table === 'events') return { data: { name: 'Club <Crit>', domain: 'volunteer.club.example', domain_status: 'connected' }, error: null };
           if (table === 'event_owners') return { data: owner ? { event_id: eventId } : null };
           if (table === 'profiles' && filters.email) return { data: existing && filters.email === existingLeader.email ? { id: existingLeader.id } : null, error: null };
           if (table === 'profiles' && filters.id === existingLeader.id) return { data: columns === 'id' ? { id: existingLeader.id } : existingLeader };
           if (table === 'profiles' && filters.id === createdId) return { data: columns === 'id' ? { id: createdId } : { id: createdId, first_name: null, last_name: null, email: 'new@example.invalid' } };
-          return { data: rowEvent ? { id: filters.id, event_id: rowEvent } : null, error: null };
+          return { data: rowEvent ? { id: filters.id, event_id: rowEvent, name: table === 'volunteer_roles' ? 'Start & finish' : 'Course' } : null, error: null };
         },
         update(values: Record<string, unknown>) {
           const updateFilters: Record<string, string> = {};
@@ -59,13 +63,18 @@ function stubDatabase({ role = 'volunteer', owner = true, rowEvent = eventId, ex
   return writes;
 }
 
-async function call(payload: object, authorization = 'Bearer synthetic-session') {
+async function call(payload: object, authorization = 'Bearer synthetic-session', mailStatus = 200) {
   const requests: string[] = [];
+  const mail: { headers: Headers; body: Record<string, unknown> }[] = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
     if (url.pathname === '/auth/v1/user') return Response.json({ id: 'fixture-caller' });
+    if (url.origin === 'https://api.resend.com') {
+      mail.push({ headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+      return new Response('{}', { status: mailStatus });
+    }
     requests.push(`${method} ${url.pathname} ${init?.body ?? ''}`);
     if (method === 'POST' && url.pathname === '/auth/v1/admin/users') return Response.json({ id: createdId });
     throw new Error(`Unexpected request ${method} ${url}`);
@@ -76,7 +85,7 @@ async function call(payload: object, authorization = 'Bearer synthetic-session')
       headers: authorization ? { Authorization: authorization } : {},
       body: JSON.stringify(payload),
     }));
-    return { status: response.status, json: await response.json(), requests };
+    return { status: response.status, json: await response.json(), requests, mail };
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -151,4 +160,54 @@ Deno.test('the function never writes anyone’s site role', async () => {
     equal(table === 'profiles', false);
     deepEqual(Object.keys(values), ['leader_id']);
   }
+});
+
+Deno.test('with an invitation, the new leader gets one email from the event saying what they lead', async () => {
+  stubDatabase();
+  const result = await call({ ...shift(existingLeader.email), invite: true });
+  equal(result.status, 200);
+  equal(result.json.invited, true);
+  equal(result.mail.length, 1);
+  const [{ headers, body }] = result.mail;
+  equal(headers.get('Idempotency-Key'), `leader-invite/shift/${shiftId}/${existingLeader.id}`);
+  equal(body.from, '"Club Crit Volunteers" <notifications@berkeleyomnium.com>');
+  deepEqual(body.to, [existingLeader.email]);
+  equal(body.reply_to, 'crew@club.example');
+  equal(body.subject, 'You’re leading the Start & finish shift at Club <Crit>');
+  const html = String(body.html);
+  equal(html.includes('Hi Lee,'), true);
+  equal(html.includes('<strong>Club &lt;Crit&gt;</strong>'), true);
+  equal(html.includes('the Start &amp; finish shift'), true);
+  equal(html.includes('href="https://volunteer.club.example/#/leading"'), true);
+  equal(html.includes('emergency contact'), true);
+  equal(html.includes('Berkeley Omnium'), false);
+});
+
+Deno.test('an invitation to a new account reads the same, and a team invitation names the team', async () => {
+  stubDatabase({ existing: false });
+  const created = await call({ eventId, kind: 'team', id: teamId, email: 'new@example.invalid', invite: true });
+  stubDatabase();
+  const existing = await call({ eventId, kind: 'team', id: teamId, email: existingLeader.email, invite: true });
+  deepEqual(Object.keys(created.json).sort(), Object.keys(existing.json).sort());
+  equal(created.mail[0].body.subject, 'You’re leading the Course team at Club <Crit>');
+  equal(String(created.mail[0].body.html).includes('Hi there,'), true);
+  equal(String(created.mail[0].body.html).includes('confirmed on its shifts'), true);
+});
+
+Deno.test('a failed invitation still saves the leader, and no invitation goes without a leader or a request', async () => {
+  let writes = stubDatabase();
+  const failed = await call({ ...shift(existingLeader.email), invite: true }, 'Bearer synthetic-session', 500);
+  equal(failed.status, 200);
+  equal(failed.json.invited, false);
+  equal(writes.length, 1);
+
+  stubDatabase();
+  equal((await call({ ...shift(''), invite: true })).mail.length, 0);
+  stubDatabase();
+  const quiet = await call(shift(existingLeader.email));
+  equal(quiet.mail.length, 0);
+  equal('invited' in quiet.json, false);
+  writes = stubDatabase({ owner: false });
+  equal((await call({ ...shift(existingLeader.email), invite: true })).mail.length, 0);
+  deepEqual(writes, []);
 });
