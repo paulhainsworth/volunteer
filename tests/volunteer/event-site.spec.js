@@ -462,6 +462,11 @@ test('a club event’s leader sees the volunteers confirmed on what they lead, w
   });
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     if (url.searchParams.get('limit') === '1') return { body: [] };
+    // The home page's shift list can still be asking when the test reaches the reload.
+    if (!url.searchParams.has('or')) {
+      expect(url.searchParams.getAll('event_id')).toEqual([`eq.${club.id}`]);
+      return { body: [] };
+    }
     expect(url.searchParams.getAll('event_id')).toEqual([`neq.${omniumEventId}`, `eq.${club.id}`]);
     expect(url.searchParams.get('or')).toBe(`(leader_id.eq.${user.id},domain_id.in.(${team.id}))`);
     return { body: led };
