@@ -3,6 +3,7 @@ import { escapeHtml } from '../../lib/utils/escapeHtml';
 import { onMount, tick } from 'svelte';
 import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 import { roles } from '../../lib/stores/roles';
+  import { toCsv } from '../../lib/utils/csvExport';
   import { saveRoleAdminNote } from '../../lib/roleAdminNotes';
 import { domains } from '../../lib/stores/domains';
 import { affiliations } from '../../lib/stores/affiliations';
@@ -482,12 +483,7 @@ import {
       ];
     });
 
-    const csvContent = [
-      headers.join(','),
-      ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob([toCsv(headers, rows)], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

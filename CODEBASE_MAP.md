@@ -30,7 +30,7 @@ Berkeley Bicycle Club uses this app to staff bicycle races, collect waivers, and
 │   │   ├── components/     # Layout, role forms, bulk upload, and admin controls
 │   │   ├── data/           # Kids’ clinic waiver content
 │   │   ├── stores/         # Auth, roles, signups, waivers, domains, and other state
-│   │   └── utils/          # CSV parsing, time display, timeouts, and other helpers
+│   │   └── utils/          # CSV parsing and export, time display, timeouts, and other helpers
 │   └── routes/
 │       ├── admin/          # Roles, volunteers, domains, dashboard, email
 │       ├── auth/           # Magic-link login

@@ -1,18 +1,15 @@
 /** Files the Users page downloads. */
+import { toCsv } from './utils/csvExport';
 import { isFlexibleTime } from './utils/timeDisplay';
-
-const toCsv = (rows) => rows
-  .map((row, index) => (index === 0 ? row : row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`)).join(','))
-  .join('\n');
 
 /**
  * One line per volunteer.
  * @param {(volunteer: object) => string} describeWaiver "Yes", "No", or blank when it couldn't be checked.
  */
 export function volunteerListCsv(volunteers, describeWaiver) {
-  return toCsv([
+  return toCsv(
     ['First Name', 'Last Name', 'Email', 'Phone', 'Total Signups', 'Total Hours', 'Waiver Signed'],
-    ...volunteers.map((volunteer) => [
+    volunteers.map((volunteer) => [
       volunteer.first_name || '',
       volunteer.last_name || '',
       volunteer.email,
@@ -21,7 +18,7 @@ export function volunteerListCsv(volunteers, describeWaiver) {
       volunteer.totalHours,
       describeWaiver(volunteer)
     ])
-  ]);
+  );
 }
 
 /** One line per signup, or only the signups for one shift. */
@@ -43,7 +40,7 @@ export function shiftRosterCsv(volunteers, shiftId = '') {
       ];
     });
   });
-  return toCsv([['Volunteer Name', 'Email', 'Phone', 'Role', 'Event Date', 'Start Time', 'End Time'], ...rows]);
+  return toCsv(['Volunteer Name', 'Email', 'Phone', 'Role', 'Event Date', 'Start Time', 'End Time'], rows);
 }
 
 export function downloadFile(contents, filename, type) {
