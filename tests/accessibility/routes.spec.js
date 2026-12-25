@@ -17,6 +17,7 @@ const routes = [
   { path: '/bike-race-volunteers', ready: 'Course marshals take a quarter of the spots' },
   { path: '/bike-race-volunteer-timeline', ready: 'Race week takes 35 spots before anyone races' },
   { path: '/volunteer-shift-description', ready: 'Put anything that rules people out near the top' },
+  { path: '/volunteer-reminder-emails', ready: 'Put these six things in both reminders' },
   { path: '/privacy', ready: 'Only the people running the event see your details' },
   { path: '/privacy', host: 'volunteer.club.example', label: '/privacy on an event domain', ready: 'This site doesn’t use analytics or advertising cookies' },
   { path: '/my-signups', account: 'volunteer', ready: 'No signups yet' },

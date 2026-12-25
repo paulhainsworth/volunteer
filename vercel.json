@@ -67,6 +67,14 @@
       "destination": "/volunteer-shift-description.html"
     },
     {
+      "source": "/volunteer-reminder-emails",
+      "destination": "/volunteer-reminder-emails.html"
+    },
+    {
+      "source": "/volunteer-reminder-emails/",
+      "destination": "/volunteer-reminder-emails.html"
+    },
+    {
       "source": "/privacy",
       "destination": "/index.html"
     },

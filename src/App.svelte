@@ -90,6 +90,7 @@
     '/bike-race-volunteers': organizerPage,
     '/bike-race-volunteer-timeline': organizerPage,
     '/volunteer-shift-description': organizerPage,
+    '/volunteer-reminder-emails': organizerPage,
     '/help': load(() => import('./routes/Help.svelte')),
     '/privacy': load(() => import('./routes/Privacy.svelte')),
     '/kids': load(() => import('./routes/KidsClinic.svelte')),
