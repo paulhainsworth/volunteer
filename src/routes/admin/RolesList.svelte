@@ -1,4 +1,5 @@
 <script>
+import { escapeHtml } from '../../lib/utils/escapeHtml';
 import { onMount, tick } from 'svelte';
 import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
 import { roles } from '../../lib/stores/roles';
@@ -819,7 +820,8 @@ import {
 
   async function sendLeaderInviteEmail({ email, first_name, domainName }) {
     try {
-      const loginUrl = `${window.location.origin}/#/auth/login`;
+      const loginUrl = escapeHtml(`${window.location.origin}/#/auth/login`);
+      const domain = escapeHtml(domainName);
 
       await supabase.functions.invoke('send-email', {
         body: {
@@ -827,8 +829,8 @@ import {
           subject: `You're now the volunteer leader for ${domainName}`,
           html: `
             <h2>Welcome aboard!</h2>
-            <p>Hi ${first_name || 'there'},</p>
-            <p>You've been added as the volunteer leader for <strong>${domainName}</strong>.</p>
+            <p>Hi ${escapeHtml(first_name || 'there')},</p>
+            <p>You've been added as the volunteer leader for <strong>${domain}</strong>.</p>
             <p>Please follow these steps to finish setting up:</p>
             <ol>
               <li>Visit <a href="${loginUrl}">${loginUrl}</a> and sign in with this email address.</li>

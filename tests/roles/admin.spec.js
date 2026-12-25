@@ -549,6 +549,33 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
   expect(records.has(duplicateId)).toBe(false);
 });
 
+test('a new leader’s invite email escapes the leader and team names', async ({ page, backend }) => {
+  const team = { id: '00000000-0000-4000-8000-000000000016', name: 'Course <Crew> & "Co"', leader_id: null, leader: null };
+  await signInFixture(page, backend, 'admin');
+  await expect(page).toHaveURL(/#\/admin$/);
+  mockAdminReads(backend);
+  backend.reply('GET', roles, [{ ...role, domain_id: team.id }]);
+  backend.reply('GET', domains, [team]);
+  backend.reply('POST', '/functions/v1/create-leader', { userId: 'fixture-new-leader' });
+  const sent = [];
+  backend.handle('POST', '/functions/v1/send-email', (request) => {
+    sent.push(request.postDataJSON());
+    return { body: { success: true } };
+  });
+
+  await page.goto('/#/admin/roles');
+  const row = page.getByRole('row', { name: /Course <Crew>/ });
+  await row.getByPlaceholder('First name').fill('Ann<img src=x>');
+  await row.getByPlaceholder('Last name').fill('Lee');
+  await row.getByPlaceholder('Email address').fill('ann@example.invalid');
+  await row.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].to).toBe('ann@example.invalid');
+  expect(sent[0].html).toContain('Hi Ann&lt;img src=x&gt;,');
+  expect(sent[0].html).toContain('<strong>Course &lt;Crew&gt; &amp; &quot;Co&quot;</strong>');
+  expect(sent[0].html).not.toContain('<img');
+});
+
 test('admin creates, edits, and deletes a domain', async ({ page, backend }) => {
   const domainId = '00000000-0000-4000-8000-000000000015';
   const leader = { ...profile, email: 'leader@example.invalid', role: 'volunteer_leader' };
