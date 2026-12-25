@@ -66,6 +66,14 @@ serve(async (req) => {
 
     const brand = await brandForEvent(supabase, eventId)
     const mail = buildEventMail(brand, subject, message)
+    // A failed attempt that reached no one is marked, so it doesn't count toward the daily limit.
+    // One that had already reached someone clears the mark, because it still counts.
+    let accepted = 0
+    const markFailedAttempt = async () => {
+      const { error: failError } = await supabase.from('event_mail_sends')
+        .update({ failed_at: accepted === 0 ? new Date().toISOString() : null }).eq('id', claim.id)
+      if (failError) console.error('Event mail failed and could not be marked')
+    }
     // Each batch keeps its key, so a retry of the same draft never sends a batch twice.
     for (let start = 0, batch = 0; start < recipients.length; start += MAX_BCC_RECIPIENTS, batch++) {
       const result = await fetch('https://api.resend.com/emails', {
@@ -82,12 +90,19 @@ serve(async (req) => {
           subject: mail.subject,
           html: mail.html,
         }),
-      })
+      }).catch(() => null)
+      if (!result) {
+        console.error('Mail provider unreachable', { batch })
+        await markFailedAttempt()
+        return jsonError('Some messages weren’t sent. Send again; nobody gets it twice.', 502)
+      }
       if (!result.ok) {
         console.error('Mail provider rejected event mail', { status: result.status, batch })
+        await markFailedAttempt()
         if (result.status === 429) return jsonError('The mail service is busy. Send again in a minute; nobody gets it twice.', 429)
         return jsonError('Some messages weren’t sent. Send again; nobody gets it twice.', 502)
       }
+      accepted += 1
     }
 
     const { error: markError } = await supabase.from('event_mail_sends')
