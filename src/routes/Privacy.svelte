@@ -114,7 +114,7 @@
     <h2 id="privacy-who">The event’s organizers and the club’s hub staff see your details</h2>
     <ul>
       <li>{$siteEvent.name}’s organizers see the account details of everyone who signs up for their event’s shifts: name, email, phone number and team or club. Once you’re confirmed for a shift, they also see your emergency contact, so someone can reach them on the day.</li>
-      <li>A leader of one of the event’s shifts or teams sees the same details, emergency contact included, for the volunteers confirmed on what they lead, and nothing else.</li>
+      <li>A leader of one of the event’s shifts or teams sees the same details, emergency contact included, for the volunteers confirmed on what they lead, and nothing else. The organizers choose each leader by email, and they see their leaders’ name, email, phone number and team or club.</li>
       <li>The Berkeley Bicycle Club runs the hub. Its administrators and volunteer leaders can look up a volunteer’s contact details and emergency contact, so someone can be reached quickly on the day.</li>
       <li>The public sees how many spots on each shift are filled, not who filled them.</li>
     </ul>
