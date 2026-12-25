@@ -17,6 +17,10 @@
       location.hash = '/board';
       return;
     }
+    if (path === '/for-clubs' || path === '/bike-race-volunteers') {
+      location.hash = path;
+      return;
+    }
     if (path === '/privacy') {
       location.hash = '/privacy';
       return;

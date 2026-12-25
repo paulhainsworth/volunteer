@@ -25,10 +25,12 @@ const titles = {
   '/privacy': 'Privacy notice',
 };
 
-// The kids and board pages keep the titles their own HTML files use.
+// The kids, board and organizer pages keep the titles their own HTML files use.
 const standalone = {
   '/kids': 'Free Kids Skills Clinic and Race',
   '/board': 'Board of Directors',
+  '/for-clubs': 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium',
+  '/bike-race-volunteers': 'How Many Volunteers Does a Bike Race Need? Our 2027 Plan',
 };
 
 /** The document title for a matched route pattern and its params, on this site or an event's own site. */
