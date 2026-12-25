@@ -108,6 +108,7 @@ test('Berkeley Omnium’s volunteer lists leave out shifts and volunteers from o
     {
       ...profile,
       id: 'fixture-club-only',
+      first_name: 'Clubonly',
       email: 'club-only@example.invalid',
       signups: [{ status: 'confirmed', role: clubShift }],
       waivers: [],
@@ -115,6 +116,7 @@ test('Berkeley Omnium’s volunteer lists leave out shifts and volunteers from o
     {
       ...profile,
       id: 'fixture-both-events',
+      first_name: 'Both',
       email: 'both@example.invalid',
       signups: [{ status: 'confirmed', role }, { status: 'confirmed', role: clubShift }],
       waivers: [],
@@ -129,8 +131,8 @@ test('Berkeley Omnium’s volunteer lists leave out shifts and volunteers from o
   await expect(picker.getByRole('option', { name: /club-only@example.invalid/ })).toHaveCount(0);
 
   await page.goto('/#/admin/volunteers');
-  await expect(page.getByText('both@example.invalid').first()).toBeVisible();
-  await expect(page.getByText('club-only@example.invalid')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Both Volunteer/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Clubonly/ })).toHaveCount(0);
   await expect(page.getByText('Club marshal')).toHaveCount(0);
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 });
@@ -239,9 +241,10 @@ test('admin previews and starts the 2027 roster while keeping staff and returnin
   backend.reply('GET', '/rest/v1/email_digest_settings', [{ admin_daily_volunteer_summary_enabled: true }]);
 
   await page.getByRole('link', { name: 'Users', exact: true }).click();
-  const priorVolunteer = page.getByRole('link', { name: 'prior@example.invalid' });
+  const priorVolunteer = page.getByRole('button', { name: /^Prior Volunteer/ });
   await expect(priorVolunteer).toBeVisible();
-  await page.getByRole('link', { name: 'Season rollover' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('link', { name: 'Start a new season' }).click();
   await page.getByLabel('New roster year').fill('2027');
   await page.getByRole('button', { name: 'Preview rollover' }).click();
   await expect(page.getByRole('region', { name: 'Preview for 2027' })).toContainText('1 regular volunteer moves');
@@ -254,11 +257,11 @@ test('admin previews and starts the 2027 roster while keeping staff and returnin
   expect(backend.calls('PATCH', seasonEndpoint)).toBe(1);
 
   await page.getByRole('link', { name: 'Back to Users' }).click();
-  await expect(page.getByText('Active roster starts in 2027.')).toBeVisible();
+  await expect(page.getByText('3 volunteers in the 2027 season.')).toBeVisible();
   await expect(priorVolunteer).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'returning@example.invalid' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'leader@example.invalid' })).toBeVisible();
-  await page.getByLabel('View archived volunteers').check();
+  await expect(page.getByRole('button', { name: /^Returning Volunteer/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Kept Leader/ })).toBeVisible();
+  await page.getByLabel('Past seasons').check();
   await expect(priorVolunteer).toBeVisible();
 
   await page.getByRole('link', { name: 'Communications', exact: true }).click();
@@ -379,10 +382,10 @@ test('admin finds past assignments across active and archived volunteers', async
   });
 
   await page.getByRole('link', { name: 'Users', exact: true }).click();
-  const archived = page.getByRole('link', { name: 'prior@example.invalid' });
-  const returning = page.getByRole('link', { name: 'returning@example.invalid' });
-  const newcomer = page.getByRole('link', { name: 'new@example.invalid' });
-  const filter = page.getByLabel('Assigned shift');
+  const archived = page.getByRole('button', { name: /^Prior Volunteer/ });
+  const returning = page.getByRole('button', { name: /^Returning Volunteer/ });
+  const newcomer = page.getByRole('button', { name: /^New Volunteer/ });
+  const filter = page.getByLabel('Shift', { exact: true });
   await expect(filter.getByRole('option', { name: /Course Marshal.+April 19, 2026/ })).toHaveCount(1);
   await expect(filter.getByRole('option', { name: /Course Marshal.+April 17, 2027/ })).toHaveCount(1);
   await expect(archived).toHaveCount(0);
@@ -395,7 +398,8 @@ test('admin finds past assignments across active and archived volunteers', async
   await expect(newcomer).toHaveCount(0);
 
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export Roster' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Export shift roster' }).click();
   const csv = await readFile(await (await downloaded).path(), 'utf8');
   expect(csv).toContain('prior@example.invalid');
   expect(csv).toContain('returning@example.invalid');
@@ -403,26 +407,24 @@ test('admin finds past assignments across active and archived volunteers', async
   expect(csv).not.toContain('2027-04-17');
   expect(csv).not.toContain('new@example.invalid');
 
-  await page.getByRole('row').filter({ has: returning }).getByRole('button', { name: 'View signups' }).click();
-  await expect(page.getByRole('heading', { name: 'Past Signups (1)' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Current Signups (1)' })).toBeVisible();
-  await expect(page.getByText('Sunday, April 19, 2026 · 8:00 AM – 10:00 AM', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await returning.click();
+  await expect(page.getByRole('list', { name: 'Past shifts' }).getByRole('listitem')).toContainText('Sunday, April 19, 2026 · 8:00 AM – 10:00 AM');
+  await expect(page.getByRole('list', { name: 'Upcoming shifts' }).getByRole('listitem')).toContainText('Saturday, April 17, 2027');
 
-  await page.getByLabel('View archived volunteers').check();
+  await page.getByLabel('Past seasons').check();
   await expect(archived).toBeVisible();
   await expect(returning).toHaveCount(0);
-  await page.getByLabel('View archived volunteers').uncheck();
+  await page.getByLabel('Past seasons').uncheck();
   await filter.selectOption(currentShift.id);
   await expect(archived).toHaveCount(0);
   await expect(returning).toBeVisible();
   await expect(newcomer).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 840 });
-  await page.getByTitle('Card view').click();
+  await page.getByRole('button', { name: 'Filter and sort (1 on)' }).click();
   const filterBox = await filter.boundingBox();
   expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(390);
-  await expect(page.getByRole('button', { name: 'View signups' })).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('admin adds a volunteer to a role from its row, in both themes and at phone width', async ({ page, backend }) => {
@@ -874,27 +876,25 @@ test('admin grants the volunteer leader role to a selected account', async ({ pa
     return { body: null };
   });
   await page.goto('/#/admin/volunteers');
-  const row = page.getByRole('row').filter({ hasText: member.email });
-  await expect(row).toBeVisible();
-  const roleMenu = row.getByLabel(`Role for ${member.email}`);
+  const person = page.getByRole('button', { name: /^Test Volunteer/ });
+  await person.click();
+  const roleMenu = page.getByLabel('Access', { exact: true });
   await expect(roleMenu).toHaveValue('volunteer');
 
   // Cancelling the confirmation leaves the saved role showing and sends nothing.
   await roleMenu.selectOption('admin');
-  const cancelled = page.getByRole('dialog', { name: 'Change role to Admin?' });
+  const cancelled = page.getByRole('dialog', { name: 'Change Test Volunteer to Admin?' });
   await cancelled.getByRole('button', { name: 'Cancel' }).click();
   await expect(cancelled).toBeHidden();
   await expect(roleMenu).toHaveValue('volunteer');
   expect(backend.calls('POST', endpoint)).toBe(0);
 
   await roleMenu.selectOption('volunteer_leader');
-  await page.getByRole('dialog', { name: 'Change role to Volunteer Leader?' })
-    .getByRole('button', { name: 'Make Volunteer Leader' }).click();
+  await page.getByRole('dialog', { name: 'Change Test Volunteer to Leader?' })
+    .getByRole('button', { name: 'Make Leader' }).click();
   await expect.poll(() => backend.calls('POST', endpoint)).toBe(1);
   await expect(roleMenu).toHaveValue('volunteer_leader');
-  // View signups and the role menu share one row instead of wrapping.
-  const [view, menu] = await Promise.all([row.getByRole('button', { name: 'View signups' }).boundingBox(), roleMenu.boundingBox()]);
-  expect(Math.abs(view.y - menu.y)).toBeLessThan(8);
+  await expect(person).toContainText('Leader');
 });
 
 test('admin assigns an existing volunteer to a role and cancels that assignment', async ({ page, backend }) => {
@@ -904,7 +904,7 @@ test('admin assigns an existing volunteer to a role and cancels that assignment'
   const member = { ...profile, email: 'member@example.invalid', signups: [], waivers: [] };
   const signups = '/rest/v1/signups';
   let active = null;
-  backend.reply('GET', '/rest/v1/profiles', [member]);
+  backend.handle('GET', '/rest/v1/profiles', () => ({ body: [{ ...member, signups: active ? [active] : [] }] }));
   backend.reply('GET', roles, [role]);
   backend.handle('GET', signups, () => ({ body: active ? [active] : [] }));
   backend.handle('POST', signups, (request) => {
@@ -919,18 +919,20 @@ test('admin assigns an existing volunteer to a role and cancels that assignment'
     return { body: {} };
   });
   await page.goto('/#/admin/volunteers');
-  const row = page.getByRole('row').filter({ hasText: member.email });
-  // The role badge keeps its icon and label on one line in the narrow Role column.
-  const badge = row.locator('.role-badge');
-  await expect(badge).toHaveText('👤Volunteer');
-  expect(await badge.evaluate((element) => Math.round(element.getBoundingClientRect().height))).toBeLessThan(32);
-  await row.getByRole('cell', { name: member.first_name }).click();
-  await page.getByLabel('Select a role to assign').selectOption(role.id);
-  await page.getByRole('button', { name: 'Add to Role' }).click();
-  await expect(page.getByRole('heading', { name: 'Current Signups (1)' })).toBeVisible();
-  await page.getByTitle('Remove signup').click();
-  await page.getByRole('dialog', { name: 'Remove this signup?' }).getByRole('button', { name: 'Remove signup' }).click();
-  await expect(page.getByText('No confirmed signups')).toBeVisible();
+  // The person stays listed after the change, even though they no longer match the filter.
+  await page.getByRole('button', { name: 'No shift', exact: true }).click();
+  const person = page.getByRole('button', { name: /^Test Volunteer/ });
+  await person.click();
+  await page.getByRole('button', { name: 'Assign a shift' }).click();
+  await page.getByRole('region', { name: 'Shifts' }).getByLabel('Shift').selectOption(role.id);
+  await page.getByRole('button', { name: 'Assign shift', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Upcoming shifts' }).getByRole('listitem')).toContainText(role.name);
+  await expect(person).toContainText(role.name);
+  await expect(person).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Assign a shift' })).toBeFocused();
+  await page.getByRole('button', { name: `Remove from ${role.name}` }).click();
+  await page.getByRole('dialog', { name: `Remove Test Volunteer from ${role.name}?` }).getByRole('button', { name: 'Remove from shift' }).click();
+  await expect(page.getByText('No shift yet.')).toBeVisible();
 });
 
 test('admin re-adds a volunteer whose signup for the role was cancelled', async ({ page, backend }) => {
@@ -940,7 +942,7 @@ test('admin re-adds a volunteer whose signup for the role was cancelled', async 
   const member = { ...profile, email: 'member@example.invalid', signups: [], waivers: [] };
   const signups = '/rest/v1/signups';
   let row = { id: 'fixture-signup', role_id: role.id, role, status: 'cancelled' };
-  backend.reply('GET', '/rest/v1/profiles', [member]);
+  backend.handle('GET', '/rest/v1/profiles', () => ({ body: [{ ...member, signups: [row] }] }));
   backend.reply('GET', roles, [role]);
   backend.handle('GET', signups, (_, url) => ({
     body: url.searchParams.get('status') === 'eq.confirmed' && row.status !== 'confirmed' ? [] : [row],
@@ -952,10 +954,11 @@ test('admin re-adds a volunteer whose signup for the role was cancelled', async 
     return { body: {} };
   });
   await page.goto('/#/admin/volunteers');
-  await page.getByRole('row').filter({ hasText: member.email }).getByRole('cell', { name: member.first_name }).click();
-  await page.getByLabel('Select a role to assign').selectOption(role.id);
-  await page.getByRole('button', { name: 'Add to Role' }).click();
-  await expect(page.getByRole('heading', { name: 'Current Signups (1)' })).toBeVisible();
+  await page.getByRole('button', { name: /^Test Volunteer/ }).click();
+  await page.getByRole('button', { name: 'Assign a shift' }).click();
+  await page.getByRole('region', { name: 'Shifts' }).getByLabel('Shift').selectOption(role.id);
+  await page.getByRole('button', { name: 'Assign shift', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Upcoming shifts' }).getByRole('listitem')).toContainText(role.name);
   expect(backend.calls('POST', signups)).toBe(0);
 });
 
@@ -988,32 +991,39 @@ test('admin copies the NICA summary and manages team coaches and their digest', 
     return { body: {} };
   });
   await page.goto('/#/admin/volunteers');
-  await page.getByRole('button', { name: 'Show NICA', exact: true }).click();
-  await page.getByRole('button', { name: 'Copy', exact: true }).click();
-  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'NICA teams' }).click();
+  await page.getByRole('button', { name: 'Copy summary' }).click();
+  await expect(page.getByText('Summary copied.')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Albany');
-  await page.getByRole('button', { name: 'NICA Coaches', exact: true }).click();
-  const digest = page.getByRole('checkbox', { name: /Daily signup summary emails to team coaches/ });
+  const digest = page.getByRole('checkbox', { name: 'Daily email to coaches' });
   await digest.uncheck();
   await expect.poll(() => backend.calls('PATCH', settings)).toBe(1);
   await expect(digest).not.toBeChecked();
 
-  await page.getByLabel('First name', { exact: true }).fill('Fixture');
-  await page.getByLabel('Last name', { exact: true }).fill('Coach');
-  await page.getByLabel('Email', { exact: true }).fill('coach@example.invalid');
-  await page.getByLabel('Team / Club', { exact: true }).selectOption('fixture-team');
-  await page.getByLabel('Email end date', { exact: true }).fill('2099-04-18');
-  await page.getByRole('button', { name: '+ Add', exact: true }).click();
-  const row = page.getByRole('row').filter({ hasText: 'coach@example.invalid' });
-  await row.getByRole('button', { name: 'Fixture Coach', exact: true }).press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'NICA coach' });
-  await dialog.getByLabel(/Daily emails end/).fill('2099-04-19');
+  const albany = page.getByRole('list', { name: 'NICA teams' }).getByRole('listitem').filter({ hasText: 'Albany' });
+  await expect(albany).toContainText('No coach yet');
+  await expect(albany).toContainText('10 to go');
+  await page.getByRole('button', { name: 'Add coach' }).click();
+  const add = page.getByRole('dialog', { name: 'Add coach' });
+  await add.getByLabel('First name').fill('Fixture');
+  await add.getByLabel('Last name').fill('Coach');
+  await add.getByLabel('Email', { exact: true }).fill('Coach@example.invalid');
+  await add.getByLabel('Team').selectOption('fixture-team');
+  await add.getByLabel('Last day of daily emails').fill('2099-04-18');
+  await add.getByRole('button', { name: 'Add coach' }).click();
+  await expect(albany).toContainText('emails until April 18, 2099');
+  expect(coach.email).toBe('coach@example.invalid');
+
+  const edit = albany.getByRole('button', { name: 'Edit coach Fixture Coach' });
+  await edit.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Edit coach' });
+  await dialog.getByLabel('Last day of daily emails').fill('2099-04-19');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(row.getByText('2099-04-19')).toBeVisible();
-  await row.getByRole('button', { name: 'Fixture Coach', exact: true }).press('Enter');
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+  await expect(albany).toContainText('emails until April 19, 2099');
+  await edit.press('Enter');
+  await dialog.getByRole('button', { name: 'Remove coach' }).press('Enter');
   await page.getByRole('dialog', { name: 'Remove Fixture Coach?' }).getByRole('button', { name: 'Remove coach' }).press('Enter');
-  await expect(page.getByText(/No NICA coaches yet/)).toBeVisible();
+  await expect(albany).toContainText('No coach yet');
 });
 
 test('admin role and schedule filters count each confirmed volunteer once', async ({ page, backend }) => {
@@ -1044,38 +1054,6 @@ test('admin role and schedule filters count each confirmed volunteer once', asyn
   await expect(page.getByRole('button', { name: 'Send Email to 1 Recipient' })).toBeEnabled();
 });
 
-test('volunteer table headers sort from the keyboard and expose the sort state', async ({ page, backend }) => {
-  await signInFixture(page, backend, 'admin');
-  await expect(page).toHaveURL(/#\/admin$/);
-  mockAdminReads(backend);
-  const people = [
-    { ...profile, id: 'bea', first_name: 'Bea', last_name: 'Able', email: 'bea@example.invalid', signups: [], waivers: [] },
-    { ...profile, id: 'ann', first_name: 'ann', last_name: 'Baker', email: 'ann@example.invalid', signups: [], waivers: [] },
-  ];
-  backend.handle('GET', '/rest/v1/profiles', () => ({ body: people }));
-  await page.goto('/#/admin/volunteers');
-  const firstName = page.getByRole('columnheader', { name: 'First Name' });
-  const lastName = page.getByRole('columnheader', { name: 'Last Name' });
-  const rows = page.getByRole('row').filter({ hasText: '@example.invalid' });
-  await expect(lastName).toHaveAttribute('aria-sort', 'ascending');
-  await expect(firstName).not.toHaveAttribute('aria-sort');
-  await expect(rows.first()).toContainText('bea@example.invalid');
-
-  await firstName.getByRole('button').focus();
-  await page.keyboard.press('Enter');
-  await expect(firstName).toHaveAttribute('aria-sort', 'ascending');
-  await expect(lastName).not.toHaveAttribute('aria-sort');
-  // Locale-aware comparison sorts a lowercase name with its capitalized neighbors.
-  await expect(rows.first()).toContainText('ann@example.invalid');
-  await expect(page.getByRole('status').filter({ hasText: 'Sorted by First Name, ascending' })).toBeAttached();
-
-  await page.keyboard.press('Enter');
-  await expect(firstName).toHaveAttribute('aria-sort', 'descending');
-  await expect(rows.first()).toContainText('bea@example.invalid');
-  await expect(firstName.getByRole('button')).toBeFocused();
-});
-
-
 test('admin expands and collapses a role from its name button using the keyboard', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
   await expect(page).toHaveURL(/#\/admin$/);
@@ -1094,8 +1072,8 @@ test('admin expands and collapses a role from its name button using the keyboard
 });
 
 for (const [dialogName, openerName] of [
-  ['Edit User Information', 'View signups'],
-  ['Add New Volunteer', '+ Add Volunteer'],
+  ['Edit details', 'Edit details'],
+  ['Add a volunteer', 'Add volunteer'],
 ]) {
   test(`admin can keep or discard edits in ${dialogName}`, async ({ page, backend }) => {
     await signInFixture(page, backend, 'admin');
@@ -1104,6 +1082,7 @@ for (const [dialogName, openerName] of [
     backend.reply('GET', '/rest/v1/profiles', [profile]);
     backend.reply('GET', '/rest/v1/signups', []);
     await page.getByRole('link', { name: 'Users', exact: true }).click();
+    if (openerName === 'Edit details') await page.getByRole('button', { name: /^Test Volunteer/ }).click();
     const opener = page.getByRole('button', { name: openerName, exact: true });
     const form = page.getByRole('dialog', { name: dialogName });
     const phone = form.getByRole('textbox', { name: /^Phone Number/ });

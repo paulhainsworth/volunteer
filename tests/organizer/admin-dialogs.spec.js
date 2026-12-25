@@ -10,19 +10,21 @@ test('an admin edits a user and focus returns to the roster control', async ({ p
   backend.handle('PATCH', '/rest/v1/profiles', (request, url) => {
     expect(url.searchParams.get('id')).toBe(`eq.${profile.id}`);
     expect(request.postDataJSON()).toMatchObject({ first_name: 'Updated' });
+    // Access changes only through its own confirmed menu.
+    expect(request.postDataJSON()).not.toHaveProperty('role');
     rosterProfile = { ...profile, first_name: 'Updated' };
     return { body: [{ id: profile.id }] };
   });
 
   await page.getByRole('link', { name: 'Users', exact: true }).click();
-  const opener = page.getByRole('button', { name: 'View signups', exact: true });
+  await page.getByRole('button', { name: /^Test Volunteer/ }).click();
+  const opener = page.getByRole('button', { name: 'Edit details', exact: true });
   await opener.click();
-  const dialog = page.getByRole('dialog', { name: 'Edit User Information' });
-  await expect(dialog.getByLabel('Select a role to assign')).toContainText(role.name);
+  const dialog = page.getByRole('dialog', { name: 'Edit details' });
   await dialog.getByLabel('First Name').fill('Updated');
-  await dialog.getByRole('button', { name: 'Save Changes' }).click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('cell', { name: /^Updated/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Updated Volunteer/ })).toBeVisible();
   await expect(opener).toBeFocused();
   expect(backend.calls('PATCH', '/rest/v1/profiles')).toBe(1);
 });

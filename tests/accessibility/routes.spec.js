@@ -25,7 +25,8 @@ const routes = [
   { path: '/leading', account: 'volunteer', ready: 'No one is confirmed yet.' },
   { path: '/admin', account: 'admin', ready: 'Fill these first' },
   { path: '/admin/roles', account: 'admin', ready: role.name },
-  { path: '/admin/volunteers', account: 'admin', ready: profile.email },
+  { path: '/admin/volunteers', account: 'admin', ready: 'Test Volunteer' },
+  { path: '/admin/volunteers?view=nica', account: 'admin', ready: 'Daily email to coaches' },
   { path: '/admin/events', account: 'admin', ready: 'Create an event' },
   { path: '/events', account: 'admin', ready: 'Berkeley Omnium' },
   { path: '/events/:id', account: 'admin', ready: 'Waiver text' },
@@ -51,7 +52,8 @@ for (const theme of ['light', 'dark']) {
         }]);
       }
       backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
-      backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }]);
+      backend.reply('GET', '/rest/v1/nica_coaches', [{ id: 'fixture-coach', first_name: 'Dana', last_name: 'Reyes', team_club_affiliation_id: 'fixture-nica', email_end_date: '2099-04-18' }]);
+      backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'fixture-team', name: 'Fixture Club' }, { id: 'fixture-nica', name: 'Albany' }]);
       backend.reply('GET', '/rest/v1/email_digest_settings', { admin_daily_volunteer_summary_enabled: false });
       backend.reply('GET', '/rest/v1/waiver_settings', waiver);
       backend.reply('GET', '/rest/v1/events', [{
@@ -101,6 +103,11 @@ for (const theme of ['light', 'dark']) {
         await main.getByRole('region', { name: 'Day by day' }).getByRole('button').first().click();
         await main.getByRole('button', { name: 'Edit race-day meeting points' }).click();
         await expect(main.getByRole('form').first()).toBeVisible();
+      }
+      if (path === '/admin/volunteers') {
+        await main.getByRole('button', { name: /^Test Volunteer/ }).click();
+        await main.getByRole('button', { name: 'Assign a shift' }).click();
+        await expect(main.getByRole('button', { name: 'Assign shift' })).toBeVisible();
       }
 
       // Hover and theme transitions change colors briefly. Without this, contrast checks

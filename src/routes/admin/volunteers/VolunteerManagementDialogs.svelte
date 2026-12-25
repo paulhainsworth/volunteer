@@ -4,20 +4,12 @@
   import { onDestroy } from 'svelte';
   import { affiliations } from '../../../lib/stores/affiliations';
   import { activeRosterYear, volunteers } from '../../../lib/stores/volunteers';
-  import { confirmAction, confirmDiscard, notify } from '../../../lib/stores/notifications';
+  import { confirmDiscard, notify } from '../../../lib/stores/notifications';
   import { supabase } from '../../../lib/supabaseClient';
-  import { isArchivedShift } from '../../../lib/volunteerSeason';
   import { createVolunteerAsAdmin } from '../../../lib/adminVolunteerSignup';
-  import { assignVolunteerToShift, removeVolunteerFromShift } from '../../../lib/rosterWrites';
-  import {
-    formatRoleScheduleDate,
-    formatTimeRange,
-    getRoleScheduleSortTime,
-    getTodayDateInPacific,
-    isRoleScheduleInPast,
-  } from '../../../lib/utils/timeDisplay';
+  import { formatRoleScheduleDate, getTodayDateInPacific } from '../../../lib/utils/timeDisplay';
 
-  export let error;
+  let error = '';
 
   let showEditModal = false;
   let editingUser = null;
@@ -25,7 +17,6 @@
     first_name: '',
     last_name: '',
     phone: '',
-    role: 'volunteer',
     team_club_affiliation_id: '',
     emergency_contact_name: '',
     emergency_contact_phone: '',
@@ -34,10 +25,6 @@
   let initialEditForm = '';
   let saving = false;
   let availableRoles = [];
-  let userSignups = [];
-  $: userSignupGroups = groupUserSignups(userSignups, $activeRosterYear);
-  let loadingRoles = false;
-  let selectedRoleId = '';
   let showAddVolunteerModal = false;
   let addVolunteerForm = {
     email: '',
@@ -61,28 +48,13 @@
     const monthStart = `${cutoff.slice(0, 7)}-01`;
     return `event_date.gte.${cutoff},and(event_date.is.null,completion_month.gte.${monthStart}),and(event_date.is.null,completion_month.is.null)`;
   }
-  function groupUserSignups(signups, activeYear) {
-    const current = [];
-    const past = [];
-    const ordered = signups.toSorted((a, b) => getRoleScheduleSortTime(a.role) - getRoleScheduleSortTime(b.role));
-    for (const signup of ordered) {
-      const group = isArchivedShift(signup.role, activeYear) || isRoleScheduleInPast(signup.role) ? past : current;
-      group.push(signup);
-    }
-    return [
-      { label: 'Current Signups', signups: current },
-      { label: 'Past Signups', signups: past.reverse() }
-    ];
-  }
 
-
-  export async function openEditModal(user) {
+  export function openEditModal(user) {
     editingUser = user;
     editForm = {
       first_name: user.first_name || '',
       last_name: user.last_name || '',
       phone: user.phone || '',
-      role: user.role,
       team_club_affiliation_id: user.team_club_affiliation_id || '',
       emergency_contact_name: user.emergency_contact_name || '',
       emergency_contact_phone: user.emergency_contact_phone || '',
@@ -91,70 +63,11 @@
     initialEditForm = JSON.stringify(editForm);
     showEditModal = true;
     error = '';
-
-    // Load available roles and user's current signups
-    await loadRolesAndSignups(user.id);
-  }
-
-  async function loadRolesAndSignups(userId) {
-    loadingRoles = true;
-
-    try {
-      // Fetch all upcoming roles; count only confirmed signups
-      const { data: rolesData, error: rolesError } = await supabase
-        .from('volunteer_roles')
-        .select('*')
-        .eq('event_id', BERKELEY_OMNIUM_EVENT_ID)
-        .or(upcomingVolunteerRolesOrFilter())
-        .order('event_date', { ascending: true, nullsFirst: false })
-        .order('completion_month', { ascending: true, nullsFirst: false })
-        .order('start_time', { ascending: true, nullsFirst: false });
-
-      if (rolesError) throw rolesError;
-
-      const roleIds = (rolesData || []).map((r) => r.id);
-      let confirmedCountByRole = {};
-      if (roleIds.length > 0) {
-        const { data: signupRows } = await supabase
-          .from('signups')
-          .select('role_id')
-          .eq('status', 'confirmed')
-          .in('role_id', roleIds);
-        confirmedCountByRole = (signupRows || []).reduce((acc, row) => {
-          acc[row.role_id] = (acc[row.role_id] || 0) + 1;
-          return acc;
-        }, {});
-      }
-      const rolesWithCounts = (rolesData || []).map(role => ({
-        ...role,
-        positions_filled: confirmedCountByRole[role.id] ?? 0
-      }));
-
-      // Fetch the user's confirmed signup history
-      const { data: signupsData, error: signupsError } = await supabase
-        .from('signups')
-        .select(`
-          *,
-          role:volunteer_roles!role_id(*)
-        `)
-        .eq('volunteer_id', userId)
-        .eq('status', 'confirmed');
-
-      if (signupsError) throw signupsError;
-
-      availableRoles = rolesWithCounts;
-      userSignups = signupsData || [];
-    } catch (err) {
-      console.error('Error loading roles:', err);
-      error = 'Failed to load roles: ' + err.message;
-    } finally {
-      loadingRoles = false;
-    }
   }
 
   async function dismissEditModal() {
     if (saving) return;
-    const hasEdits = JSON.stringify(editForm) !== initialEditForm || !!selectedRoleId;
+    const hasEdits = JSON.stringify(editForm) !== initialEditForm;
     if (!hasEdits || await confirmDiscard()) closeEditModal();
   }
 
@@ -162,64 +75,6 @@
     showEditModal = false;
     editingUser = null;
     error = '';
-    availableRoles = [];
-    userSignups = [];
-    selectedRoleId = '';
-  }
-
-  async function assignSelectedRole() {
-    if (!editingUser || !selectedRoleId) return;
-
-    await signUpUserForRole(selectedRoleId);
-    selectedRoleId = ''; // Reset selection after assignment
-  }
-
-  async function signUpUserForRole(roleId) {
-    if (!editingUser) return;
-
-    try {
-      await assignVolunteerToShift({ volunteerId: editingUser.id, roleId, phone: editingUser.phone });
-
-      // Refresh signups
-      await loadRolesAndSignups(editingUser.id);
-
-      // Show success message briefly
-      const successMsg = error;
-      error = '✅ User signed up successfully!';
-      setTimeout(() => {
-        if (error === '✅ User signed up successfully!') {
-          error = successMsg || '';
-        }
-      }, 3000);
-    } catch (err) {
-      console.error('Signup error:', err);
-      error = 'Failed to sign up user: ' + err.message;
-    }
-  }
-
-  async function removeUserSignup(signupId) {
-    const confirmed = await confirmAction({ title: 'Remove this signup?', confirmLabel: 'Remove signup' });
-    if (!confirmed) return;
-
-    try {
-      await removeVolunteerFromShift(signupId);
-
-      // Refresh signups and volunteer list
-      await loadRolesAndSignups(editingUser.id);
-      await volunteers.fetchVolunteers({ includeEmergencyContacts: true });
-
-      // Show success message briefly
-      const successMsg = error;
-      error = '✅ Signup removed successfully!';
-      setTimeout(() => {
-        if (error === '✅ Signup removed successfully!') {
-          error = successMsg || '';
-        }
-      }, 3000);
-    } catch (err) {
-      console.error('Remove signup error:', err);
-      error = 'Failed to remove signup: ' + err.message;
-    }
   }
 
   async function saveUserChanges() {
@@ -240,7 +95,6 @@
           first_name: editForm.first_name.trim(),
           last_name: editForm.last_name.trim(),
           phone: editForm.phone.trim() || null,
-          role: editForm.role,
           team_club_affiliation_id: editForm.team_club_affiliation_id?.trim() || null,
           emergency_contact_name: editForm.emergency_contact_name.trim() || null,
           emergency_contact_phone: editForm.emergency_contact_phone.trim() || null,
@@ -258,16 +112,14 @@
         throw new Error('No rows updated - check permissions');
       }
 
-      console.log('User updated successfully:', updateData);
-
       // Refresh volunteer list
       await volunteers.fetchVolunteers({ includeEmergencyContacts: true });
 
       closeEditModal();
-      notify('User information updated.');
+      notify('Details saved.');
     } catch (err) {
       console.error('Save user error:', err);
-      error = 'Failed to update user: ' + err.message;
+      error = 'Could not save the details: ' + err.message;
     } finally {
       saving = false;
     }
@@ -486,7 +338,7 @@
     </button>
 
     <div class="modal-header">
-      <h2 id="edit-user-title">Edit User Information</h2>
+      <h2 id="edit-user-title">Edit details</h2>
       <p class="modal-subtitle">{editingUser.email}</p>
     </div>
 
@@ -528,19 +380,6 @@
           placeholder="(555) 123-4567"
           disabled={saving}
         />
-      </div>
-
-      <div class="form-group">
-        <label for="edit-role">Role *</label>
-        <select
-          id="edit-role"
-          bind:value={editForm.role}
-          disabled={saving}
-        >
-          <option value="volunteer">👤 Volunteer</option>
-          <option value="volunteer_leader">⭐ Volunteer Leader</option>
-          <option value="admin">👑 Admin</option>
-        </select>
       </div>
 
       <div class="form-group">
@@ -595,80 +434,6 @@
           />
         </div>
       </div>
-
-      <div class="section-header">
-        <h3>Volunteer Signups</h3>
-      </div>
-
-      {#if loadingRoles}
-        <div class="loading-signups">Loading roles...</div>
-      {:else}
-        {#each userSignupGroups as group (group.label)}
-          {#if group.signups.length > 0}
-            <div class="signups-section">
-              <h4>{group.label} ({group.signups.length})</h4>
-              <div class="signups-list-modal">
-                {#each group.signups as signup (signup.id)}
-                  <div class="signup-item-modal">
-                    <div class="signup-info">
-                      <strong>{signup.role?.name || 'Shift unavailable'}</strong>
-                      {#if signup.role}
-                        <span class="signup-meta">
-                          {formatRoleScheduleDate(signup.role, 'long')} · {formatTimeRange(signup.role)}
-                        </span>
-                      {/if}
-                    </div>
-                    <button
-                      class="btn btn-xs btn-danger"
-                      on:click={() => removeUserSignup(signup.id)}
-                      title="Remove signup"
-                    >
-                      ✕ Remove
-                    </button>
-                  </div>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        {/each}
-        {#if userSignups.length === 0}
-          <p class="no-signups">No confirmed signups</p>
-        {/if}
-
-        <!-- Assign to Role -->
-        <div class="assign-section">
-          <h4>Assign to New Role</h4>
-          {#if availableRoles.filter(r => !userSignups.some(s => s.role_id === r.id)).length > 0}
-            <div class="role-selector">
-              <div class="form-group" style="margin-bottom: 0;">
-                <label for="role-select">Select a role to assign</label>
-                <select
-                  id="role-select"
-                  bind:value={selectedRoleId}
-                  disabled={saving}
-                >
-                  <option value="">-- Select a role --</option>
-                  {#each availableRoles.filter(r => !userSignups.some(s => s.role_id === r.id)) as role (role.id)}
-                    {@const isFull = (role.positions_filled || 0) >= role.positions_total}
-                    <option value={role.id} disabled={isFull}>
-                      {role.name} ({role.positions_filled || 0}/{role.positions_total} filled) - {formatRoleScheduleDate(role, 'short').replace(/^[A-Za-z]+, /, '')}
-                    </option>
-                  {/each}
-                </select>
-              </div>
-              <button
-                class="btn btn-primary btn-add-role"
-                on:click={assignSelectedRole}
-                disabled={!selectedRoleId || saving}
-              >
-                + Add to Role
-              </button>
-            </div>
-          {:else}
-            <p class="no-roles">No available roles to assign (user is signed up for all upcoming roles or no roles exist)</p>
-          {/if}
-        </div>
-      {/if}
     </div>
 
     <div class="modal-actions">
@@ -687,7 +452,7 @@
         on:click={saveUserChanges}
         disabled={saving}
       >
-        {saving ? 'Saving...' : 'Save Changes'}
+        {saving ? 'Saving...' : 'Save changes'}
       </button>
     </div>
   </dialog>
@@ -700,8 +465,8 @@
     </button>
 
     <div class="modal-header">
-      <h2 id="add-volunteer-title">Add New Volunteer</h2>
-      <p class="modal-subtitle">Create a new volunteer user and optionally assign them to a role</p>
+      <h2 id="add-volunteer-title">Add a volunteer</h2>
+      <p class="modal-subtitle">They get an email with a link to sign in.</p>
     </div>
 
     <div class="modal-body">
@@ -745,7 +510,6 @@
           placeholder="email@example.com"
           disabled={addingVolunteer}
         />
-        <small>An invitation email will be sent to this address</small>
       </div>
 
       {#if addVolunteerSuggestionLoading}
@@ -832,7 +596,7 @@
         on:click={createVolunteer}
         disabled={addingVolunteer}
       >
-        {addingVolunteer ? 'Creating...' : 'Create Volunteer'}
+        {addingVolunteer ? 'Adding…' : 'Add volunteer'}
       </button>
     </div>
   </dialog>
@@ -848,17 +612,6 @@
     border: 1px solid var(--danger-border);
   }
 
-
-  .btn-xs {
-    padding: 0.25rem 0.5rem;
-    font-size: 0.8rem;
-  }
-
-  .signups-section h4 {
-    margin: 0 0 0.75rem 0;
-    font-size: 1rem;
-    color: var(--text-muted);
-  }
 
   .btn {
     padding: 0.75rem 1.5rem;
@@ -1086,7 +839,6 @@
 
     .modal-content {
       max-height: 95vh;
-      margin: 0.5rem;
     }
 
     .modal-actions {
@@ -1094,96 +846,6 @@
     }
 
     .modal-actions .btn {
-      width: 100%;
-    }
-  }
-
-  .loading-signups,
-  .no-signups,
-  .no-roles {
-    padding: 1rem;
-    text-align: center;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-
-  .signups-section h4,
-  .assign-section h4 {
-    margin: 0 0 1rem 0;
-    font-size: 0.95rem;
-    color: var(--text-muted);
-    font-weight: 600;
-  }
-
-  .signups-list-modal {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .signup-item-modal {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0.75rem;
-    background: var(--bg-secondary);
-    border-radius: 8px;
-    gap: 1rem;
-  }
-
-  .signup-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .signup-info strong {
-    color: var(--text-primary);
-    font-size: 0.95rem;
-  }
-
-  .signup-meta {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .assign-section {
-    margin-top: 1rem;
-  }
-
-  .role-selector {
-    display: flex;
-    gap: 1rem;
-    align-items: flex-end;
-  }
-
-  .role-selector .form-group {
-    flex: 1;
-  }
-
-  .btn-add-role {
-    white-space: nowrap;
-    padding: 0.75rem 1.5rem;
-    height: fit-content;
-  }
-
-  .role-selector select {
-    font-size: 0.95rem;
-  }
-
-  .role-selector select option:disabled {
-    color: var(--danger-color);
-    font-style: italic;
-  }
-
-  @media (max-width: 768px) {
-    .role-selector {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .btn-add-role {
       width: 100%;
     }
   }
