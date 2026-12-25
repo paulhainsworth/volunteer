@@ -103,9 +103,13 @@ export const test = base.extend({
       ['GET /rest/v1/volunteer_season', () => ({ body: [{ active_year: null }] })],
       // The navigation shows My Events to people who own an event.
       ['GET /rest/v1/event_owners', () => ({ body: [] })],
+      // It shows Leading to people who lead a club event's team (its shift check reads volunteer_roles).
+      ['GET /rest/v1/volunteer_leader_domains', () => ({ body: [] })],
       // An empty table means the site shows its default race-day meeting points.
       ['GET /rest/v1/race_meeting_points', () => ({ body: [] })],
     ]);
+    // A test's own defaults (handleDefault) may replace these shared ones.
+    const sharedDefaults = new Set(handlers.keys());
     const requests = [];
     const unexpected = [];
     const browserOrigin = new URL(baseURL).origin;
@@ -126,14 +130,18 @@ export const test = base.extend({
     });
     await use({
       reply(method, path, body, status = 200) {
+        sharedDefaults.delete(`${method} ${path}`);
         handlers.set(`${method} ${path}`, () => ({ body, status }));
       },
       handle(method, path, handler) {
+        sharedDefaults.delete(`${method} ${path}`);
         handlers.set(`${method} ${path}`, handler);
       },
       handleDefault(method, path, handler) {
         const key = `${method} ${path}`;
-        if (!handlers.has(key)) handlers.set(key, handler);
+        if (handlers.has(key) && !sharedDefaults.has(key)) return;
+        sharedDefaults.delete(key);
+        handlers.set(key, handler);
       },
       calls(method, path) {
         return requests.filter((key) => key === `${method} ${path}`).length;
@@ -188,6 +196,9 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   backend.handleDefault('POST', '/rest/v1/rpc/get_my_team_volunteer_count', () => ({ body: [] }));
   if (role === 'volunteer_leader') {
     backend.handleDefault('GET', '/rest/v1/team_club_affiliations', () => ({ body: [] }));
+  }
+  // The menu asks whether a non-admin leads another club's team (and My Roles lists a leader's teams).
+  if (role !== 'admin') {
     backend.handleDefault('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
       expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);
       return { body: [] };

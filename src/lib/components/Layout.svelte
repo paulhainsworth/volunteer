@@ -3,6 +3,7 @@
   import { auth } from '../stores/auth';
   import { supabase } from '../supabaseClient';
   import { siteEvent } from '../siteEvent';
+  import { BERKELEY_OMNIUM_EVENT_ID } from '../events';
   import { theme } from '../stores/theme';
   import { location, push } from 'svelte-spa-router';
   import { onMount, tick } from 'svelte';
@@ -10,18 +11,34 @@
   const currentYear = new Date().getFullYear();
 
   // Event owners get a My Events link. Administrators reach every event from Events instead.
+  // Leaders of another club's shifts or teams get a Leading link.
   let ownsEvents = false;
+  let leadsClubShifts = false;
   let ownershipCheckedFor = null;
-  $: checkOwnership($auth.user && !$auth.isAdmin ? $auth.user.id : null);
+  // On a club's own site, wait for its event so the Leading check covers only that event.
+  $: siteKey = $siteEvent.isOmnium ? 'omnium' : $siteEvent.id;
+  $: checkOwnership($auth.user && !$auth.isAdmin && siteKey ? `${$auth.user.id}|${siteKey}` : null);
 
-  async function checkOwnership(userId) {
-    if (userId === ownershipCheckedFor) return;
-    ownershipCheckedFor = userId;
+  async function checkOwnership(key) {
+    if (key === ownershipCheckedFor) return;
+    ownershipCheckedFor = key;
+    const userId = key?.split('|')[0];
     ownsEvents = false;
+    leadsClubShifts = false;
     if (!userId) return;
-    const { data } = await supabase.from('event_owners').select('event_id').eq('profile_id', userId).limit(1);
-    if (ownershipCheckedFor !== userId) return;
-    ownsEvents = (data?.length ?? 0) > 0;
+    const leads = (table) => {
+      let query = supabase.from(table).select('id').eq('leader_id', userId).neq('event_id', BERKELEY_OMNIUM_EVENT_ID);
+      if (!$siteEvent.isOmnium) query = query.eq('event_id', $siteEvent.id);
+      return query.limit(1);
+    };
+    const [owned, shifts, teams] = await Promise.all([
+      supabase.from('event_owners').select('event_id').eq('profile_id', userId).limit(1),
+      leads('volunteer_roles'),
+      leads('volunteer_leader_domains'),
+    ]);
+    if (ownershipCheckedFor !== key) return;
+    ownsEvents = (owned.data?.length ?? 0) > 0;
+    leadsClubShifts = (shifts.data?.length ?? 0) + (teams.data?.length ?? 0) > 0;
     await tick();
     fitNav();
   }
@@ -156,6 +173,9 @@
             {#if ownsEvents || $auth.isAdmin}
               <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
             {/if}
+            {#if leadsClubShifts}
+              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
+            {/if}
           {:else if $auth.isAdmin}
             <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
             <a href={navHref('/admin/roles')} class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
@@ -169,12 +189,18 @@
             {#if ownsEvents}
               <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
             {/if}
+            {#if leadsClubShifts}
+              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
+            {/if}
             <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
             <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
             <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {:else}
             {#if ownsEvents}
               <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+            {/if}
+            {#if leadsClubShifts}
+              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
             {/if}
             <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
             <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>

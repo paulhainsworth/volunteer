@@ -80,6 +80,7 @@
     '/admin/events': load(() => import('./routes/admin/Events.svelte')),
     '/events': load(() => import('./routes/events/MyEvents.svelte')),
     '/events/:id': load(() => import('./routes/events/ManageEvent.svelte')),
+    '/leading': load(() => import('./routes/events/Leading.svelte')),
     '/admin/communications': load(() => import('./routes/admin/Communications.svelte')),
     '/admin/communications/website-messages': load(() => import('./routes/admin/WebsiteMessages.svelte')),
     '/board': load(() => import('./routes/Board.svelte')),
@@ -106,6 +107,7 @@
     '/leader': omniumRoutes['/leader'],
     '/events': omniumRoutes['/events'],
     '/events/:id': omniumRoutes['/events/:id'],
+    '/leading': omniumRoutes['/leading'],
     '*': eventShiftList,
   };
   // Whether this is Berkeley Omnium's site is fixed by the address, so the route table never changes.
