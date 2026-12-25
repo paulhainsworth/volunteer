@@ -648,6 +648,25 @@ test('the privacy notice opens from its own address and names who sees volunteer
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
+test('the kids page, which has no navigation bar, loads without a script error', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', []);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto('/#/kids');
+  await expect(page.getByRole('heading', { name: 'Free Kids Skills Clinic and Race' })).toBeVisible();
+  await expect(page.locator('.nav-container')).toHaveCount(0);
+  // The bar appears on the next page and still hides its title when the links leave no room.
+  await page.evaluate(() => { window.location.hash = '/volunteer'; });
+  const title = page.locator('.nav-title');
+  await expect(title).toBeVisible();
+  await expect(title).not.toHaveClass(/visually-hidden/);
+  await page.locator('.nav-menu').evaluate((menu) => { menu.style.minWidth = '1100px'; });
+  await page.setViewportSize({ width: 1190, height: 800 });
+  await expect(title).toHaveClass(/visually-hidden/);
+  expect(errors).toEqual([]);
+});
+
 test('kids and board pages keep their own canonical URL', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', []);
   await page.goto('/kids.html');
