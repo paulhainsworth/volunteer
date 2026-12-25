@@ -1,4 +1,5 @@
 <script>
+  import AdminNav from './AdminNav.svelte';
   import AnalyticsPreferences from './AnalyticsPreferences.svelte';
   import { auth } from '../stores/auth';
   import { supabase } from '../supabaseClient';
@@ -47,6 +48,11 @@
   $: isKidsLanding = $siteEvent.isOmnium && $location === '/kids';
   $: themeLabel = $theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
+  // Administrators have too many links for the bar, so they get a sidebar on Berkeley Omnium's site.
+  $: hasSidebar = $siteEvent.isOmnium && Boolean($auth.user) && $auth.isAdmin && !isKidsLanding;
+  let sidebarOpen = false;
+  $: if (!hasSidebar) sidebarOpen = false;
+
   let showMobileMenu = false;
   let mobileMenuButton;
   let navContainer;
@@ -79,8 +85,8 @@
     return { destroy: () => observer.disconnect() };
   }
 
-  // Admins, leaders and volunteers see different links, so refit when the account changes.
-  $: $auth.user, $auth.isAdmin, $auth.profile?.role, tick().then(fitNav);
+  // Leaders and volunteers see different links, so refit when the account changes.
+  $: $auth.user, $auth.profile?.role, tick().then(fitNav);
   let signingOut = false;
 
   async function handleSignOut(event) {
@@ -137,9 +143,11 @@
 
 <svelte:window on:keydown={handleMenuKeydown} on:hashchange={handleNavClick} />
 
-<div class="app-layout" class:kids-landing={isKidsLanding}>
-  <a class="skip-link" href="#main-content" on:click={skipToContent}>Skip to main content</a>
-  {#if !isKidsLanding}
+<div class="app-layout" class:kids-landing={isKidsLanding} class:with-sidebar={hasSidebar}>
+  <a class="skip-link" href="#main-content" inert={sidebarOpen} on:click={skipToContent}>Skip to main content</a>
+  {#if hasSidebar}
+    <AdminNav {navHref} {signingOut} onSignOut={handleSignOut} bind:open={sidebarOpen} />
+  {:else if !isKidsLanding}
   <nav class="navbar" aria-label="Main">
     <div class="nav-container" bind:this={navContainer} use:refitOnResize>
       <a href={navHref('/')} class="nav-brand-link">
@@ -176,14 +184,6 @@
             {#if $clubAccess.leadsClubShifts}
               <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
             {/if}
-          {:else if $auth.isAdmin}
-            <a href={navHref('/admin')} class="nav-link" aria-current={$location === '/admin' ? 'page' : undefined} on:click={handleNavClick}>Dashboard</a>
-            <a href={navHref('/admin/roles')} class="nav-link" aria-current={$location === '/admin/roles' ? 'page' : undefined} on:click={handleNavClick}>Roles</a>
-            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
-            <a href={navHref('/admin/volunteers')} class="nav-link" aria-current={$location === '/admin/volunteers' ? 'page' : undefined} on:click={handleNavClick}>Users</a>
-            <a href={navHref('/admin/events')} class="nav-link" aria-current={$location === '/admin/events' ? 'page' : undefined} on:click={handleNavClick}>Events</a>
-            <a href={navHref('/admin/communications')} class="nav-link" aria-current={$location === '/admin/communications' ? 'page' : undefined} on:click={handleNavClick}>Communications</a>
-            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
           {:else if $auth.profile?.role === 'volunteer_leader'}
             {#if $clubAccess.ownsEvents}
               <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
@@ -204,10 +204,7 @@
             <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
             <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
           {/if}
-          <!-- The administrator menu has no room for another link at 1141px; the footer has Help for everyone. -->
-          {#if !($siteEvent.isOmnium && $auth.isAdmin)}
-            <a href={navHref('/help')} class="nav-link" aria-current={$location === '/help' ? 'page' : undefined} on:click={handleNavClick}>Help</a>
-          {/if}
+          <a href={navHref('/help')} class="nav-link" aria-current={$location === '/help' ? 'page' : undefined} on:click={handleNavClick}>Help</a>
           
           <button class="theme-toggle" on:click={() => theme.toggle()} aria-label={themeLabel} aria-pressed={$theme === 'dark'} title={themeLabel}>
             {#if $theme === 'light'}
@@ -242,29 +239,31 @@
   </nav>
   {/if}
 
-  <main id="main-content" class="main-content" class:main-content--kids={isKidsLanding} tabindex="-1">
-    <slot />
-  </main>
+  <div class="page" inert={sidebarOpen}>
+    <main id="main-content" class="main-content" class:main-content--kids={isKidsLanding} tabindex="-1">
+      <slot />
+    </main>
 
-  <footer class="footer" hidden={isKidsLanding}>
-    {#if $siteEvent.isOmnium}
-      <nav class="footer-links" aria-label="More from the club">
-        <a href="/kids">Kids skills clinic and race</a>
-        <a href="/board">Board of Directors</a>
-        <a href="/for-clubs">For event organizers</a>
-        {#if $auth.user}<a href={navHref('/help')}>Help</a>{/if}
-        <a href="/privacy">Privacy</a>
-      </nav>
-      <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
-    {:else}
-      <nav class="footer-links" aria-label="About this site">
-        {#if $auth.user}<a href={navHref('/help')}>Help</a>{/if}
-        <a href="/privacy">Privacy</a>
-      </nav>
-      <p>{$siteEvent.name}</p>
-    {/if}
-    <AnalyticsPreferences />
-  </footer>
+    <footer class="footer" hidden={isKidsLanding}>
+      {#if $siteEvent.isOmnium}
+        <nav class="footer-links" aria-label="More from the club">
+          <a href="/kids">Kids skills clinic and race</a>
+          <a href="/board">Board of Directors</a>
+          <a href="/for-clubs">For event organizers</a>
+          {#if $auth.user}<a href={navHref('/help')}>Help</a>{/if}
+          <a href="/privacy">Privacy</a>
+        </nav>
+        <p>&copy; {currentYear} Berkeley Bicycle Club. All rights reserved.</p>
+      {:else}
+        <nav class="footer-links" aria-label="About this site">
+          {#if $auth.user}<a href={navHref('/help')}>Help</a>{/if}
+          <a href="/privacy">Privacy</a>
+        </nav>
+        <p>{$siteEvent.name}</p>
+      {/if}
+      <AnalyticsPreferences />
+    </footer>
+  </div>
 </div>
 
 <style>
@@ -274,6 +273,27 @@
     display: flex;
     flex-direction: column;
     position: relative;
+  }
+
+  .page {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .with-sidebar {
+    flex-direction: row;
+  }
+
+  .with-sidebar .page {
+    flex: 1;
+  }
+
+  @media (max-width: 1140px) {
+    .with-sidebar {
+      flex-direction: column;
+    }
   }
 
   .skip-link {
@@ -312,7 +332,7 @@
   }
 
   .nav-container {
-    /* Wider than page content so the admin links fit beside the logo and title. */
+    /* Wider than page content so the links fit beside the logo and title. */
     max-width: 1440px;
     margin: 0 auto;
     padding: 0 1rem;

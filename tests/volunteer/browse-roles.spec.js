@@ -867,7 +867,7 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
     await expect(page).toHaveURL(signInLanding[staffRole]);
     backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
     backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
-    await page.locator('.nav-brand-link').click();
+    await page.getByRole('link', { name: 'Berkeley Bicycle Club Omnium Volunteer Hub' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
     await page.getByRole('button', { name: 'Sign Up', exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
