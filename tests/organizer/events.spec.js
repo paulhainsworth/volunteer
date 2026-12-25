@@ -2,6 +2,9 @@ import { test, expect, signInFixture } from '../helpers/browser.js';
 
 const omnium = { id: 'b0000000-0000-4000-8000-000000000001', slug: 'berkeley-omnium', name: 'Berkeley Omnium', status: 'live', event_owners: [] };
 
+// The confirmation can share the page with "Loading events…" while the list refreshes.
+const notice = (page) => page.getByRole('status').filter({ hasNotText: 'Loading events…' });
+
 test('an administrator creates a draft event from the template, adds an owner with an invitation, and removes them', async ({ page, backend }) => {
   const club = { id: '00000000-0000-4000-8000-0000000000e1', slug: 'club-crit-2027', name: 'Club Crit 2027', status: 'draft', event_owners: [] };
   let events = [omnium];
@@ -42,7 +45,7 @@ test('an administrator creates a draft event from the template, adds an owner wi
   await page.getByLabel('Event name').fill('Club Crit 2027');
   await expect(page.getByLabel('Short name')).toHaveValue('club-crit-2027');
   await page.getByRole('button', { name: 'Create draft event' }).click();
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(notice(page)).toHaveText(
     'Club Crit 2027 was created as a draft. Berkeley Omnium’s 89 shifts and 24 teams were copied into it, with no leaders yet.');
 
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Club Crit 2027' }) });
@@ -54,12 +57,12 @@ test('an administrator creates a draft event from the template, adds an owner wi
   await card.getByLabel('Email', { exact: true }).fill('olive@example.invalid');
   await card.getByLabel('Email them an invitation now').check();
   await card.getByRole('button', { name: 'Add owner' }).click();
-  await expect(page.getByRole('status')).toHaveText('Olive Owner now owns Club Crit 2027. An invitation email is on its way.');
+  await expect(notice(page)).toHaveText('Olive Owner now owns Club Crit 2027. An invitation email is on its way.');
   await expect(card.getByText('olive@example.invalid', { exact: false })).toBeVisible();
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(1);
 
   await card.getByRole('button', { name: 'Remove Olive Owner' }).click();
-  await expect(page.getByRole('status')).toHaveText('Olive Owner no longer owns Club Crit 2027.');
+  await expect(notice(page)).toHaveText('Olive Owner no longer owns Club Crit 2027.');
   await expect(card.getByText('No owners yet.')).toBeVisible();
 });
 
@@ -77,7 +80,7 @@ test('adding an owner without the invitation sends no email, and a taken short n
   await card.getByLabel('Last name').fill('Owner');
   await card.getByLabel('Email', { exact: true }).fill('quinn@example.invalid');
   await card.getByRole('button', { name: 'Add owner' }).click();
-  await expect(page.getByRole('status')).toHaveText('Quinn Owner now owns Quiet Race.');
+  await expect(notice(page)).toHaveText('Quinn Owner now owns Quiet Race.');
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(0);
 
   await page.getByLabel('Event name').fill('Berkeley Omnium');
@@ -107,10 +110,10 @@ test('an empty draft can be copied from the template later, and a failed copy sa
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Blank Race' }) });
   await expect(card.getByText('0 shifts · 0 teams')).toBeVisible();
   await card.getByRole('button', { name: 'Copy Berkeley Omnium’s shifts and teams' }).click();
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(notice(page)).toHaveText(
     'Berkeley Omnium’s shifts and teams could not be copied into Blank Race; use the copy button on the event to try again.');
   await card.getByRole('button', { name: 'Copy Berkeley Omnium’s shifts and teams' }).click();
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(notice(page)).toHaveText(
     'Berkeley Omnium’s 89 shifts and 24 teams were copied into Blank Race, with no leaders yet.');
   await expect(card.getByText('89 shifts · 24 teams')).toBeVisible();
   await expect(card.getByRole('button', { name: /Copy Berkeley Omnium/ })).toHaveCount(0);
