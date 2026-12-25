@@ -3,7 +3,7 @@ import { expect, test } from '../helpers/browser.js';
 
 const site = 'https://volunteer.berkeleyomnium.com';
 const pages = [
-  { path: '/for-clubs', heading: 'Run your event’s volunteer sign-up on our hub', title: 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium', text: 'There’s no texting, QR check-in or hours tracking.', link: '/bike-race-volunteers' },
+  { path: '/for-clubs', heading: 'Run your event’s volunteer sign-up on our hub', title: 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium', text: 'It’s free for other clubs.', link: '/bike-race-volunteers' },
   { path: '/bike-race-volunteers', heading: 'How many volunteers does a bike race need?', title: 'How Many Volunteers Does a Bike Race Need? Our 2027 Plan', text: '290 volunteer spots across 89 shifts', link: '/for-clubs' },
 ];
 
