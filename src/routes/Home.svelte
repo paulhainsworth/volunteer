@@ -69,7 +69,7 @@
       {#if !$auth.user}
         <details class="how-it-works">
           <summary>How signing up works</summary>
-          <p>Pick a shift, fill in your details, and open the link we email you. Then sign the waiver to get your spot. If you’re under 18, a parent or guardian signs it.</p>
+          <p>Pick a shift, fill in your details and an emergency contact, and open the link we email you. Then sign the waiver to get your spot. If you’re under 18, a parent or guardian signs it.</p>
         </details>
       {/if}
       <a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a>
