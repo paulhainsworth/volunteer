@@ -190,7 +190,7 @@ test('leader sees why a role could not be added', async ({ page, backend }) => {
   await page.getByRole('button', { name: `Add or remove shifts on ${myTeam.name}` }).click();
   const dialog = page.getByRole('dialog', { name: `Shifts on ${myTeam.name}` });
   await dialog.getByRole('button', { name: `Add ${role.name}` }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('This role is no longer available to add.');
+  await expect(dialog.getByRole('alert')).toHaveText('This shift is no longer available to add.');
   await expect(dialog.getByRole('button', { name: `Add ${role.name}` })).toBeFocused();
   await expect(dialog.getByRole('heading', { name: 'On this team (0)' })).toBeVisible();
 });

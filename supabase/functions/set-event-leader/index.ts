@@ -67,7 +67,7 @@ serve(async (req) => {
       return reply(400, { error: 'Choose a shift or team and enter one email address.' })
     }
     if (eventId === BERKELEY_OMNIUM_EVENT_ID) {
-      return reply(400, { error: 'Choose Berkeley Omnium’s leaders under Roles and Domains.' })
+      return reply(400, { error: 'Choose Berkeley Omnium’s leaders under Shifts.' })
     }
 
     const { data: profile } = await admin.from('profiles').select('role').eq('id', caller.id).maybeSingle()

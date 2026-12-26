@@ -127,7 +127,7 @@ serve(async (req) => {
 
       if (roleError || !roleRow) {
         return new Response(
-          JSON.stringify({ error: 'Role not found' }),
+          JSON.stringify({ error: 'Shift not found' }),
           { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         )
       }
@@ -287,13 +287,14 @@ serve(async (req) => {
             .eq('id', existingSignup.id)
           if (reactivationError) {
             return new Response(
-              JSON.stringify({ error: reactivationError.message }),
+              // The database still calls a shift a role.
+              JSON.stringify({ error: reactivationError.message.replace('This role is', 'This shift is') }),
               { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             )
           }
         } else {
           return new Response(
-            JSON.stringify({ error: 'This volunteer is already signed up for this role.' }),
+            JSON.stringify({ error: 'This volunteer is already signed up for this shift.' }),
             { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           )
         }
@@ -335,7 +336,7 @@ serve(async (req) => {
           .select('positions_total')
         const totalPositions = (totalPositionsRows ?? []).reduce((sum, r) => sum + (Number(r.positions_total) || 0), 0)
         const roleFilled = `${roleSignups ?? 0}/${rolePositionsTotal || 1} of ${roleName} filled`
-        const allFilled = `${totalSignups ?? 0}/${totalPositions || 1} of all volunteer roles filled!`
+        const allFilled = `${totalSignups ?? 0}/${totalPositions || 1} volunteer spots filled!`
         const text = `:raising_hand: New volunteer signup: *${volunteerName}* (${email}) signed up for *${roleName}*.\n\n${roleFilled}\n${allFilled}`
         const slackRes = await fetch('https://slack.com/api/chat.postMessage', {
           signal: AbortSignal.timeout(5000),

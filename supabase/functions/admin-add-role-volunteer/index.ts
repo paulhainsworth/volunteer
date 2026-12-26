@@ -94,7 +94,7 @@ serve(async (req) => {
       .single()
 
     if (roleError || !roleRow) {
-      return jsonResponse({ error: 'Role not found' }, 404)
+      return jsonResponse({ error: 'Shift not found' }, 404)
     }
 
     let volunteerProfile:
@@ -232,7 +232,7 @@ serve(async (req) => {
       .eq('status', 'confirmed')
 
     if (countError) {
-      return jsonResponse({ error: 'Failed to check role capacity' }, 500)
+      return jsonResponse({ error: 'Failed to check open spots' }, 500)
     }
 
     const { data: existingSignup, error: existingSignupError } = await supabaseAdmin
@@ -247,11 +247,11 @@ serve(async (req) => {
     }
 
     if (existingSignup?.status === 'confirmed') {
-      return jsonResponse({ error: 'This volunteer is already signed up for this role' }, 409)
+      return jsonResponse({ error: 'This volunteer is already signed up for this shift' }, 409)
     }
 
     if ((confirmedSignupCount || 0) >= Number(roleRow.positions_total || 0)) {
-      return jsonResponse({ error: 'This role is already full' }, 409)
+      return jsonResponse({ error: 'This shift is already full' }, 409)
     }
 
     let signupId = existingSignup?.id ?? null

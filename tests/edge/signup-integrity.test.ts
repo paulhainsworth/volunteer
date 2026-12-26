@@ -42,6 +42,16 @@ Deno.test('legacy signup confirms through the authenticated database operation',
   equal((await signup(authenticatedRequest())).status, 200);
 });
 
+Deno.test('a full shift is called a shift, whatever the database calls it', async () => {
+  setClient(() => ({
+    auth: { getUser: () => ({ data: { user }, error: null }) },
+    rpc: () => ({ error: { message: 'This role is already full' } }),
+  }));
+  const result = await signup(authenticatedRequest());
+  equal(result.status, 409);
+  equal((await result.json()).error, 'This shift is already full');
+});
+
 Deno.test('legacy signup reports a rejected database write as failure', async () => {
   setClient(() => ({
     auth: { getUser: () => ({ data: { user }, error: null }) },

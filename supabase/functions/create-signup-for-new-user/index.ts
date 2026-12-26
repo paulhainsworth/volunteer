@@ -29,12 +29,13 @@ serve(async (request) => {
   if (error || !data.user) return response(401, { error: 'Sign in before confirming your signup' })
 
   const body = await request.json().catch(() => null)
-  if (typeof body?.role_id !== 'string') return response(400, { error: 'A volunteer role is required' })
+  if (typeof body?.role_id !== 'string') return response(400, { error: 'A volunteer shift is required' })
 
   const { error: signupError } = await client.rpc('confirm_volunteer_signup', {
     p_role_id: body.role_id,
     p_phone: typeof body.phone === 'string' ? body.phone : null,
   })
-  if (signupError) return response(409, { error: signupError.message })
+  // The database still calls a shift a role.
+  if (signupError) return response(409, { error: signupError.message.replace('This role is', 'This shift is').replace('Volunteer role not found', 'Shift not found') })
   return response(200, { ok: true })
 })
