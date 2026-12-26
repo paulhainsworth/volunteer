@@ -212,7 +212,7 @@ Administrators have more links than a bar can hold, so on Berkeley Omnium's site
 
 ## Imagery
 
-The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Each team in the shift list shows a small photo of its job, matched by team name in `src/lib/teamPhotos.js`; a team with no photo of its own job shows its race. Row photos are decorative because the team name labels the row, and the shift's Details window shows the same photo with alt text. Photos stay off admin, shift signup forms, and roster screens. My Signups uses one photo beside the schedule heading. Upcoming shifts and teammate shifts sit side by side on desktop and stack in that order on phones. Each job page at `#/roles/:id` shows the same team photo beside its title.
+The homepage shows one row of three captioned volunteer photos under the intro, taken from berkeleyomnium.com. Each photo is a flat tile with the hairline edge and the large radius, and its caption names the job in the picture. No text sits on a photo and no gradient covers it. Crops follow the subject's focal point so faces stay in frame. Phones show only the first photo so the shift list stays near the top. Each team in the shift list shows a small photo of its job, matched by team name in `src/lib/teamPhotos.js`; a team with no photo of its own job shows its race. Row photos are decorative because the team name labels the row, and the shift's Details window shows the same photo with alt text. Photos stay off admin, shift signup forms, and roster screens. My shifts uses one photo beside the schedule heading. Upcoming shifts and teammate shifts sit side by side on desktop and stack in that order on phones. Each job page at `#/roles/:id` shows the same team photo beside its title.
 
 **Data on the jobs page.** The race weekend timeline on `#/roles` fills a job's phases with the secondary text color on a tertiary track, and the experience meter uses three rising bars. Shift Blue stays on the job links, the filters' pressed state and the actions, per The One Blue Rule. First-timer fit uses the success text color next to a written label, so color is never the only cue.
 
@@ -262,7 +262,7 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 
 **Shift card** (`src/lib/components/ShiftCard.svelte`, the one card for every shift list). The title gets the full width. Below it are only the lines that tell shifts apart: date, time, estimate, place, meeting point, open spots, critical need, and the leader once one is assigned. The place is skipped when the meeting point already names it, and the race line is skipped when the section heading names the race. A badge appears only for Filling Up, Almost Full, Full, or the visitor's own shift; an open shift has none. Sign Up and Details sit in a footer row pinned to the bottom, so buttons line up across a row of cards.
 
-**Team panel** (`src/routes/admin/RolesList.svelte`). The Roles page lists each team as one bordered panel with its leader, role count and open spots. Teams missing critical people start open. Less common actions sit in the three-dot menu (`src/lib/components/ActionsMenu.svelte`).
+**Team panel** (`src/routes/admin/RolesList.svelte`). The Shifts page lists each team as one bordered panel with its leader, role count and open spots. Teams missing critical people start open. Less common actions sit in the three-dot menu (`src/lib/components/ActionsMenu.svelte`).
 
 **Shift row** (`src/routes/leader/Dashboard.svelte`, `src/routes/admin/roles/RoleRow.svelte`). Staff rosters list shifts by day in one bordered panel instead of a table per shift. A row shows the time, name, team, and one block per spot (a bar above 12 spots), with open spots in the warning text color and a full shift in the success text color. Opening the row shows one line per volunteer. On phones, the email and phone become 44px icon links. Editing and adding stay hidden until asked for.
 
@@ -291,6 +291,15 @@ The bar is the sunken surface with a hairline under it. The brand is the club lo
 ### Status
 
 Success, warning, danger, and info each have a mark, a surface, and a border. Use the set together for a message. A shift's critical need is a call for attention, not an error, so it uses the warning text color. A note can also be a sunken-to-info surface with a 4px Shift Blue stripe on its left edge.
+
+## Words on screen
+
+Use one name for each thing, on every page and in emails:
+
+- **Shift:** a job at a time that people sign up for. Don't call it a role or an opportunity. The database, routes (`/admin/roles`), CSV columns and code still say role.
+- **Team:** a group of shifts with a leader.
+- **My shifts:** the shifts you signed up for. **Shifts I lead:** the ones you run. On Berkeley Omnium's site, a club event's are **Club shifts I lead**. **Find a shift:** the open list.
+- **Role** on screen means only what an account can do: volunteer, leader or administrator.
 
 ## Do's and Don'ts
 

@@ -663,7 +663,7 @@
           Before canceling, you might want to discuss with your volunteer leader about:
         </p>
         <ul class="suggestions-list">
-          <li>Handing your shift to another volunteer with <strong>Hand off shift</strong> on My Signups</li>
+          <li>Handing your shift to another volunteer with <strong>Hand off shift</strong> on My shifts</li>
           <li>Finding a replacement volunteer</li>
           <li>Understanding the impact of your cancellation</li>
           <li>Exploring alternative ways to help</li>
@@ -681,7 +681,7 @@
           </div>
         {:else}
           <div class="no-leader-notice">
-            <p>No volunteer leader has been assigned to this role yet.</p>
+            <p>No volunteer leader has been assigned to this shift yet.</p>
             {#if usesOmniumDetails(contactLeaderSignup.role)}
               <p><a href={CLUB_CONTACT_URL}>Contact the Berkeley Bicycle Club</a> to reach the event organizers.</p>
             {:else}

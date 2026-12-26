@@ -36,7 +36,7 @@
   <a class="back" href="#/volunteer">Browse all volunteer shifts</a>
   <h1>Find a friend’s shift</h1>
   <p class="intro">Search the names volunteers chose to share, then join them on the same shift.</p>
-  <p class="share-link">Already signed up? <a href="#/my-signups">Share your name in My Signups</a>.</p>
+  <p class="share-link">Already signed up? <a href="#/my-signups">Share your name in My shifts</a>.</p>
 
   {#if loading}
     <p role="status">Loading shared shifts…</p>

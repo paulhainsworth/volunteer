@@ -17,7 +17,7 @@
     {
       links: [
         { route: '/admin', label: 'Dashboard', icon: 'home' },
-        { route: '/admin/roles', label: 'Roles', icon: 'list', inside: ['/admin/roles/'] },
+        { route: '/admin/roles', label: 'Shifts', icon: 'list', inside: ['/admin/roles/'] },
         { route: '/admin/volunteers', label: 'Users', icon: 'people', inside: ['/admin/volunteers/'] },
         { route: '/admin/communications', label: 'Communications', icon: 'mail', inside: ['/admin/communications/'] },
         { route: '/admin/events', label: 'Events', icon: 'calendar', inside: ['/events'] },
@@ -26,9 +26,9 @@
     {
       heading: 'Your volunteering',
       links: [
-        { route: '/leader', label: 'My Roles', icon: 'leader' },
-        { route: '/volunteer', label: 'Browse Roles', icon: 'search', inside: ['/volunteer/friends', '/signup/'] },
-        { route: '/my-signups', label: 'My Signups', icon: 'check' },
+        { route: '/leader', label: 'Shifts I lead', icon: 'leader' },
+        { route: '/volunteer', label: 'Find a shift', icon: 'search', inside: ['/volunteer/friends', '/signup/'] },
+        { route: '/my-signups', label: 'My shifts', icon: 'check' },
       ],
     },
   ];

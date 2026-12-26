@@ -150,7 +150,7 @@
                       <span class="role-chip" role="listitem">{role}</span>
                     {/each}
                   {:else}
-                    <span class="role-empty">No role signups on file</span>
+                    <span class="role-empty">No shift signups on file</span>
                   {/if}
                 </div>
                 <div class="contact-line">

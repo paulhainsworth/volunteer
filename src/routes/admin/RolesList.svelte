@@ -353,7 +353,7 @@ import {
               leaderId = leaderData.id;
             } else {
               // Leader not found - warn but continue
-              errors.push(`${roleData.name}: Leader "${roleData.leader_email}" not found - role created without leader`);
+              errors.push(`${roleData.name}: Leader "${roleData.leader_email}" not found - shift created without leader`);
             }
           }
 
@@ -386,7 +386,7 @@ import {
       }
 
       if (successCount > 0) {
-        notify(`Imported ${successCount} ${successCount === 1 ? 'role' : 'roles'}.${failCount > 0 ? ` ${failCount} failed; see the import errors below.` : ''}`);
+        notify(`Imported ${successCount} ${successCount === 1 ? 'shift' : 'shifts'}.${failCount > 0 ? ` ${failCount} failed; see the import errors below.` : ''}`);
       }
 
       if (errors.length > 0) {
@@ -409,9 +409,9 @@ import {
 
   async function handleDelete(roleId) {
     const confirmed = await confirmAction({
-      title: 'Delete this role?',
+      title: 'Delete this shift?',
       message: 'This action cannot be undone.',
-      confirmLabel: 'Delete role'
+      confirmLabel: 'Delete shift'
     });
     if (!confirmed) return;
 
@@ -591,7 +591,7 @@ import {
   }
 
   function describeTeam(team) {
-    const count = `${team.roles.length} ${team.roles.length === 1 ? 'role' : 'roles'}`;
+    const count = `${team.roles.length} ${team.roles.length === 1 ? 'shift' : 'shifts'}`;
     if (!team.domain) return count;
     return `${team.leader ? `Led by ${fullName(team.leader)}` : 'No leader yet'} · ${count}`;
   }
@@ -610,8 +610,8 @@ import {
       emailVolunteers,
       ...(leader?.email ? [{ label: `Email ${fullName(leader)}`, href: `mailto:${leader.email}` }] : []),
       ...(leader?.phone ? [{ label: `Call ${fullName(leader)}`, href: `tel:${leader.phone}` }] : []),
-      { label: 'Move roles', onSelect: () => (movingRolesOn = team.id) },
-      { label: 'Add role', href: `#/admin/roles/new?domainId=${encodeURIComponent(team.id)}` },
+      { label: 'Move shifts', onSelect: () => (movingRolesOn = team.id) },
+      { label: 'Add shift', href: `#/admin/roles/new?domainId=${encodeURIComponent(team.id)}` },
       { label: leader ? 'Change leader' : 'Assign leader', onSelect: () => (assigningLeaderTo = team.id) },
       { label: 'Edit team', onSelect: () => (teamDialog = { team: team.domain }) },
       { label: 'Delete team', danger: true, onSelect: () => deleteTeam(team) },
@@ -658,8 +658,8 @@ import {
 
   async function deleteTeam(team) {
     if (team.roles.length > 0) {
-      const count = team.roles.length === 1 ? 'its role' : `its ${team.roles.length} roles`;
-      notify(`${team.name} still has roles. Move ${count} to another team, then delete it.`, { tone: 'error' });
+      const count = team.roles.length === 1 ? 'its shift' : `its ${team.roles.length} shifts`;
+      notify(`${team.name} still has shifts. Move ${count} to another team, then delete it.`, { tone: 'error' });
       return;
     }
     const confirmed = await confirmAction({
@@ -694,7 +694,7 @@ import {
               <li>Visit <a href="${loginUrl}">${loginUrl}</a> and sign in with this email address.</li>
               <li>Check your email for a sign-in link. No password needed.</li>
               <li>Complete any missing profile details and fill out the emergency contact form.</li>
-              <li>Once finished, you'll see your Volunteer Leader dashboard with all the roles you manage.</li>
+              <li>Once finished, you'll see all the shifts you manage under Shifts I lead.</li>
             </ol>
             <p>If you have any questions or need help getting started, just reply to this email.</p>
             <p>Thank you for leading our volunteers!</p>
@@ -744,7 +744,7 @@ import {
     </div>
   {:else if showForm}
     <div class="form-container">
-      <h1>{editingRole ? 'Edit Role' : 'Create New Role'}</h1>
+      <h1>{editingRole ? 'Edit shift' : 'Create a shift'}</h1>
       
       {#if error}
         <div class="roles-ui"><div class="alert alert-error" role="alert">{error}</div></div>
@@ -767,7 +767,7 @@ import {
             on:click={() => handleDuplicate(editingRole.id)}
             disabled={submitting}
           >
-            Duplicate role
+            Duplicate shift
           </button>
           <button
             type="button"
@@ -775,7 +775,7 @@ import {
             on:click={() => handleDelete(editingRole.id)}
             disabled={submitting}
           >
-            Delete role
+            Delete shift
           </button>
         </div>
       {/if}
@@ -784,20 +784,20 @@ import {
     <div class="roles-list roles-ui">
       <div class="header">
         <div>
-          <h1>Roles</h1>
+          <h1>Shifts</h1>
           {#if !loading && $roles.length > 0}
             <p class="summary">
               {#if remainingRoles === 0}
-                <strong>All roles are finished.</strong>
+                <strong>All shifts are finished.</strong>
               {:else}
                 <strong>{openSpots === 0 ? 'Every spot is filled.' : `${openSpots} ${openSpots === 1 ? 'spot' : 'spots'} still open${criticalSpots > 0 ? `, ${criticalSpots} critical` : ''}.`}</strong>
               {/if}
-              {$roles.length} {$roles.length === 1 ? 'role' : 'roles'} in {teamChoices.length} {teamChoices.length === 1 ? 'team' : 'teams'}.
+              {$roles.length} {$roles.length === 1 ? 'shift' : 'shifts'} in {teamChoices.length} {teamChoices.length === 1 ? 'team' : 'teams'}.
             </p>
           {/if}
         </div>
         <div class="header-actions">
-          <a href="#/admin/roles/new" class="btn btn-primary"><Icon name="plus" />Create role</a>
+          <a href="#/admin/roles/new" class="btn btn-primary"><Icon name="plus" />Create shift</a>
           <ActionsMenu text="More" items={pageActions} />
         </div>
       </div>
@@ -807,22 +807,22 @@ import {
       {/if}
 
       {#if loading}
-        <div class="loading">Loading roles...</div>
+        <div class="loading">Loading shifts…</div>
       {:else if teams.length === 0}
         <div class="empty">
-          <h2>No roles yet</h2>
-          <p>Create your first role, or upload a CSV from the More menu.</p>
+          <h2>No shifts yet</h2>
+          <p>Create your first shift, or upload a CSV from the More menu.</p>
         </div>
       {:else}
         <div class="tools">
           <input
             type="search"
-            placeholder="Search roles, teams or leaders"
-            aria-label="Search roles, teams or leaders"
+            placeholder="Search shifts, teams or leaders"
+            aria-label="Search shifts, teams or leaders"
             value={query}
             on:input={(event) => setQuery(event.currentTarget.value)}
           />
-          <div class="filters" role="group" aria-label="Show roles">
+          <div class="filters" role="group" aria-label="Show shifts">
             {#each roleFilters as filter (filter.id)}
               <button type="button" aria-pressed={roleFilter === filter.id} on:click={() => setFilter(filter.id)}>{filter.label}</button>
             {/each}
@@ -830,7 +830,7 @@ import {
         </div>
 
         {#if shownTeams.length === 0}
-          <p class="no-match" role="status">No roles match. Try another search or filter.</p>
+          <p class="no-match" role="status">No shifts match. Try another search or filter.</p>
         {/if}
 
         {#each shownTeams as team (team.id)}
@@ -889,7 +889,7 @@ import {
                     on:changed={() => refreshRole(role.id)}
                   />
                 {:else}
-                  <p class="no-roles">No roles in this team yet. <a href="#/admin/roles/new?domainId={encodeURIComponent(team.id)}">Add a role</a></p>
+                  <p class="no-roles">No shifts in this team yet. <a href="#/admin/roles/new?domainId={encodeURIComponent(team.id)}">Add a shift</a></p>
                 {/each}
               </div>
             {/if}

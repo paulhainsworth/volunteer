@@ -3,7 +3,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { test, expect, profile, role, signInFixture } from '../helpers/browser.js';
 
-const labels = ['Dashboard', 'Roles', 'Users', 'Communications', 'Events', 'My Roles', 'Browse Roles', 'My Signups', 'Help'];
+const labels = ['Dashboard', 'Shifts', 'Users', 'Communications', 'Events', 'Shifts I lead', 'Find a shift', 'My shifts', 'Help'];
 const sidebar = (page) => page.getByRole('navigation', { name: 'Main', exact: true });
 const link = (page, name) => sidebar(page).getByRole('link', { name, exact: true });
 const openMenu = (page) => page.getByRole('button', { name: 'Open menu' });
@@ -51,24 +51,24 @@ test('the sidebar keeps its section highlighted on the pages inside it', async (
   await signInAdmin(page, backend);
   for (const [path, name, state] of [
     ['/admin', 'Dashboard', 'page'],
-    ['/admin/roles', 'Roles', 'page'],
-    [`/admin/roles/${role.id}`, 'Roles', 'true'],
+    ['/admin/roles', 'Shifts', 'page'],
+    [`/admin/roles/${role.id}`, 'Shifts', 'true'],
     ['/admin/volunteers', 'Users', 'page'],
     ['/admin/volunteers/season', 'Users', 'true'],
     ['/admin/communications', 'Communications', 'page'],
     ['/admin/communications/website-messages', 'Communications', 'true'],
     ['/admin/events', 'Events', 'page'],
     [`/events/${role.id}`, 'Events', 'true'],
-    [`/signup/${role.id}`, 'Browse Roles', 'true'],
+    [`/signup/${role.id}`, 'Find a shift', 'true'],
     ['/help', 'Help', 'page'],
   ]) {
     await page.goto(`/#${path}`);
     await expect(link(page, name), path).toHaveAttribute('aria-current', state);
     await expect(sidebar(page).locator('[aria-current]'), path).toHaveCount(1);
   }
-  await link(page, 'My Signups').click();
+  await link(page, 'My shifts').click();
   await expect(page).toHaveURL(/#\/my-signups$/);
-  await expect(link(page, 'My Signups')).toHaveAttribute('aria-current', 'page');
+  await expect(link(page, 'My shifts')).toHaveAttribute('aria-current', 'page');
 });
 
 test('pointing at a sidebar link looks different from the current page', async ({ page, backend }) => {
@@ -76,9 +76,9 @@ test('pointing at a sidebar link looks different from the current page', async (
   const background = (name) => link(page, name).evaluate((element) => getComputedStyle(element).backgroundColor);
   for (const theme of ['Light mode', 'Dark mode']) {
     await page.mouse.move(700, 400);
-    const [plain, current] = [await background('Roles'), await background('Dashboard')];
-    await link(page, 'Roles').hover();
-    expect([plain, current]).not.toContain(await background('Roles'));
+    const [plain, current] = [await background('Shifts'), await background('Dashboard')];
+    await link(page, 'Shifts').hover();
+    expect([plain, current]).not.toContain(await background('Shifts'));
     await link(page, 'Dashboard').hover();
     expect(await background('Dashboard')).toBe(current);
     await sidebar(page).getByRole('button', { name: `Switch to ${theme.toLowerCase()}` }).click();
@@ -153,8 +153,8 @@ test('admin pages fit beside the sidebar and on a phone', async ({ page, backend
   await signInAdmin(page, backend);
   backend.reply('GET', '/rest/v1/profiles', [{ ...profile, role: 'admin' }]);
   for (const [path, heading] of [
-    ['/admin', 'Dashboard'], ['/admin/roles', 'Roles'], ['/admin/volunteers', 'Users'], ['/admin/events', 'Events'],
-    ['/admin/communications', 'Communications'], ['/leader', 'My roles'], ['/volunteer', 'Volunteer shifts'], ['/my-signups', /./],
+    ['/admin', 'Dashboard'], ['/admin/roles', 'Shifts'], ['/admin/volunteers', 'Users'], ['/admin/events', 'Events'],
+    ['/admin/communications', 'Communications'], ['/leader', 'Shifts I lead'], ['/volunteer', 'Volunteer shifts'], ['/my-signups', /./],
   ]) {
     await page.setViewportSize({ width: 1141, height: 800 });
     await page.goto(`/#${path}`);

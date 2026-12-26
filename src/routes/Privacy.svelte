@@ -40,7 +40,7 @@
       <li>Event administrators see volunteer accounts, shifts, waivers and emergency contacts.</li>
       <li>Volunteer leaders see the volunteers on the shifts they run. Leaders and administrators can also look up a volunteer's contact details and emergency contact, so they can reach someone quickly on race day.</li>
       <li>Your team's coaches, if your team has a coach registered with us, get a list of the team's volunteers with name, email, phone number and shift, so the team knows who volunteered for it.</li>
-      <li>The public sees your first name and last initial on a shift only if you choose to show it. You can hide it again from My Signups.</li>
+      <li>The public sees your first name and last initial on a shift only if you choose to show it. You can hide it again from My shifts.</li>
     </ul>
     <p>
       Services that run the hub handle your information for us: Supabase stores it, Resend sends our emails,

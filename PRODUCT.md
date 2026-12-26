@@ -44,8 +44,8 @@ Confirmed:
 - Shift reminder emails 7 days and 1 day before a dated shift, once the scheduler job is set up.
 - Shift hand-off to a named person, who accepts with their own account and a current waiver.
 - Opt-in public names on a shift and a page to find a friend's shift.
-- Suggested open shifts on My Signups when a volunteer has nothing upcoming, with a shift they worked before listed first.
-- A calendar file for a confirmed, dated shift from the confirmation screen or My Signups.
+- Suggested open shifts on My shifts when a volunteer has nothing upcoming, with a shift they worked before listed first.
+- A calendar file for a confirmed, dated shift from the confirmation screen or My shifts.
 - Leader domains, domain invites, shift rosters, and emergency-contact visibility for assigned domains.
 - Administrator shift management, bulk shift creation from CSV, waiver reminder emails, critical spots, volunteer history, season rollover with copying of last season's shifts, CSV roster export, and NICA team roster PDFs.
 - Kids' clinic registration with the clinic waiver, with a visible warning when the confirmation email does not send.

@@ -61,9 +61,9 @@
         {#if $auth.isAdmin}
           <a href="#/admin" class="btn btn-primary">Go to Dashboard</a>
         {:else if $auth.profile?.role === 'volunteer_leader'}
-          <a href="#/leader" class="btn btn-primary">View My Roles</a>
+          <a href="#/leader" class="btn btn-primary">See the shifts I lead</a>
         {:else}
-          <a href="#/my-signups" class="btn btn-primary">My Signups</a>
+          <a href="#/my-signups" class="btn btn-primary">My shifts</a>
         {/if}
       </div>
     {/if}

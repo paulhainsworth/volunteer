@@ -38,7 +38,7 @@
       status = onTeam ? `Added ${role.name}.` : `Removed ${role.name}.`;
     } catch (err) {
       console.error('Move role error:', err);
-      error = err.message || 'Failed to move the role.';
+      error = err.message || 'Failed to move the shift.';
     } finally {
       movingId = null;
     }
@@ -50,12 +50,12 @@
 </script>
 
 <dialog class="roles-ui" aria-labelledby="team-roles-title" use:modalDialog={{ onClose }}>
-  <h2 id="team-roles-title" tabindex="-1">Roles on {team.name}</h2>
+  <h2 id="team-roles-title" tabindex="-1">Shifts on {team.name}</h2>
   <div class="lists">
     <section aria-labelledby="on-team-title">
       <h3 id="on-team-title">On this team ({teamRoles.length})</h3>
       {#if teamRoles.length === 0}
-        <p class="note">No roles yet.</p>
+        <p class="note">No shifts yet.</p>
       {:else}
         <ul>
           {#each teamRoles as role (role.id)}
@@ -74,14 +74,14 @@
       {#if loadError}
         <p class="alert alert-error" role="alert">{loadError}</p>
       {:else if !availableRoles}
-        <p class="note">Loading roles…</p>
+        <p class="note">Loading shifts…</p>
       {:else if availableRoles.length === 0}
-        <p class="note">No roles left to add.</p>
+        <p class="note">No shifts left to add.</p>
       {:else}
         {#if availableRoles.length >= SEARCH_FROM || query}
-          <div class="field"><input type="search" aria-label="Search roles without a team" placeholder="Search roles" bind:value={query} /></div>
+          <div class="field"><input type="search" aria-label="Search shifts without a team" placeholder="Search shifts" bind:value={query} /></div>
         {/if}
-        {#if matches.length === 0}<p class="note">No roles match.</p>{/if}
+        {#if matches.length === 0}<p class="note">No shifts match.</p>{/if}
         <ul>
           {#each matches as role (role.id)}
             <li>

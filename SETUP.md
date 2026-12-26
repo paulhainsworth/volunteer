@@ -93,7 +93,7 @@ Follow the [administrator invitation and verification procedure](docs/admin-acce
 1. Go to `/auth/signup` and create a volunteer account
 2. Sign up for a test role
 3. Check the waiver signing flow
-4. View "My Signups"
+4. View "My shifts"
 
 ### Test as Admin
 

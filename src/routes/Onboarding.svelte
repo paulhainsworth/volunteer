@@ -98,8 +98,8 @@
       <div class="info-box">
         <h3>What Happens Next?</h3>
         <ul>
-          <li>Browse available volunteer opportunities</li>
-          <li>Sign up for roles that fit your schedule</li>
+          <li>Browse the open volunteer shifts</li>
+          <li>Sign up for shifts that fit your schedule</li>
           <li>Receive reminders before your shifts</li>
           <li>Meet fellow cycling enthusiasts!</li>
         </ul>

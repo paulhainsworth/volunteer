@@ -73,8 +73,8 @@
 
 <div class="bulk-upload">
   <div class="upload-header">
-    <h2>Bulk Upload Volunteer Roles</h2>
-    <p>Import multiple roles from a CSV file</p>
+    <h2>Bulk Upload Volunteer Shifts</h2>
+    <p>Import multiple shifts from a CSV file</p>
   </div>
 
   <div class="template-section">
@@ -87,7 +87,7 @@
     <div class="format-info">
       <h4>Required Columns:</h4>
       <ul>
-        <li><code>name</code> - Role name (required)</li>
+        <li><code>name</code> - Shift name (required)</li>
         <li><code>event_date</code> - Date in YYYY-MM-DD format (required)</li>
         <li><code>positions_total</code> - Number of positions (required)</li>
       </ul>
@@ -96,9 +96,9 @@
       <ul>
         <li><code>start_time</code> - Time in HH:MM format, e.g. 07:00. Leave empty for <strong>flexible</strong></li>
         <li><code>end_time</code> - Time in HH:MM format, e.g. 09:00. Leave empty for <strong>flexible</strong></li>
-        <li><code>description</code> - Role description</li>
+        <li><code>description</code> - Shift description</li>
         <li><code>location</code> - Meeting point or location</li>
-        <li><code>critical_positions_required</code> - number of must-fill spots in this role, from <code>0</code> to <code>positions_total</code></li>
+        <li><code>critical_positions_required</code> - number of must-fill spots in this shift, from <code>0</code> to <code>positions_total</code></li>
         <li><code>domain_name</code> - Team name (e.g., "Course Marshals", "Registration & Check-in")</li>
         <li><code>leader_email</code> - Direct leader assignment (email address of volunteer leader)</li>
       </ul>
@@ -151,7 +151,7 @@
           </div>
           <div class="stat success">
             <span class="stat-value">{parseResult.successCount}</span>
-            <span class="stat-label">Valid Roles</span>
+            <span class="stat-label">Valid Shifts</span>
           </div>
           {#if parseResult.errorCount > 0}
             <div class="stat error">
@@ -178,7 +178,7 @@
 
       {#if previewRoles.length > 0}
         <div class="preview-section">
-          <h4>📋 Preview (first {previewRoles.length} roles)</h4>
+          <h4>📋 Preview (first {previewRoles.length} shifts)</h4>
           <div class="preview-table">
             <table>
               <thead>
@@ -213,7 +213,7 @@
           
           {#if parseResult.roles.length > 10}
             <p class="preview-note">
-              ... and {parseResult.roles.length - 10} more roles
+              ... and {parseResult.roles.length - 10} more shifts
             </p>
           {/if}
         </div>
@@ -229,7 +229,7 @@
           on:click={handleImport}
           disabled={parseResult.roles.length === 0}
         >
-          Import {parseResult.roles.length} {parseResult.roles.length === 1 ? 'Role' : 'Roles'}
+          Import {parseResult.roles.length} {parseResult.roles.length === 1 ? 'Shift' : 'Shifts'}
         </button>
       </div>
     </div>

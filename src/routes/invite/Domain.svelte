@@ -33,7 +33,7 @@
       }
     } catch (err) {
       console.error('Failed to load domain invite:', err);
-      error = err.message || 'Unable to load volunteer opportunities right now.';
+      error = err.message || 'Unable to load volunteer shifts right now.';
     } finally {
       loading = false;
     }
@@ -60,12 +60,12 @@
 
 <div class="invite-page">
   {#if loading}
-    <div class="loading">Loading volunteer opportunities...</div>
+    <div class="loading">Loading volunteer shifts…</div>
   {:else if error}
     <div class="error-card">
       <h1>Invite Not Available</h1>
       <p>{error}</p>
-      <a class="btn" href="#/volunteer">View All Volunteer Opportunities</a>
+      <a class="btn" href="#/volunteer">See all volunteer shifts</a>
     </div>
   {:else if domain}
     <div class="hero">
@@ -93,7 +93,7 @@
           <button type="button" class="share-btn" on:click={copyShareLink}>Copy Invite Link</button>
         {/if}
 
-        <a class="view-all" href="#/volunteer">Browse All Opportunities</a>
+        <a class="view-all" href="#/volunteer">See all volunteer shifts</a>
       </div>
       <div class="hero-graphic" aria-hidden="true">
         <div class="circle"></div>
@@ -103,7 +103,7 @@
     </div>
 
     <section class="roles-section">
-      <h2>Open Roles in {domain.name}</h2>
+      <h2>Open shifts in {domain.name}</h2>
       {#if domain.roles && domain.roles.length > 0}
         <div class="roles-grid">
           {#each domain.roles as role (role.id)}
@@ -143,7 +143,7 @@
 
               <div class="actions">
                 {#if isFull}
-                  <span class="status full">This role is currently full</span>
+                  <span class="status full">This shift is currently full</span>
                   <button type="button" class="btn-secondary" on:click={() => handleSignup(role.id)}>
                     Join Waitlist
                   </button>
@@ -157,7 +157,7 @@
           {/each}
         </div>
       {:else}
-        <div class="empty">No roles are currently open in this team. Check back soon or explore other opportunities.</div>
+        <div class="empty">No shifts are currently open in this team. Check back soon or look at the other shifts.</div>
       {/if}
     </section>
   {/if}

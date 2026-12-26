@@ -52,7 +52,7 @@ test('the direct link offers a retry and a way for existing volunteers to share'
   backend.reply('POST', publicNames, []);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('status')).toHaveText('No volunteers have shared their names yet.');
-  await expect(page.getByRole('link', { name: 'Share your name in My Signups' })).toHaveAttribute('href', '#/my-signups');
+  await expect(page.getByRole('link', { name: 'Share your name in My shifts' })).toHaveAttribute('href', '#/my-signups');
 
   await page.getByRole('link', { name: 'Browse all volunteer shifts' }).click();
   await expect(page.getByRole('link', { name: 'Find a friend’s shift' })).toHaveAttribute('href', '#/volunteer/friends');

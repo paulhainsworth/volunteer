@@ -53,7 +53,7 @@ test('the first load shows what to fill first and the right dates, without listi
   const days = page.getByRole('region', { name: 'Day by day' });
   const first = days.getByRole('button', { name: longDate(pacificDate(3)) });
   await expect(days.getByRole('button')).toHaveCount(2);
-  await expect(first).toContainText('2 roles · 3 of 8 filled');
+  await expect(first).toContainText('2 shifts · 3 of 8 filled');
   await expect(first).toContainText('5 open');
   await expect(first).toHaveAttribute('aria-expanded', 'false');
   await first.click();
@@ -67,7 +67,7 @@ test('long lists stay short until opened', async ({ page, backend }) => {
   const urgent = page.getByRole('region', { name: 'Fill these first' });
   await expect(page.locator('.summary')).toContainText('The next shift is tomorrow.');
   await expect(urgent.getByRole('link')).toHaveCount(5);
-  await urgent.getByRole('button', { name: 'Show all 8 roles' }).click();
+  await urgent.getByRole('button', { name: 'Show all 8 shifts' }).click();
   await expect(urgent.getByRole('link')).toHaveCount(8);
   await urgent.getByRole('button', { name: 'Show fewer' }).click();
   await expect(urgent.getByRole('link')).toHaveCount(5);
@@ -76,7 +76,7 @@ test('long lists stay short until opened', async ({ page, backend }) => {
 
 test('a calm roster says nothing is urgent, and an empty one asks for the first role', async ({ page, backend }) => {
   await signInFixture(page, backend, 'admin');
-  await expect(page.getByRole('heading', { name: 'No roles yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No shifts yet' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Race-day meeting points' })).toBeVisible();
 
   replyRoles(backend, [makeRole('full', 'Full role', 3)], { full: 3 });
@@ -136,7 +136,7 @@ test('a failed role load says so instead of showing an empty roster', async ({ p
   backend.reply('GET', roles, { message: 'Roles are unavailable' }, 400);
   await signInFixture(page, backend, 'admin');
   await expect(page.getByRole('alert')).toContainText('Roles are unavailable');
-  await expect(page.getByRole('heading', { name: 'No roles yet' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'No shifts yet' })).toHaveCount(0);
 });
 
 test('fits a 320px phone', async ({ page, backend }) => {

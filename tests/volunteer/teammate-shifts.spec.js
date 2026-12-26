@@ -6,7 +6,7 @@ const shared = {
   shifts: [{ ...role, name: 'Finish Line Marshal', names: ['Jamie R.', 'Avery N.'] }],
 };
 
-test('My Signups shows the position and time of shared teammate shifts', async ({ page, backend }) => {
+test('My shifts shows the position and time of shared teammate shifts', async ({ page, backend }) => {
   backend.reply('POST', endpoint, [shared]);
   backend.handle('GET', '/rest/v1/volunteer_roles', (_, url) => ({
     body: url.searchParams.has('id') ? shared.shifts[0] : shared.shifts,
@@ -34,7 +34,7 @@ test('My Signups shows the position and time of shared teammate shifts', async (
   await expect(page).toHaveURL(`/#/signup/${role.id}`);
 });
 
-test('My Signups offers a retry and distinguishes an empty team from no affiliation', async ({ page, backend }) => {
+test('My shifts offers a retry and distinguishes an empty team from no affiliation', async ({ page, backend }) => {
   backend.reply('POST', endpoint, { message: 'Fixture failure' }, 503);
   await signInFixture(page, backend);
   const teammateShifts = page.getByRole('region', { name: 'Teammate shifts' });

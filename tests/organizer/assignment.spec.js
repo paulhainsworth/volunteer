@@ -7,7 +7,7 @@ async function fillAdminAssignment(page, email) {
   await page.getByLabel(/Last Name/).fill('Volunteer');
   await page.getByLabel(/Email Address/).fill(email);
   await page.getByLabel(/Team \/ Club Affiliation/).selectOption('fixture-team');
-  await page.getByLabel('Select a role').selectOption(role.id);
+  await page.getByLabel('Select a shift').selectOption(role.id);
 }
 
 test('an organizer creates one volunteer assignment and requests a welcome email', async ({ page, backend }) => {
@@ -51,8 +51,8 @@ test('the leader dashboard displays roles assigned to the leader', async ({ page
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
-  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Shifts I lead', level: 1 })).toBeVisible();
   await expect(page.getByText(role.name, { exact: true })).toBeVisible();
 });
 
@@ -70,7 +70,7 @@ test('a volunteer leader can request emergency details for a roster entry', asyn
     return { body: [{ profile_id: volunteer.id, emergency_contact_name: 'Fixture Roster Contact' }] };
   });
 
-  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
   await expect(page.getByText('Roster Volunteer', { exact: true })).toBeVisible();
   expect(backend.calls('POST', emergencyContacts)).toBe(0);
   await page.getByRole('button', { name: 'Open volunteer actions' }).click();
@@ -134,7 +134,7 @@ for (const outcome of ['sent', 'delivery failed', 'assignment rejected', 'reacti
         : { body: { volunteerId: profile.id } };
     });
 
-    await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+    await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
     await page.getByRole('button', { name: 'Add volunteer', exact: true }).click();
     await expect(page.getByLabel(`First name for ${role.name}`)).toBeFocused();
     await page.getByLabel(`First name for ${role.name}`).fill('Test');

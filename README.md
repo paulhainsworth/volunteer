@@ -18,7 +18,7 @@ Start with the [documentation index](docs/README.md), [local development guide](
 - 🔍 **Browse Opportunities**: Filter and search available volunteer roles
 - ✍️ **Easy Signup**: Simple 2-minute signup process
 - 📝 **Digital Waivers**: One-time waiver signing with digital signature
-- 📅 **My Signups**: Track all volunteer commitments
+- 📅 **My shifts**: Track all volunteer commitments
 - 📲 **Calendar Export**: Download events to personal calendar (iCal)
 - 🔗 **Share Roles**: Share specific opportunities with friends
 
@@ -92,7 +92,7 @@ my-website/
 │   │   └── supabaseClient.js  # Supabase configuration
 │   ├── routes/                # Page components
 │   │   ├── admin/             # Admin dashboard, roles, volunteers, communications
-│   │   ├── events/            # Event owners: My Events and each event's page
+│   │   ├── events/            # Event owners: My events and each event's page
 │   │   ├── leader/            # Volunteer leader dashboard
 │   │   ├── volunteer/         # Browse roles, signup, my signups
 │   │   ├── auth/              # Magic-link login

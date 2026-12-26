@@ -25,4 +25,4 @@ Compare the returned versions with the filename prefixes under [supabase/migrati
 
 ## Teammate shifts
 
-[The teammate shift migration](../supabase/migrations/20261209030000_add_my_teammate_shifts.sql) adds the authenticated `get_my_teammate_shifts()` RPC for My Signups. The RPC matches profiles by team or club affiliation and checks each name share against the existing eligibility view. The result contains only the caller’s team name, shared display names, and shift details. Apply the migration before publishing the frontend that calls it.
+[The teammate shift migration](../supabase/migrations/20261209030000_add_my_teammate_shifts.sql) adds the authenticated `get_my_teammate_shifts()` RPC for My shifts. The RPC matches profiles by team or club affiliation and checks each name share against the existing eligibility view. The result contains only the caller’s team name, shared display names, and shift details. Apply the migration before publishing the frontend that calls it.

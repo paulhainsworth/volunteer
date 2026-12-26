@@ -17,19 +17,19 @@ Before using teams, you **must** run these SQL scripts in Supabase:
 
 ### 1. Managing Teams (Admin Only)
 
-Open **Roles** in the admin menu. Each team is a panel with its leader, roles and open spots.
+Open **Shifts** in the admin menu. Each team is a panel with its leader, roles and open spots.
 
 - **Create a team** - **More → Create team**
 - **Assign a leader** - **Assign leader** on a team without one, or **Change leader** in the team's three-dot menu. Either way, the person gets leader access and an invitation email. The previous leader keeps their leader access
 - **Move one role** - Open the role and choose another team under **Team**
-- **Move several roles** - **Move roles** in the team's three-dot menu, then **Add** or **Remove** each role
+- **Move several roles** - **Move shifts** in the team's three-dot menu, then **Add** or **Remove** each role
 - **Edit or delete a team** - The team's three-dot menu. Move its roles to another team before deleting it
 
-Administrators keep their admin access when assigned to lead a team or shift. Use **My Roles** to see the shifts you lead.
+Administrators keep their admin access when assigned to lead a team or shift. Use **Shifts I lead** to see the shifts you lead.
 
 #### What a team leader can change
 
-A leader opens **My Roles** and selects **Add or remove roles** under **Your team**. They can add roles from the current season that have no team and no other leader, and remove roles from their own team. Adding a role shows them the people signed up for it. Only administrators can create, rename or delete a team or choose its leader.
+A leader opens **Shifts I lead** and selects **Add or remove shifts** under **Your team**. They can add roles from the current season that have no team and no other leader, and remove roles from their own team. Adding a role shows them the people signed up for it. Only administrators can create, rename or delete a team or choose its leader.
 
 ### 2. Creating Roles with Teams
 
@@ -92,12 +92,12 @@ You can create additional teams as needed!
 ### Setting Up Course Marshal Roles
 
 1. **Create the Team**
-   - Open **Roles**, then **More → Create team**
+   - Open **Shifts**, then **More → Create team**
    - Name it "Course Marshals"
    - Select **Assign leader** and add a volunteer leader (e.g., John Smith)
 
 2. **Move Roles to the Team**
-   - Open the three-dot menu on Course Marshals, then **Move roles**
+   - Open the three-dot menu on Course Marshals, then **Move shifts**
    - Select **Add** on each course marshal position in the unassigned list
 
 3. **Or Create New Roles with Team**
@@ -117,12 +117,12 @@ You can create additional teams as needed!
 - Move its roles to the right team, then delete the extra one
 
 ### Leader not assigned to roles
-- Make sure you've assigned a leader to the team on the Roles page
+- Make sure you've assigned a leader to the team on the Shifts page
 - If using direct assignment, ensure the email matches a volunteer leader account
 
 ### Can't find the Teams menu
-- Teams are on the **Roles** page, which only admins see
-- Leaders choose their team's roles in **My Roles**
+- Teams are on the **Shifts** page, which only admins see
+- Leaders choose their team's roles in **Shifts I lead**
 
 ## Questions?
 

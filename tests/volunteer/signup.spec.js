@@ -103,7 +103,7 @@ test('completed signups remain readable in both themes at phone width', async ({
   }
 });
 
-test('volunteer cancellation removes the assignment from My Signups', async ({ page, backend }) => {
+test('volunteer cancellation removes the assignment from My shifts', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer', {
     signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
   });
@@ -121,7 +121,7 @@ test('volunteer cancellation removes the assignment from My Signups', async ({ p
   expect(backend.calls('PATCH', '/rest/v1/signups')).toBe(1);
 });
 
-test('signed-in volunteers can confirm one assignment and see it in My Signups', async ({ page, backend }) => {
+test('signed-in volunteers can confirm one assignment and see it in My shifts', async ({ page, backend }) => {
   await page.addInitScript(() => {
     localStorage.setItem('theme', 'light');
     Object.defineProperty(navigator, 'share', {
@@ -168,7 +168,7 @@ test('signed-in volunteers can confirm one assignment and see it in My Signups',
   const confirmedCalendar = await readFile(await (await confirmationDownload).path(), 'utf8');
   expect(confirmedCalendar).toContain('UID:fixture-assignment@volunteer-manager');
   expect(confirmedCalendar).toContain('DTSTART;TZID=America/Los_Angeles:20990418T080000');
-  await page.getByRole('link', { name: 'View My Signups' }).click();
+  await page.getByRole('link', { name: 'See my shifts' }).click();
   await expect(page).toHaveURL(/#\/my-signups$/);
   await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
   const savedDownload = page.waitForEvent('download');

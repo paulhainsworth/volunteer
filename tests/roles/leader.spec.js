@@ -14,7 +14,7 @@ async function openRoster(page, backend, signups) {
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [{ ...role, signups: signups() }] }));
-  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
   await expect(page.getByRole('heading', { name: role.name })).toBeVisible();
 }
 
@@ -29,7 +29,7 @@ test('leader keeps the same team and sees its active-season shift', async ({ pag
     expect(url.searchParams.get('or')).toContain('event_date.gte.2027-01-01');
     return { body: url.searchParams.has('domain_id') ? [currentRole] : [] };
   });
-  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
   await expect(page.getByRole('heading', { name: currentRole.name })).toBeVisible();
   await expect(page.getByText(team.name, { exact: true })).toBeVisible();
 });
@@ -127,7 +127,7 @@ const omnium = 'b0000000-0000-4000-8000-000000000001';
 const myTeam = { id: '00000000-0000-4000-8000-000000000016', name: 'Fixture Leader Team', leader_id: user.id, event_id: omnium };
 const moveRole = '/rest/v1/rpc/set_my_team_role';
 
-/** My Roles for the leader of `teams`, over shifts that keep the moves the page saves. */
+/** Shifts I lead for the leader of `teams`, over shifts that keep the moves the page saves. */
 async function openMyTeam(page, backend, { teams = [myTeam], shifts = [{ ...role, domain_id: null }] } = {}) {
   const state = { shifts, moves: [] };
   await signInFixture(page, backend, 'volunteer_leader');
@@ -155,20 +155,20 @@ async function openMyTeam(page, backend, { teams = [myTeam], shifts = [{ ...role
       ? { ...shift, domain_id: move.p_on_team ? move.p_team_id : null } : shift);
     return { status: 204 };
   });
-  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
   return state;
 }
 
 test('leader adds a role to their empty team and removes it again', async ({ page, backend }) => {
   const state = await openMyTeam(page, backend);
-  await expect(page.getByText('Add roles to your team below', { exact: false })).toBeVisible();
-  const open = page.getByRole('button', { name: `Add or remove roles on ${myTeam.name}` });
+  await expect(page.getByText('Add shifts to your team below', { exact: false })).toBeVisible();
+  const open = page.getByRole('button', { name: `Add or remove shifts on ${myTeam.name}` });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: `Roles on ${myTeam.name}` });
+  const dialog = page.getByRole('dialog', { name: `Shifts on ${myTeam.name}` });
   await dialog.getByRole('button', { name: `Add ${role.name}` }).click();
   await expect(dialog.getByRole('status')).toHaveText(`Added ${role.name}.`);
   await expect(dialog.getByRole('heading', { name: 'On this team (1)' })).toBeVisible();
-  await expect(dialog.getByText('No roles left to add.')).toBeVisible();
+  await expect(dialog.getByText('No shifts left to add.')).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).include('dialog').analyze();
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0].target}`)).toEqual([]);
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -187,8 +187,8 @@ test('leader adds a role to their empty team and removes it again', async ({ pag
 test('leader sees why a role could not be added', async ({ page, backend }) => {
   await openMyTeam(page, backend);
   backend.reply('POST', moveRole, { code: 'P0001', message: 'This role is no longer available to add.' }, 400);
-  await page.getByRole('button', { name: `Add or remove roles on ${myTeam.name}` }).click();
-  const dialog = page.getByRole('dialog', { name: `Roles on ${myTeam.name}` });
+  await page.getByRole('button', { name: `Add or remove shifts on ${myTeam.name}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Shifts on ${myTeam.name}` });
   await dialog.getByRole('button', { name: `Add ${role.name}` }).click();
   await expect(dialog.getByRole('alert')).toHaveText('This role is no longer available to add.');
   await expect(dialog.getByRole('button', { name: `Add ${role.name}` })).toBeFocused();
@@ -201,21 +201,21 @@ test('leader searches a long list of roles, and a club event team is not offered
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('heading', { name: 'Your team', exact: true })).toBeVisible();
   await expect(page.getByText('Club Team')).toHaveCount(0);
-  await page.getByRole('button', { name: `Add or remove roles on ${myTeam.name}` }).click();
-  const dialog = page.getByRole('dialog', { name: `Roles on ${myTeam.name}` });
+  await page.getByRole('button', { name: `Add or remove shifts on ${myTeam.name}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Shifts on ${myTeam.name}` });
   await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
   await dialog.getByRole('searchbox').fill('marshal 12');
   await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(1);
   await dialog.getByRole('searchbox').fill('zzz');
-  await expect(dialog.getByText('No roles match.')).toBeVisible();
+  await expect(dialog.getByText('No shifts match.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test('an old Teams page link opens My Roles for a leader', async ({ page, backend }) => {
+test('an old Teams page link opens Shifts I lead for a leader', async ({ page, backend }) => {
   await openMyTeam(page, backend);
   await page.goto(`/#/admin/domains?manageDomain=${myTeam.id}`);
   await expect(page).toHaveURL(/#\/leader$/);
-  await expect(page.getByRole('heading', { name: 'My Roles', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shifts I lead', level: 1 })).toBeVisible();
 });
 
 test('leader sees how many spots are filled, without counting pending signups', async ({ page, backend }) => {
@@ -246,7 +246,7 @@ async function openRaceDay(page, backend, now) {
   await page.clock.setFixedTime(now);
   backend.reply('GET', '/rest/v1/team_club_affiliations', []);
   backend.reply('GET', '/rest/v1/volunteer_roles', raceDayShifts);
-  await page.getByRole('link', { name: 'My Roles', exact: true }).click();
+  await page.getByRole('link', { name: 'Shifts I lead', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Early marshal/ })).toBeVisible();
 }
 
@@ -256,7 +256,7 @@ for (const [when, now, open] of [
   ['when one shift ends as the next starts', '2027-04-17T09:00:00-07:00', 'Midday marshal'],
   ['after race weekend', '2027-04-20T12:00:00-07:00', 'Any time job'],
 ]) {
-  test(`My Roles opens the next shift ${when}`, async ({ page, backend }) => {
+  test(`Shifts I lead opens the next shift ${when}`, async ({ page, backend }) => {
     await openRaceDay(page, backend, new Date(now));
     const expanded = page.getByRole('main').getByRole('heading', { level: 3 }).getByRole('button', { expanded: true });
     await expect(expanded).toHaveCount(1);
@@ -266,7 +266,7 @@ for (const [when, now, open] of [
   });
 }
 
-test('My Roles filters shifts and leaves finished ones out of the open count', async ({ page, backend }) => {
+test('Shifts I lead filters shifts and leaves finished ones out of the open count', async ({ page, backend }) => {
   await openRaceDay(page, backend, new Date('2027-04-17T09:30:00-07:00'));
   // Midday 19 of 20 open, Late full, Any time 1 open. Friday and Early are over.
   await expect(page.getByText('20 spots still open.')).toBeVisible();
@@ -284,7 +284,7 @@ test('My Roles filters shifts and leaves finished ones out of the open count', a
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`My Roles fits a phone and keeps contact actions one tap away in ${theme} mode`, async ({ page, backend }) => {
+  test(`Shifts I lead fits a phone and keeps contact actions one tap away in ${theme} mode`, async ({ page, backend }) => {
     await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
     const longName = { ...volunteer, first_name: 'Alexandria', last_name: 'Montgomery-Whitfield', email: 'alexandria.montgomery-whitfield@a-long-club-name.example.invalid' };
     await openRoster(page, backend, () => [{ ...signup, volunteer: longName }]);

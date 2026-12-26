@@ -561,7 +561,7 @@ Berkeley Omnium Volunteer Team`;
         <span class="automated-email-text">
           <span class="automated-email-title">Daily volunteer summary email (admins)</span>
           <span class="automated-email-help">
-            The 8:00 a.m. PT email with yesterday’s signups and open critical roles (and Slack, if configured). Turn off
+            The 8:00 a.m. PT email with yesterday’s signups and open critical shifts (and Slack, if configured). Turn off
             to stop those sends; the job still runs but skips email and Slack.
           </span>
         </span>
@@ -608,12 +608,12 @@ Berkeley Omnium Volunteer Team`;
               bind:group={recipientType}
               value="role"
             />
-            Volunteers for specific role
+            Volunteers for specific shift
           </label>
           
           {#if recipientType === 'role'}
             <select bind:value={selectedRoleId} class="select-input">
-              <option value="">Select a role...</option>
+              <option value="">Select a shift...</option>
               {#each $roles as role}
                 <option value={role.id}>
                   {role.name} - {formatRoleScheduleDate(role, 'short')} ({role.positions_filled} volunteers)
@@ -688,7 +688,7 @@ Berkeley Omnium Volunteer Team`;
             Name
           </button>
           <button type="button" class="btn-merge" on:click={() => insertMergeField('role_name')}>
-            Role
+            Shift
           </button>
           <button type="button" class="btn-merge" on:click={() => insertMergeField('date')}>
             Date
@@ -757,7 +757,7 @@ Berkeley Omnium Volunteer Team`;
           <code>?post_login=waiver</code> on your site origin (e.g. <code>https://volunteer.berkeleyomnium.com/?post_login=waiver</code>).
         </li>
         <li><strong>Waiver reminders</strong> Choose the unsigned waiver group, select everyone or one volunteer, then load the reminder template to include a link to the waiver.</li>
-        <li>Send test emails to yourself first by selecting a specific role or date with few recipients</li>
+        <li>Send test emails to yourself first by selecting a specific shift or date with few recipients</li>
         <li>Shift reminders go out automatically 7 days and 1 day before each dated shift; turn them off above if you send your own</li>
         <li>Keep subject lines clear and concise</li>
       </ul>

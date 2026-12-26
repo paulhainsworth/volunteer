@@ -16,10 +16,11 @@
 
   // The menu names these pages differently on Berkeley Omnium's site and on a club event's own site.
   $: isOmnium = $siteEvent.isOmnium;
-  $: myShifts = isOmnium ? 'My Signups' : 'My shifts';
-  $: browse = isOmnium ? 'Browse Roles' : 'Shifts';
+  const myShifts = 'My shifts';
+  $: leading = isOmnium ? 'Club shifts I lead' : 'Shifts I lead';
+  $: browse = isOmnium ? 'Find a shift' : 'Shifts';
 
-  // My Roles and the admin screens are for Berkeley Omnium, so a club event's site leaves them out.
+  // Shifts I lead and the admin screens are for Berkeley Omnium, so a club event's site leaves them out.
   $: leadsOmnium = isOmnium && ($auth.isAdmin || $auth.profile?.role === 'volunteer_leader');
   $: ownsEvents = $auth.isAdmin || $clubAccess.ownsEvents;
 </script>
@@ -75,8 +76,8 @@
 
   {#if leadsOmnium}
     <section aria-labelledby="help-leader">
-      <h2 id="help-leader">If you lead shifts, run them from My Roles</h2>
-      <p><a href="#/leader">My Roles</a> lists each shift you lead with its volunteers and open spots. If you lead a team, choose its roles there too.</p>
+      <h2 id="help-leader">If you lead shifts, manage them under Shifts I lead</h2>
+      <p><a href="#/leader">Shifts I lead</a> lists each shift you lead with its volunteers and open spots. If you lead a team, choose its shifts there too.</p>
       <ul>
         <li>To fill a spot, open the shift and choose <strong>Share invite link</strong> or <strong>Add volunteer</strong>.</li>
         <li>To email the volunteers on all your shifts at once, use the email button at the top.</li>
@@ -88,9 +89,9 @@
 
   {#if $clubAccess.leadsClubShifts}
     <section aria-labelledby="help-leading">
-      <h2 id="help-leading">{isOmnium ? 'If you lead a club event’s shift' : 'If you lead a shift'}, find your volunteers under Leading</h2>
+      <h2 id="help-leading">{isOmnium ? 'If you lead a club event’s shift' : 'If you lead a shift'}, find your volunteers under {leading}</h2>
       <p>
-        <a href="#/leading">Leading</a> shows who is confirmed on each shift you lead, with their email, phone
+        <a href="#/leading">{leading}</a> shows who is confirmed on each shift you lead, with their email, phone
         number and emergency contact. Use those details only for the event. To add or remove a volunteer, ask
         the event’s organizers.
       </p>
@@ -99,8 +100,8 @@
 
   {#if ownsEvents}
     <section aria-labelledby="help-owner">
-      <h2 id="help-owner">If you run a club event, set it up from My Events</h2>
-      <p>Open your event from <a href="#/events">My Events</a>. The <strong>Setup</strong> tab lists what’s left to do. Volunteers can’t see your shifts until you open signups.</p>
+      <h2 id="help-owner">If you run a club event, set it up from My events</h2>
+      <p>Open your event from <a href="#/events">My events</a>. The <strong>Setup</strong> tab lists what’s left to do. Volunteers can’t see your shifts until you open signups.</p>
       <ol>
         <li>Set your race day. Every shift moves with it.</li>
         <li>Check the shifts copied in for you. Change how many people you need, add shifts, or delete the ones you won’t run.</li>
@@ -120,7 +121,7 @@
     <section aria-labelledby="help-admin">
       <h2 id="help-admin">If you’re an administrator, start from the page that matches the job</h2>
       <ul>
-        <li><a href="#/admin/roles">Roles</a>: add or edit shifts, assign volunteers, set up teams and their leaders, and move roles between teams.</li>
+        <li><a href="#/admin/roles">Shifts</a>: add or edit shifts, assign volunteers, set up teams and their leaders, and move shifts between teams.</li>
         <li><a href="#/admin/volunteers">Users</a>: find a volunteer, see their shift history, or start a new season.</li>
         <li><a href="#/admin/events">Events</a>: create a club’s event and choose its owners.</li>
         <li><a href="#/admin/communications">Communications</a>: email volunteers, send waiver reminders, and turn shift reminders on or off.</li>

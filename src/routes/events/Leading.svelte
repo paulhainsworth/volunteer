@@ -9,7 +9,7 @@
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
   // The club event shifts a person leads (their own, and every shift in a team they lead), with the
-  // volunteers confirmed on them. Berkeley Omnium's leaders use My Roles instead. On a club's own
+  // volunteers confirmed on them. Berkeley Omnium's leaders use Shifts I lead instead. On a club's own
   // site only that event's shifts are listed.
   let loading = true;
   let loadError = '';
@@ -66,7 +66,7 @@
 </script>
 
 <div class="leading">
-  <h1>Leading</h1>
+  <h1>{$siteEvent.isOmnium ? 'Club shifts I lead' : 'Shifts I lead'}</h1>
   <p class="muted">The volunteers confirmed on the shifts you lead, so you can reach them on the day. Use these details only for the event.</p>
 
   {#if loading}
