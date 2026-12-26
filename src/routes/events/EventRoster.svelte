@@ -3,6 +3,7 @@
   import { csvCell } from '../../lib/utils/csvExport';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
   import { removeVolunteerFromShift } from '../../lib/rosterWrites';
+  import { focusAfterUpdate, neighborOf } from '../../lib/focus';
   import { fetchEmergencyContacts } from '../../lib/profileAccess';
 
   /** The event's name and its shifts, each with its signups and volunteers, as loaded by the event page. */
@@ -60,19 +61,33 @@
   // The signup is kept as cancelled, so the spot opens and the shift's history stays.
   async function remove(person, shift) {
     if (removing) return;
+    const next = neighborOf(staffed.flatMap((roster) => roster.volunteers), person);
+    let focusIds = [`remove-${person.signupId}`];
     removing = person.signupId;
     message = '';
     error = '';
     try {
       await removeVolunteerFromShift(person.signupId);
       message = `${fullName(person)} was removed from ${shift.name}.`;
+      focusIds = [next && `remove-${next.signupId}`, 'roster-message'];
       dispatch('change');
     } catch {
       error = `Could not remove ${fullName(person)}. Try again.`;
     } finally {
       removing = '';
       confirming = '';
+      await focusAfterUpdate(...focusIds);
     }
+  }
+
+  function askRemove(signupId) {
+    confirming = signupId;
+    return focusAfterUpdate(`keep-${signupId}`);
+  }
+
+  function keep(signupId) {
+    confirming = '';
+    return focusAfterUpdate(`remove-${signupId}`);
   }
 
   function downloadRoster() {
@@ -98,7 +113,7 @@
   {:else}
     <p class="muted">No one yet. People appear here once they sign up.</p>
   {/if}
-  {#if message}<p class="success" role="status">{message}</p>{/if}
+  {#if message}<p class="success" id="roster-message" role="status" tabindex="-1">{message}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if contactsError}<p class="error" role="alert">{contactsError}</p>{/if}
   {#if confirmedTotal > 0}
@@ -128,9 +143,9 @@
               <button type="button" class="btn-danger" disabled={!!removing} on:click={() => remove(person, shift)}>
                 {removing === person.signupId ? 'Removing…' : `Confirm remove ${fullName(person)}`}
               </button>
-              <button type="button" class="btn-link" disabled={!!removing} on:click={() => (confirming = '')}>Keep</button>
+              <button type="button" class="btn-link" id="keep-{person.signupId}" disabled={!!removing} on:click={() => keep(person.signupId)}>Keep</button>
             {:else}
-              <button type="button" class="btn-link danger" disabled={!!removing} aria-label={`Remove ${fullName(person)} from ${shift.name}`} on:click={() => (confirming = person.signupId)}>Remove</button>
+              <button type="button" class="btn-link danger" id="remove-{person.signupId}" disabled={!!removing} aria-label={`Remove ${fullName(person)} from ${shift.name}`} on:click={() => askRemove(person.signupId)}>Remove</button>
             {/if}
           </div>
         </li>

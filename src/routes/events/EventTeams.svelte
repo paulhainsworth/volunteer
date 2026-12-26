@@ -2,6 +2,7 @@
   import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { confirmDiscard } from '../../lib/stores/notifications';
+  import { focusAfterUpdate, neighborOf } from '../../lib/focus';
 
   /** The event these teams belong to, and its teams as loaded by the event page. */
   export let eventId;
@@ -105,17 +106,30 @@
     dispatch('change');
   }
 
+  function askRemove(team) {
+    confirmingDelete = team.id;
+    return focusAfterUpdate(`keep-team-${team.id}`);
+  }
+
+  function keep(team) {
+    confirmingDelete = null;
+    return focusAfterUpdate(`delete-team-${team.id}`);
+  }
+
   async function remove(team) {
+    const next = neighborOf(teams, team);
     const { error } = await supabase.from('volunteer_leader_domains').delete().eq('id', team.id).eq('event_id', eventId);
     confirmingDelete = null;
     if (error) {
       messageAt = team.id;
       message = `Could not delete ${team.name}. Try again.`;
+      await focusAfterUpdate(`delete-team-${team.id}`);
       return;
     }
     messageAt = '';
     message = `${team.name} was deleted. Its shifts no longer have a team.`;
     dispatch('change');
+    await focusAfterUpdate(next && `edit-team-${next.id}`, 'teams-message');
   }
 </script>
 
@@ -139,7 +153,7 @@
   <button type="button" class="btn-link flush" id="teams-back" on:click={() => dispatch('close')}>Back to shifts</button>
   <h2 id="teams-heading">Teams</h2>
   <p class="muted">Teams group your shifts. Each one can have its own leader.</p>
-  {#if message && !messageAt}<p class="success" role="status">{message}</p>{/if}
+  {#if message && !messageAt}<p class="success" id="teams-message" role="status" tabindex="-1">{message}</p>{/if}
 
   {#if teams.length === 0}
     <p class="muted">No teams yet.</p>
@@ -157,10 +171,10 @@
             <div class="actions">
               {#if confirmingDelete === team.id}
                 <button type="button" class="btn-danger" on:click={() => remove(team)}>Confirm delete<span class="visually-hidden"> {team.name}</span></button>
-                <button type="button" class="btn-link" on:click={() => (confirmingDelete = null)}>Keep<span class="visually-hidden"> {team.name}</span></button>
+                <button type="button" class="btn-link" id="keep-team-{team.id}" on:click={() => keep(team)}>Keep<span class="visually-hidden"> {team.name}</span></button>
               {:else}
                 <button type="button" id="edit-team-{team.id}" class="btn-link" on:click={() => edit(team)}>Edit<span class="visually-hidden"> {team.name}</span></button>
-                <button type="button" class="btn-link danger" on:click={() => (confirmingDelete = team.id)}>Delete<span class="visually-hidden"> {team.name}</span></button>
+                <button type="button" class="btn-link danger" id="delete-team-{team.id}" on:click={() => askRemove(team)}>Delete<span class="visually-hidden"> {team.name}</span></button>
               {/if}
             </div>
             {#if message && messageAt === team.id}<p class="success" role="status">{message}</p>{/if}

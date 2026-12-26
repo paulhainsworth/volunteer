@@ -2,6 +2,7 @@
   import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { confirmDiscard } from '../../lib/stores/notifications';
+  import { focusAfterUpdate, neighborOf } from '../../lib/focus';
   import { addDays, confirmedSignups } from '../../lib/eventSetup';
   import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
 
@@ -190,23 +191,37 @@
     dispatch('change');
   }
 
+  function askRemove(shift) {
+    confirmingDelete = shift.id;
+    return focusAfterUpdate(`keep-shift-${shift.id}`);
+  }
+
+  function keep(shift) {
+    confirmingDelete = null;
+    return focusAfterUpdate(`delete-shift-${shift.id}`);
+  }
+
   async function remove(shift) {
+    const next = neighborOf(groups.flatMap((day) => day.shifts), shift);
     confirmingDelete = null;
     // Deleting a shift deletes its signups, so a shift with signups stays.
     if (signupCount(shift) > 0) {
       messageAt = shift.id;
       message = `${shift.name} has signups, so it can’t be deleted.`;
+      await focusAfterUpdate(`delete-shift-${shift.id}`, `edit-shift-${shift.id}`);
       return;
     }
     const { error } = await supabase.from('volunteer_roles').delete().eq('id', shift.id).eq('event_id', eventId);
     if (error) {
       messageAt = shift.id;
       message = `Could not delete ${shift.name}. Try again.`;
+      await focusAfterUpdate(`delete-shift-${shift.id}`);
       return;
     }
     messageAt = '';
     message = `${shift.name} was deleted.`;
     dispatch('change');
+    await focusAfterUpdate(next && `edit-shift-${next.id}`, 'shifts-message');
   }
 </script>
 
@@ -263,7 +278,7 @@
     <button type="button" class="btn" id="add-shift" on:click={openAdd}>Add a shift</button>
     <button type="button" class="btn-secondary" id="edit-teams" on:click={() => dispatch('teams')}>Edit teams</button>
   </div>
-  {#if message && (!messageAt || messageAt === 'form')}<p class="success" role="status">{message}</p>{/if}
+  {#if message && (!messageAt || messageAt === 'form')}<p class="success" id="shifts-message" role="status" tabindex="-1">{message}</p>{/if}
   {#if adding && !form.id}<div class="add">{@render shiftForm()}</div>{/if}
 
   {#each groups as day (day.key)}
@@ -283,11 +298,11 @@
             <div class="actions">
               {#if confirmingDelete === shift.id}
                 <button type="button" class="btn-danger" on:click={() => remove(shift)}>Confirm delete<span class="visually-hidden"> {shift.name}</span></button>
-                <button type="button" class="btn-link" on:click={() => (confirmingDelete = null)}>Keep<span class="visually-hidden"> {shift.name}</span></button>
+                <button type="button" class="btn-link" id="keep-shift-{shift.id}" on:click={() => keep(shift)}>Keep<span class="visually-hidden"> {shift.name}</span></button>
               {:else}
                 <button type="button" id="edit-shift-{shift.id}" class="btn-link" on:click={() => edit(shift)}>Edit<span class="visually-hidden"> {shift.name}</span></button>
                 {#if signupCount(shift) === 0}
-                  <button type="button" class="btn-link danger" on:click={() => (confirmingDelete = shift.id)}>Delete<span class="visually-hidden"> {shift.name}</span></button>
+                  <button type="button" class="btn-link danger" id="delete-shift-{shift.id}" on:click={() => askRemove(shift)}>Delete<span class="visually-hidden"> {shift.name}</span></button>
                 {/if}
               {/if}
             </div>
