@@ -14,6 +14,7 @@
   let saving = false;
   let formError = '';
   let message = '';
+  let messageFailed = false;
   /** Where the message shows: a team’s ID, 'form' for the add form, or '' above the list. */
   let messageAt = '';
   // What was typed in the add form, kept while a team is edited in its row.
@@ -40,6 +41,7 @@
     form = { id: team.id, name: team.name, description: team.description ?? '' };
     formError = '';
     message = '';
+    messageFailed = false;
     original = JSON.stringify(form);
     await tick();
     document.getElementById('team-name')?.focus();
@@ -74,6 +76,7 @@
     if (saving) return;
     formError = '';
     message = '';
+    messageFailed = false;
     const name = form.name.trim();
     if (!name) {
       formError = 'Enter a team name.';
@@ -117,11 +120,14 @@
   }
 
   async function remove(team) {
+    message = '';
+    messageFailed = false;
     const next = neighborOf(teams, team);
     const { error } = await supabase.from('volunteer_leader_domains').delete().eq('id', team.id).eq('event_id', eventId);
     confirmingDelete = null;
     if (error) {
       messageAt = team.id;
+      messageFailed = true;
       message = `Could not delete ${team.name}. Try again.`;
       await focusAfterUpdate(`delete-team-${team.id}`);
       return;
@@ -177,7 +183,7 @@
                 <button type="button" class="btn-link danger" id="delete-team-{team.id}" on:click={() => askRemove(team)}>Delete<span class="visually-hidden"> {team.name}</span></button>
               {/if}
             </div>
-            {#if message && messageAt === team.id}<p class="success" role="status">{message}</p>{/if}
+            {#if message && messageAt === team.id}<p class={messageFailed ? 'error' : 'success'} role={messageFailed ? 'alert' : 'status'}>{message}</p>{/if}
           {/if}
         </li>
       {/each}

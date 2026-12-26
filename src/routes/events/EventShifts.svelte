@@ -17,6 +17,7 @@
   let saving = false;
   let formError = '';
   let message = '';
+  let messageFailed = false;
   /** Where the message shows: a shift’s ID, 'form' for the add form, or '' above the list. */
   let messageAt = '';
   // What was typed in the add form, kept while a shift is edited in its row.
@@ -71,6 +72,7 @@
       closeEdit();
     }
     message = '';
+    messageFailed = false;
     adding = true;
     await tick();
     document.getElementById('shift-name')?.focus();
@@ -105,6 +107,7 @@
     };
     formError = '';
     message = '';
+    messageFailed = false;
     original = JSON.stringify(form);
     await tick();
     document.getElementById('shift-name')?.focus();
@@ -139,6 +142,7 @@
     if (saving) return;
     formError = '';
     message = '';
+    messageFailed = false;
     const name = form.name.trim();
     const spots = Number(form.positions_total);
     if (!name) {
@@ -202,11 +206,14 @@
   }
 
   async function remove(shift) {
+    message = '';
+    messageFailed = false;
     const next = neighborOf(groups.flatMap((day) => day.shifts), shift);
     confirmingDelete = null;
     // Deleting a shift deletes its signups, so a shift with signups stays.
     if (signupCount(shift) > 0) {
       messageAt = shift.id;
+      messageFailed = true;
       message = `${shift.name} has signups, so it can’t be deleted.`;
       await focusAfterUpdate(`delete-shift-${shift.id}`, `edit-shift-${shift.id}`);
       return;
@@ -214,6 +221,7 @@
     const { error } = await supabase.from('volunteer_roles').delete().eq('id', shift.id).eq('event_id', eventId);
     if (error) {
       messageAt = shift.id;
+      messageFailed = true;
       message = `Could not delete ${shift.name}. Try again.`;
       await focusAfterUpdate(`delete-shift-${shift.id}`);
       return;
@@ -306,7 +314,7 @@
                 {/if}
               {/if}
             </div>
-            {#if message && messageAt === shift.id}<p class="success" role="status">{message}</p>{/if}
+            {#if message && messageAt === shift.id}<p class={messageFailed ? 'error' : 'success'} role={messageFailed ? 'alert' : 'status'}>{message}</p>{/if}
           {/if}
         </li>
       {/each}
