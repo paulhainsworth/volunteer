@@ -185,7 +185,7 @@
     error = '';
 
     if (roleIsFull) {
-      error = 'This role is already full.';
+      error = 'This shift is already full.';
       return;
     }
 
@@ -234,14 +234,14 @@
       const displayName = data?.volunteer?.display_name || [firstName, lastName].filter(Boolean).join(' ').trim() || email;
       dispatch('added', {
         message: data?.createdNewProfile
-          ? `Added ${displayName}. Their account was created and they were assigned to this role.`
-          : `Added ${displayName} to this role.`,
+          ? `Added ${displayName}. Their account was created and they were assigned to this shift.`
+          : `Added ${displayName} to this shift.`,
         roleId: role.id,
         volunteerId: data?.volunteerId || data?.volunteer?.id || null,
       });
     } catch (addError) {
       console.error('Admin role inline add failed:', addError);
-      error = addError?.message || 'Failed to add volunteer to this role.';
+      error = addError?.message || 'Failed to add volunteer to this shift.';
     } finally {
       loading = false;
     }
@@ -254,7 +254,7 @@
 </script>
 
 <form class="add-volunteer" novalidate on:submit|preventDefault={addVolunteer}>
-  {#if roleIsFull}<p class="note">This role is full.</p>{/if}
+  {#if roleIsFull}<p class="note">This shift is full.</p>{/if}
   <div class="fields">
     <div class="field">
       <label for="add-first-name-{role.id}">First name</label>

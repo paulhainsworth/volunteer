@@ -336,7 +336,7 @@
   }
 
   function getDomainMeta(role, publicLeaders) {
-    const domainName = role.domain?.name || 'General Opportunities';
+    const domainName = role.domain?.name || 'Other shifts';
     const leader = role.domain?.leader || role.direct_leader;
     const leaderName = publicLeaders.get(role.id)?.[0]
       || [leader?.first_name, leader?.last_name].filter(Boolean).join(' ').trim()

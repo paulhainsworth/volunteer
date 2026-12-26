@@ -27,7 +27,7 @@ test('leaders, club event owners and administrators each see their own section',
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: omniumEventId }]);
   await page.goto('/#/help');
   await page.reload();
-  await expect(heading(page, 'If you lead shifts, run them from My Roles')).toBeVisible();
+  await expect(heading(page, 'If you lead shifts, manage them under Shifts I lead')).toBeVisible();
   await expect(heading(page, /^If you run a club event/)).toBeVisible();
   await expect(heading(page, /administrator/)).toHaveCount(0);
 });
@@ -49,7 +49,8 @@ test('Help on a club event’s own site uses its menu names and leaves out Berke
   const main = page.getByRole('main');
   await expect(main.getByRole('link', { name: 'My shifts' }).first()).toBeVisible();
   await expect(main.getByText('reply to any email you got about Club Crit 2027')).toBeVisible();
-  await expect(main.getByText(/My Signups|Omnium|job guides/)).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Find a shift' })).toHaveCount(0);
+  await expect(main.getByText(/Omnium|job guides/)).toHaveCount(0);
 });
 
 test('Help sends a signed-out visitor to sign in and is not in their menu', async ({ page }) => {

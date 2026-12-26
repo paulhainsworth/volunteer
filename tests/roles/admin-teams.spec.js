@@ -46,7 +46,7 @@ async function openRoles(page, backend, { filled = {}, signups = {}, viewport = 
     return { body: record };
   });
   await page.goto('/#/admin/roles');
-  await expect(page.getByRole('heading', { name: 'Roles', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shifts', exact: true })).toBeVisible();
   return state;
 }
 
@@ -56,10 +56,10 @@ const roleToggle = (page, name) => page.locator('.role-toggle').filter({ hasText
 test('the Roles page groups roles by team and opens the teams missing critical people', async ({ page, backend }) => {
   await openRoles(page, backend, { filled: { corner: 1, 'lead-car': 1 } });
   // Last year's role still needs three critical people, but it's over, so it adds nothing here.
-  await expect(page.getByText('25 spots still open, 1 critical. 5 roles in 3 teams.')).toBeVisible();
+  await expect(page.getByText('25 spots still open, 1 critical. 5 shifts in 3 teams.')).toBeVisible();
   await expect(page.locator('.team-name')).toHaveText(['Course marshals', 'Feed zone', 'Parking', 'No team']);
   await expect(teamToggle(page, 'Course marshals')).toHaveAttribute('aria-expanded', 'true');
-  await expect(teamToggle(page, 'Course marshals')).toContainText('Led by Maya Chen · 2 roles');
+  await expect(teamToggle(page, 'Course marshals')).toContainText('Led by Maya Chen · 2 shifts');
   await expect(roleToggle(page, 'Corner marshal')).toContainText('1 critical open');
   await expect(roleToggle(page, 'Corner marshal')).toContainText('8:00 – 10:00 AM');
   await expect(roleToggle(page, 'Lead car driver')).toContainText('Full');
@@ -73,14 +73,14 @@ test('the Roles page groups roles by team and opens the teams missing critical p
   await expect(roleToggle(page, 'Old barrier crew')).not.toContainText('critical');
 
   await teamToggle(page, 'Parking').click();
-  await expect(page.getByRole('link', { name: 'Add a role' })).toHaveAttribute('href', '#/admin/roles/new?domainId=team-parking');
+  await expect(page.getByRole('link', { name: 'Add a shift' })).toHaveAttribute('href', '#/admin/roles/new?domainId=team-parking');
 });
 
 test('search and filters open the matching teams, and a changed role stays in view', async ({ page, backend }) => {
   await openRoles(page, backend, { filled: { 'lead-car': 1 } });
   const names = page.locator('.role-name');
-  const filter = (name) => page.getByRole('group', { name: 'Show roles' }).getByRole('button', { name, exact: true });
-  const search = page.getByRole('searchbox', { name: 'Search roles, teams or leaders' });
+  const filter = (name) => page.getByRole('group', { name: 'Show shifts' }).getByRole('button', { name, exact: true });
+  const search = page.getByRole('searchbox', { name: 'Search shifts, teams or leaders' });
 
   await filter('Needs people').click();
   await expect(names).toHaveText(['Corner marshal', 'Bottle hand-ups', 'Teardown']);
@@ -103,7 +103,7 @@ test('search and filters open the matching teams, and a changed role stays in vi
   await search.fill('maya');
   await expect(names).toHaveText(['Corner marshal', 'Lead car driver']);
   await search.fill('zzz');
-  await expect(page.getByText('No roles match. Try another search or filter.')).toBeVisible();
+  await expect(page.getByText('No shifts match. Try another search or filter.')).toBeVisible();
 });
 
 test('an admin moves a role to another team and out of every team', async ({ page, backend }) => {
@@ -113,7 +113,7 @@ test('an admin moves a role to another team and out of every team', async ({ pag
   await expect(team).toHaveValue(course.id);
   await team.selectOption({ label: 'Feed zone' });
   await expect(page.locator('#team-team-feed').getByText('Corner marshal')).toBeVisible();
-  await expect(teamToggle(page, 'Course marshals')).toContainText('1 role');
+  await expect(teamToggle(page, 'Course marshals')).toContainText('1 shift');
   await expect(roleToggle(page, 'Corner marshal')).toHaveAttribute('aria-expanded', 'true');
   await expect(team).toBeFocused();
   await team.selectOption({ label: 'No team' });
@@ -124,8 +124,8 @@ test('an admin moves a role to another team and out of every team', async ({ pag
 test('an admin moves several roles onto and off a team in one place', async ({ page, backend }) => {
   const state = await openRoles(page, backend);
   await page.getByRole('button', { name: 'Open team actions for Course marshals' }).click();
-  await page.getByRole('button', { name: 'Move roles' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Roles on Course marshals' });
+  await page.getByRole('button', { name: 'Move shifts' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Shifts on Course marshals' });
   await dialog.getByRole('button', { name: 'Remove Corner marshal' }).click();
   await expect(dialog.getByRole('status')).toHaveText('Removed Corner marshal.');
   // Focus stays in the list being worked through.
@@ -193,7 +193,7 @@ test('an admin creates, renames and deletes a team from the Roles page', async (
   // A team with roles can't be deleted, so the page says what to do instead of asking.
   await page.getByRole('button', { name: 'Open team actions for Course marshals' }).click();
   await page.getByRole('button', { name: 'Delete team' }).click();
-  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Move its 2 roles to another team, then delete it.');
+  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Move its 2 shifts to another team, then delete it.');
   await page.getByRole('button', { name: 'Open team actions for Water stations' }).click();
   await page.getByRole('button', { name: 'Delete team' }).click();
   await page.getByRole('dialog', { name: 'Delete Water stations?' }).getByRole('button', { name: 'Delete team' }).click();

@@ -262,7 +262,7 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 
 **Shift card** (`src/lib/components/ShiftCard.svelte`, the one card for every shift list). The title gets the full width. Below it are only the lines that tell shifts apart: date, time, estimate, place, meeting point, open spots, critical need, and the leader once one is assigned. The place is skipped when the meeting point already names it, and the race line is skipped when the section heading names the race. A badge appears only for Filling Up, Almost Full, Full, or the visitor's own shift; an open shift has none. Sign Up and Details sit in a footer row pinned to the bottom, so buttons line up across a row of cards.
 
-**Team panel** (`src/routes/admin/RolesList.svelte`). The Roles page lists each team as one bordered panel with its leader, role count and open spots. Teams missing critical people start open. Less common actions sit in the three-dot menu (`src/lib/components/ActionsMenu.svelte`).
+**Team panel** (`src/routes/admin/RolesList.svelte`). The Shifts page lists each team as one bordered panel with its leader, role count and open spots. Teams missing critical people start open. Less common actions sit in the three-dot menu (`src/lib/components/ActionsMenu.svelte`).
 
 **Shift row** (`src/routes/leader/Dashboard.svelte`, `src/routes/admin/roles/RoleRow.svelte`). Staff rosters list shifts by day in one bordered panel instead of a table per shift. A row shows the time, name, team, and one block per spot (a bar above 12 spots), with open spots in the warning text color and a full shift in the success text color. Opening the row shows one line per volunteer. On phones, the email and phone become 44px icon links. Editing and adding stay hidden until asked for.
 
@@ -291,6 +291,15 @@ The bar is the sunken surface with a hairline under it. The brand is the club lo
 ### Status
 
 Success, warning, danger, and info each have a mark, a surface, and a border. Use the set together for a message. A shift's critical need is a call for attention, not an error, so it uses the warning text color. A note can also be a sunken-to-info surface with a 4px Shift Blue stripe on its left edge.
+
+## Words on screen
+
+Use one name for each thing, on every page and in emails:
+
+- **Shift:** a job at a time that people sign up for. Don't call it a role or an opportunity. The database, routes (`/admin/roles`), CSV columns and code still say role.
+- **Team:** a group of shifts with a leader.
+- **My shifts:** the shifts you signed up for. **Shifts I lead:** the ones you run. On Berkeley Omnium's site, a club event's are **Club shifts I lead**. **Find a shift:** the open list.
+- **Role** on screen means only what an account can do: volunteer, leader or administrator.
 
 ## Do's and Don'ts
 

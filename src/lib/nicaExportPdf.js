@@ -122,7 +122,7 @@ export function generateNicaTeamVolunteerPdfBlob(beneficiary, affiliationsList, 
   doc.setFontSize(8);
   doc.setTextColor(80, 86, 94);
   doc.text(
-    'Volunteer spots = sum of spot_wt (some roles count as 2.5). Compare to Admin → Users → NICA Beneficiary Summary.',
+    'Volunteer spots = sum of spot_wt (some shifts count as 2.5). Compare to Admin → Users → NICA Beneficiary Summary.',
     pageW / 2,
     56,
     { align: 'center' }

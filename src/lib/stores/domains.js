@@ -134,7 +134,7 @@ function createDomainsStore() {
         .eq('domain_id', id);
 
       if (roles && roles.length > 0) {
-        throw new Error(`This team still has ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}. Move them to another team first.`);
+        throw new Error(`This team still has ${roles.length} ${roles.length === 1 ? 'shift' : 'shifts'}. Move them to another team first.`);
       }
 
       const { error } = await supabase

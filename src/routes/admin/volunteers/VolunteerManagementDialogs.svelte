@@ -558,17 +558,17 @@
       </div>
 
       <div class="section-header">
-        <h3>Assign to Role (Optional)</h3>
+        <h3>Assign to a shift (optional)</h3>
       </div>
 
       <div class="form-group">
-        <label for="add-role-select">Select a role</label>
+        <label for="add-role-select">Select a shift</label>
         <select
           id="add-role-select"
           bind:value={addVolunteerForm.role_id}
           disabled={addingVolunteer}
         >
-          <option value="">-- No role (assign later) --</option>
+          <option value="">-- No shift (assign later) --</option>
           {#each availableRoles as role (role.id)}
             {@const isFull = (role.positions_filled || 0) >= role.positions_total}
             <option value={role.id} disabled={isFull}>
@@ -576,7 +576,7 @@
             </option>
           {/each}
         </select>
-        <small>You can also assign them to a role later from their profile</small>
+        <small>You can also assign them to a shift later from their profile</small>
       </div>
     </div>
 

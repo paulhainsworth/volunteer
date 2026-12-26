@@ -16,7 +16,7 @@ Open the [local app](http://127.0.0.1:5173/) and use the [local email inbox](htt
 
 | Account | What to demo |
 | --- | --- |
-| `volunteer@volunteer.test` | My Signups, profile, and an adult waiver already on file. |
+| `volunteer@volunteer.test` | My shifts, profile, and an adult waiver already on file. |
 | `new@volunteer.test` | The waiver prompt for an account without consent on file. |
 | `junior@volunteer.test` | A prior guardian-signed waiver and a clinic shift assignment. |
 | `leader@volunteer.test` | Three assigned teams, shift rosters, emergency contact details, and shareable invites. |

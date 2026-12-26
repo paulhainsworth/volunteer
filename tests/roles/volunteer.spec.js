@@ -18,7 +18,7 @@ test('dark mode is the default and the header logo adapts to both themes', async
   await expect(logo).toHaveCSS('filter', 'brightness(0) invert(1)');
 
   await page.goto('/#/volunteer');
-  await expect(page.getByRole('button', { name: /General Opportunities/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /Other shifts/ })).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.locator('.modal-content')).toHaveCSS('background-color', 'rgb(27, 30, 36)');
   await page.getByRole('button', { name: 'Close' }).click();
@@ -36,7 +36,7 @@ test('dark mode is the default and the header logo adapts to both themes', async
   await expect(colorSchemeMeta).toHaveAttribute('content', 'light');
 });
 
-test('the My Signups footer fills the viewport on short pages and follows long pages', async ({ page, backend }) => {
+test('the My shifts footer fills the viewport on short pages and follows long pages', async ({ page, backend }) => {
   await signInFixture(page, backend);
   await expect(page.getByRole('heading', { name: 'My Omnium shifts' })).toBeVisible();
   const footer = page.getByRole('contentinfo');
@@ -63,8 +63,8 @@ test('the footer shows the current calendar year', async ({ page, backend }) => 
 });
 
 for (const [accountRole, destinations] of [
-  ['volunteer', ['Browse Roles', 'My Signups', 'Help']],
-  ['volunteer_leader', ['My Roles', 'Browse Roles', 'My Signups', 'Help']],
+  ['volunteer', ['Find a shift', 'My shifts', 'Help']],
+  ['volunteer_leader', ['Shifts I lead', 'Find a shift', 'My shifts', 'Help']],
 ]) {
   test(`header fits the desktop and tablet layout for ${accountRole}`, async ({ page, backend }) => {
     const email = 'fixture.long.volunteer.account.address@example.invalid';
@@ -112,7 +112,7 @@ for (const [accountRole, destinations] of [
       }
     }
 
-    const landingLink = { volunteer: 'My Signups', volunteer_leader: 'My Roles' }[accountRole];
+    const landingLink = { volunteer: 'My shifts', volunteer_leader: 'Shifts I lead' }[accountRole];
     if (landingLink) {
       await expect(page).toHaveURL(signInLanding[accountRole]);
       await expect(nav.getByRole('link', { name: landingLink, exact: true })).toHaveAttribute('aria-current', 'page');

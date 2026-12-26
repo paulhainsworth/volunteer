@@ -57,13 +57,13 @@ As an admin:
 ### 3. Assign Leaders to Roles
 
 **Option A: When creating a role**
-1. Go to **Roles** → **Create Role**
+1. Go to **Shifts** → **Create shift**
 2. Fill in role details
 3. Select a **Volunteer Leader** from dropdown
 4. Save
 
 **Option B: Edit existing role**
-1. Go to **Roles** → Click **Edit** on a role
+1. Go to **Shifts** → Click **Edit** on a role
 2. Select a **Volunteer Leader** from dropdown
 3. Save
 
@@ -80,10 +80,10 @@ As an admin:
 
 **1. Login**
 - Use your normal credentials
-- You'll see "My Roles" in the navbar
+- You'll see "Shifts I lead" in the navbar
 
 **2. View Your Dashboard**
-- Click **"My Roles"**
+- Click **"Shifts I lead"**
 - See all roles assigned to you
 - View fill rates and statistics
 
@@ -101,7 +101,7 @@ As an admin:
 
 ## User Interface
 
-### My Roles
+### Shifts I lead
 
 Shows:
 - **Summary**: Spots still open and filled on shifts that haven't ended
@@ -113,9 +113,9 @@ Shows:
 - **Race-day meeting points**: Choose **Edit** to change them
 
 ### Navigation (Volunteer Leaders see):
-- **My Roles** - Their assigned roles
-- **Browse Roles** - All available opportunities
-- **My Signups** - Their own volunteer commitments
+- **Shifts I lead** - Their assigned roles
+- **Find a shift** - All available opportunities
+- **My shifts** - Their own volunteer commitments
 
 ---
 
@@ -264,7 +264,7 @@ role IN ('admin', 'volunteer_leader', 'volunteer')
 
 3. **Test leader dashboard:**
    - Login as volunteer leader
-   - Click "My Roles"
+   - Click "Shifts I lead"
    - Should see assigned roles
 
 4. **Verify permissions:**

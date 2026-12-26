@@ -30,7 +30,7 @@ test('a leader with an upcoming shift is prompted to sign until the waiver is cu
     signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
   });
   backend.reply('POST', waiverStatus, false);
-  // Leaders land on their dashboard; the prompt is on My Signups.
+  // Leaders land on their dashboard; the prompt is on My shifts.
   await page.goto('/#/my-signups');
   const notice = page.getByRole('status').filter({ hasText: 'Sign the current volunteer waiver before your upcoming shift.' });
   await expect(notice).toBeVisible();

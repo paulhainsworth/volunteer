@@ -126,7 +126,7 @@
         <p>Loading volunteers…</p>
       {:else}
         <p class="email-domain-info">
-          This will send an email to {domainVolunteers.length} volunteer{domainVolunteers.length !== 1 ? 's' : ''} across the selected team's roles.
+          This will send an email to {domainVolunteers.length} volunteer{domainVolunteers.length !== 1 ? 's' : ''} across the selected team's shifts.
         </p>
         {#if emailError}
           <div class="alert alert-error">{emailError}</div>

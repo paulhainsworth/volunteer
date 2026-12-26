@@ -18,7 +18,7 @@ async function openStep(page, name) {
   return step;
 }
 
-test('an event owner opens their event from My Events, saves its waiver as a new version and publishes it', async ({ page, backend }) => {
+test('an event owner opens their event from My events, saves its waiver as a new version and publishes it', async ({ page, backend }) => {
   let savedVersion = 0;
   const statusCalls = [];
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
@@ -55,7 +55,7 @@ test('an event owner opens their event from My Events, saves its waiver as a new
     return { body: call.p_status };
   });
 
-  await page.getByRole('link', { name: 'My Events' }).click();
+  await page.getByRole('link', { name: 'My events' }).click();
   await expect(page).toHaveTitle(/^My events ·/);
   await page.getByRole('link', { name: 'Club Crit 2027' }).click();
 
@@ -108,15 +108,15 @@ test('an event owner opens their event from My Events, saves its waiver as a new
   ]);
 });
 
-test('someone who does not manage an event sees no event data and no My Events link', async ({ page, backend }) => {
+test('someone who does not manage an event sees no event data and no My events link', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer');
   backend.reply('POST', '/rest/v1/rpc/can_manage_event', false);
   backend.reply('GET', '/rest/v1/events', [club]);
   backend.reply('GET', '/rest/v1/waiver_settings', []);
 
   await expect(page).toHaveURL(signInLanding.volunteer);
-  await expect(page.getByRole('link', { name: 'My Signups' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'My Events' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'My shifts' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'My events' })).toHaveCount(0);
   await page.goto(`/#/events/${club.id}`);
   await expect(page.getByRole('heading', { name: 'Event not available' })).toBeVisible();
   expect(backend.calls('GET', '/rest/v1/events')).toBe(0);
@@ -134,7 +134,7 @@ test('Berkeley Omnium’s waiver is read-only on its event page', async ({ page,
   await expect(page.getByRole('heading', { name: 'Berkeley Omnium', level: 1 })).toBeVisible();
   await expect(page.getByText('Berkeley Omnium’s waiver is managed separately and isn’t changed here.')).toBeVisible();
   await expect(page.getByLabel('Waiver text')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Roles' }).last()).toHaveAttribute('href', '#/admin/roles');
+  await expect(page.getByRole('link', { name: 'Shifts' }).last()).toHaveAttribute('href', '#/admin/roles');
   await expect(page.getByLabel('Shift name')).toHaveCount(0);
   await expect(page.getByRole('tab')).toHaveCount(0);
   expect(backend.calls('GET', '/rest/v1/event_mail_settings')).toBe(0);

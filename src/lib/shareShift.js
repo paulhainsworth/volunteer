@@ -6,7 +6,7 @@ import { formatRoleScheduleDate, formatTimeRange } from './utils/timeDisplay';
 
 /**
  * Invite a friend to a shift: the device's share sheet when it has one, otherwise copy the
- * shift's signup link. Used by the signup confirmation and My Signups.
+ * shift's signup link. Used by the signup confirmation and My shifts.
  */
 export async function shareShift(role) {
   const url = `${window.location.origin}/#/signup/${role.id}`;

@@ -136,7 +136,7 @@
       targetShifts = [...targetShifts, ...copyPlan.rows];
       copySuccess = `Copied ${count} ${count === 1 ? 'shift' : 'shifts'} to ${copyToYear}.`
         + (alreadyThere > 0 ? ` ${alreadyThere} ${alreadyThere === 1 ? 'was' : 'were'} just added by someone else and skipped.` : '')
-        + ' Review them under Roles.';
+        + ' Review them under Shifts.';
       copyConfirmed = false;
     } catch {
       copyError = 'Could not copy the shifts. Nothing was created. Try again.';

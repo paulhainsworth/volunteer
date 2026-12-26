@@ -177,7 +177,7 @@ function createRolesStore() {
         .eq('status', 'confirmed');
 
       if (signups && signups.length > 0) {
-        throw new Error('Cannot delete role with confirmed signups. Please cancel all signups first.');
+        throw new Error('Cannot delete shift with confirmed signups. Please cancel all signups first.');
       }
 
       const { error } = await supabase

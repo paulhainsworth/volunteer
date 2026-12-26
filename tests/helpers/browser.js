@@ -101,7 +101,7 @@ export const test = base.extend({
       ['POST /rest/v1/rpc/get_my_shift_name_sharing', () => ({ body: [] })],
       ['POST /rest/v1/rpc/get_my_teammate_shifts', () => ({ body: [] })],
       ['GET /rest/v1/volunteer_season', () => ({ body: [{ active_year: null }] })],
-      // The navigation shows My Events to people who own an event.
+      // The navigation shows My events to people who own an event.
       ['GET /rest/v1/event_owners', () => ({ body: [] })],
       // It shows Leading to people who lead a club event's team (its shift check reads volunteer_roles).
       ['GET /rest/v1/volunteer_leader_domains', () => ({ body: [] })],
@@ -173,7 +173,7 @@ export const signInLanding = {
   admin: /#\/admin$/,
 };
 
-// My Signups on an event site asks whether that event's waiver is current.
+// My shifts on an event site asks whether that event's waiver is current.
 export function replyEventWaiverCurrent(backend, eventId, current = true) {
   const path = '/rest/v1/rpc/event_waiver_is_current';
   if (eventId == null) {
@@ -187,10 +187,10 @@ export function replyEventWaiverCurrent(backend, eventId, current = true) {
 }
 
 export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '', eventId = null } = {}) {
-  // The home route may render before the magic-link callback reaches My Signups.
+  // The home route may render before the magic-link callback reaches My shifts.
   backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));
   backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
-  // My Signups loads the volunteer's pending shift hand-offs.
+  // My shifts loads the volunteer's pending shift hand-offs.
   backend.handleDefault('GET', '/rest/v1/shift_handoffs', () => ({ body: [] }));
   // The shift list shows how many volunteers from your team have signed up.
   backend.handleDefault('POST', '/rest/v1/rpc/get_my_team_volunteer_count', () => ({ body: [] }));
@@ -201,7 +201,7 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
   if (role === 'admin') {
     backend.handleDefault('GET', '/rest/v1/profiles', () => ({ body: [] }));
   }
-  // The menu asks whether a non-admin leads another club's team (and My Roles lists a leader's teams).
+  // The menu asks whether a non-admin leads another club's team (and Shifts I lead lists a leader's teams).
   if (role !== 'admin') {
     backend.handleDefault('GET', '/rest/v1/volunteer_leader_domains', (_, url) => {
       expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);

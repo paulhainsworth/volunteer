@@ -1,6 +1,6 @@
 import { test, expect, ownProfile, profile, role as shift, signInFixture, signInLanding, user } from '../helpers/browser.js';
 
-for (const [role, nav] of [['volunteer', 'Browse Roles'], ['volunteer_leader', 'My Roles'], ['admin', 'Dashboard']]) {
+for (const [role, nav] of [['volunteer', 'Find a shift'], ['volunteer_leader', 'Shifts I lead'], ['admin', 'Dashboard']]) {
   test(`magic link signs in the ${role} session and sign-out clears it`, async ({ page, backend }) => {
     backend.reply('POST', '/auth/v1/logout', {});
     await signInFixture(page, backend, role);
@@ -15,7 +15,7 @@ for (const [role, nav] of [['volunteer', 'Browse Roles'], ['volunteer_leader', '
   });
 }
 
-test('reload keeps a signed-in volunteer on My Signups', async ({ page, backend }) => {
+test('reload keeps a signed-in volunteer on My shifts', async ({ page, backend }) => {
   await signInFixture(page, backend);
   await expect(page).toHaveURL(/#\/my-signups$/);
   await page.reload();
@@ -23,7 +23,7 @@ test('reload keeps a signed-in volunteer on My Signups', async ({ page, backend 
   await expect(page).toHaveURL(/#\/my-signups$/);
 });
 
-test('a signed-out visit to My Signups redirects to sign-in', async ({ page, backend }) => {
+test('a signed-out visit to My shifts redirects to sign-in', async ({ page, backend }) => {
   await page.goto('/#/my-signups');
   await expect(page).toHaveURL(/#\/auth\/login$/);
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
@@ -91,7 +91,7 @@ test('a contact that does not save stops the signup before a seat is confirmed',
   expect(backend.calls('POST', confirmation)).toBe(0);
 });
 
-test('My Signups asks for an emergency contact on the welcome page first', async ({ page, backend }) => {
+test('My shifts asks for an emergency contact on the welcome page first', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/website_messages', {
     event_year: 2027,
     onboarding_title: 'Welcome, {year} volunteers!',

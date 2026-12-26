@@ -301,8 +301,8 @@ function copiedShifts(backend) {
   backend.reply('GET', '/rest/v1/waiver_settings', { id: 'fixture-waiver', version: 1, waiver_text: 'Synthetic waiver terms' });
 }
 
-test('an event’s signup page and My Signups leave out Berkeley Omnium race days, BART and meeting points @smoke', async ({ page, backend }) => {
-  // The copied shift is a 2027 race day. Freeze before that day so My Signups keeps it upcoming.
+test('an event’s signup page and My shifts leave out Berkeley Omnium race days, BART and meeting points @smoke', async ({ page, backend }) => {
+  // The copied shift is a 2027 race day. Freeze before that day so My shifts keeps it upcoming.
   await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
   copiedShifts(backend);
   await openAs(page, clubHost, `/#/signup/${copiedMarshal.id}`);
@@ -477,9 +477,9 @@ test('a club event’s leader sees the volunteers confirmed on what they lead, w
   });
 
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Leading' })).toBeVisible();
-  await page.getByRole('link', { name: 'Leading' }).click();
-  await expect(page.getByRole('heading', { name: 'Leading', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Shifts I lead' })).toBeVisible();
+  await page.getByRole('link', { name: 'Shifts I lead' }).click();
+  await expect(page.getByRole('heading', { name: 'Shifts I lead', level: 1 })).toBeVisible();
 
   const start = page.getByRole('region', { name: 'Start marshal' });
   await expect(start.getByText('1 of 3 spots filled')).toBeVisible();
@@ -495,19 +495,19 @@ test('a club event’s leader sees the volunteers confirmed on what they lead, w
   await expect(finish.getByText('No one is confirmed yet.')).toBeVisible();
 });
 
-test('someone who leads nothing sees no Leading link, and the page says so', async ({ page, backend }) => {
+test('someone who leads nothing sees no Shifts I lead link, and the page says so', async ({ page, backend }) => {
   backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
   await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
   await signInFixture(page, backend, 'volunteer', { eventId: club.id });
   await expect(page.getByRole('link', { name: 'My shifts' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Leading' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Shifts I lead|Club shifts I lead/ })).toHaveCount(0);
 
   await page.goto('/#/leading');
   await expect(page.getByText('You don’t lead any shifts or teams yet. An event’s organizers choose its leaders.')).toBeVisible();
   expect(backend.calls('POST', emergencyContacts)).toBe(0);
 });
 
-test('on Berkeley Omnium’s site, Leading lists every club event’s shifts the person leads and names the event', async ({ page, backend }) => {
+test('on Berkeley Omnium’s site, Club shifts I lead lists every club event’s shifts the person leads and names the event', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer');
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     expect(url.searchParams.getAll('event_id')).toEqual([`neq.${omniumEventId}`]);
@@ -515,14 +515,14 @@ test('on Berkeley Omnium’s site, Leading lists every club event’s shifts the
   });
   await page.goto('/#/leading');
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Leading' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Club shifts I lead' })).toBeVisible();
   const start = page.getByRole('region', { name: 'Start marshal' });
   await expect(start.getByText(`${club.name} ·`)).toBeVisible();
   await expect(start.getByText('No one is confirmed yet.')).toBeVisible();
   expect(backend.calls('POST', emergencyContacts)).toBe(0);
 });
 
-test('Berkeley Omnium’s My Signups also lists a club event’s shift, by event name and without Omnium details', async ({ page, backend }) => {
+test('Berkeley Omnium’s My shifts also lists a club event’s shift, by event name and without Omnium details', async ({ page, backend }) => {
   await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
   const clubSignup = { id: 'club-signup', role_id: copiedMarshal.id, status: 'confirmed', role: { ...copiedMarshal, name: 'SAG course marshal', event: { name: club.name } } };
   await signInFixture(page, backend, 'volunteer', { signups: [clubSignup] });

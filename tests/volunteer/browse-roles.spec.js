@@ -177,7 +177,7 @@ test('phone filters keep search and the availability picks visible and retain se
   await filters.press('Enter');
   await expect(duration).toHaveValue('1-or-less');
   await duration.selectOption('all');
-  await expect(page.getByRole('button', { name: /General Opportunities/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Other shifts/ })).toBeVisible();
 });
 
 test('the signup dialog affiliation select matches the full-width form fields in both themes', async ({ page, backend }) => {
@@ -913,7 +913,7 @@ for (const staffRole of ['admin', 'volunteer_leader']) {
     await expect(page.getByRole('heading', { level: 2, name: 'Volunteer shifts' })).toBeVisible();
     await page.getByRole('button', { name: 'Sign Up', exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`#/signup/${role.id}$`));
-    await page.getByRole('link', { name: 'Browse Roles', exact: true }).click();
+    await page.getByRole('link', { name: 'Find a shift', exact: true }).click();
     await expect(page).toHaveURL(/#\/volunteer$/);
   });
 }
@@ -1052,7 +1052,7 @@ test('teams start open and remember keyboard collapse across filtering', async (
   backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   await page.goto('/#/volunteer');
-  const team = page.getByRole('button', { name: /General Opportunities/ });
+  const team = page.getByRole('button', { name: /Other shifts/ });
   const title = page.getByRole('heading', { name: role.name });
   await expect(title).toBeVisible();
   await expect(page.locator('.role-card svg[aria-hidden="true"]').first()).toBeVisible();

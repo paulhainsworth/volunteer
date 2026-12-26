@@ -38,7 +38,7 @@ test('visitors find a friend’s exact shift using their public name', async ({ 
   await expect(page.locator('.role-summary')).toContainText('Jamie R.');
 });
 
-test('an adult can opt in and remove their public name in My Signups', async ({ page, backend }) => {
+test('an adult can opt in and remove their public name in My shifts', async ({ page, backend }) => {
   let shared = false;
   let reject = true;
   backend.handle('POST', preference, () => ({

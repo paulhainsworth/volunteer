@@ -14,7 +14,7 @@ export async function assignVolunteerToShift({ volunteerId, roleId, phone = null
   if (readError) throw readError;
 
   if (existing?.status === 'confirmed') {
-    throw new Error('This volunteer is already signed up for this role.');
+    throw new Error('This volunteer is already signed up for this shift.');
   }
   const fields = { status: 'confirmed', phone: phone || null, waiver_signed: false };
   const { error } = existing

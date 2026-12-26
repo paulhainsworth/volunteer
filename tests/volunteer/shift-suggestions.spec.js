@@ -17,7 +17,7 @@ function openShifts(backend) {
   ]);
 }
 
-test('a new volunteer sees the most-needed open shifts on My Signups', async ({ page, backend }) => {
+test('a new volunteer sees the most-needed open shifts on My shifts', async ({ page, backend }) => {
   openShifts(backend);
   await signInFixture(page, backend);
   await expect(page.getByRole('heading', { name: 'No signups yet' })).toBeVisible();

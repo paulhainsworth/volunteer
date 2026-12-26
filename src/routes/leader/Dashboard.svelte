@@ -230,7 +230,7 @@ const shareTimers = {};
       await fetchAvailableRoles();
     } catch (err) {
       console.error('Failed to load roles without a team:', err);
-      availableRolesError = 'We couldn’t load these roles. Close this window and try again.';
+      availableRolesError = 'We couldn’t load these shifts. Close this window and try again.';
     }
   }
 
@@ -443,7 +443,7 @@ const shareTimers = {};
     const url = getInviteLink(role);
     if (!url) return;
 
-    const title = `${role.name} Volunteer Opportunity`;
+    const title = `${role.name} volunteer shift`;
     const text = `Join the ${role.name} team!`;
 
     try {
@@ -628,7 +628,7 @@ const shareTimers = {};
           html: `
             <h2>${subject}</h2>
             <p>Hi ${firstName || 'there'},</p>
-            <p>You have been added to the volunteer role <strong>${role.name}</strong>.</p>
+            <p>You have been added to the volunteer shift <strong>${role.name}</strong>.</p>
             ${role.description ? `<p>${role.description}</p>` : ''}
             <ul>
               <li><strong>Shift:</strong> ${shiftText}</li>
@@ -775,7 +775,7 @@ const shareTimers = {};
     try {
       const activeYear = (await readVolunteerSeason())?.active_year ?? null;
       if (activeYear !== roleSeasonYear) {
-        error = 'The roster year changed. Reload My Roles to review the current recipients.';
+        error = 'The roster year changed. Reload Shifts I lead to review the current recipients.';
         return;
       }
       // Get all unique volunteers across all roles
@@ -854,7 +854,7 @@ const shareTimers = {};
 <div class="leader-dashboard">
   <div class="header">
     <div>
-      <h1>My Roles</h1>
+      <h1>Shifts I lead</h1>
       {#if !loading && myRoles.length > 0}
         <p class="summary">
           {#if summary.remaining === 0}
@@ -878,7 +878,7 @@ const shareTimers = {};
   {#if showEmailForm}
     <div class="email-form-card">
       <h2>Send Email to All Your Volunteers</h2>
-      <p class="email-info">This will send an email to {totalVolunteers} volunteer{totalVolunteers > 1 ? 's' : ''} across all your assigned roles.</p>
+      <p class="email-info">This will send an email to {totalVolunteers} volunteer{totalVolunteers > 1 ? 's' : ''} across all your assigned shifts.</p>
       
       {#if error}
         <div class="alert alert-error">{error}</div>
@@ -945,13 +945,13 @@ Examples:
   {:else if myRoles.length === 0}
     <div class="empty">
       {#if roleSeasonYear}
-        <h2>No active roles yet</h2>
-        <p>Roles scheduled from {roleSeasonYear} onward will appear here when assigned to you or your team.</p>
+        <h2>No active shifts yet</h2>
+        <p>Shifts scheduled from {roleSeasonYear} onward will appear here when assigned to you or your team.</p>
       {:else}
-        <h2>No Roles Assigned Yet</h2>
-        <p>You haven't been assigned to lead any volunteer roles yet.</p>
+        <h2>No shifts assigned yet</h2>
+        <p>You haven't been assigned to lead any volunteer shifts yet.</p>
       {/if}
-      <p>{myTeams.length > 0 ? 'Add roles to your team below, or ask an administrator to assign you some.' : 'Contact an administrator to get assigned roles.'}</p>
+      <p>{myTeams.length > 0 ? 'Add shifts to your team below, or ask an administrator to assign you some.' : 'Contact an administrator to get assigned shifts.'}</p>
     </div>
   {:else}
     <div class="filters" role="group" aria-label="Show shifts">
@@ -1089,9 +1089,9 @@ Examples:
           <div class="shift team">
             <div>
               <h3 class="shift-name">{team.name}</h3>
-              <span class="shift-team">{count} {count === 1 ? 'role' : 'roles'}</span>
+              <span class="shift-team">{count} {count === 1 ? 'shift' : 'shifts'}</span>
             </div>
-            <button type="button" class="btn btn-secondary" aria-label={`Add or remove roles on ${team.name}`} on:click={() => openTeamRoles(team)}>Add or remove roles</button>
+            <button type="button" class="btn btn-secondary" aria-label={`Add or remove shifts on ${team.name}`} on:click={() => openTeamRoles(team)}>Add or remove shifts</button>
           </div>
         {/each}
       </div>

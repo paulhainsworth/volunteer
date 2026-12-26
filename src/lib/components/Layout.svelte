@@ -12,10 +12,10 @@
 
   const currentYear = new Date().getFullYear();
 
-  // Event owners get a My Events link. Administrators reach every event from Events instead.
-  // Leaders of another club's shifts or teams get a Leading link.
+  // Event owners get a My events link. Administrators reach every event from Events instead.
+  // Leaders of another club's shifts or teams get a Shifts I lead link.
   let ownershipCheckedFor = null;
-  // On a club's own site, wait for its event so the Leading check covers only that event.
+  // On a club's own site, wait for its event so that check covers only that event.
   $: siteKey = $siteEvent.isOmnium ? 'omnium' : $siteEvent.id;
   $: checkOwnership($auth.user && !$auth.isAdmin && siteKey ? `${$auth.user.id}|${siteKey}` : null);
 
@@ -179,30 +179,30 @@
             <a href={navHref('/')} class="nav-link" aria-current={$location === '/' ? 'page' : undefined} on:click={handleNavClick}>Shifts</a>
             <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My shifts</a>
             {#if $clubAccess.ownsEvents || $auth.isAdmin}
-              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My events</a>
             {/if}
             {#if $clubAccess.leadsClubShifts}
-              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
+              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Shifts I lead</a>
             {/if}
           {:else if $auth.profile?.role === 'volunteer_leader'}
             {#if $clubAccess.ownsEvents}
-              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My events</a>
             {/if}
             {#if $clubAccess.leadsClubShifts}
-              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
+              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Club shifts I lead</a>
             {/if}
-            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>My Roles</a>
-            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
-            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            <a href={navHref('/leader')} class="nav-link" aria-current={$location === '/leader' ? 'page' : undefined} on:click={handleNavClick}>Shifts I lead</a>
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Find a shift</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My shifts</a>
           {:else}
             {#if $clubAccess.ownsEvents}
-              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My Events</a>
+              <a href={navHref('/events')} class="nav-link" aria-current={$location === '/events' ? 'page' : undefined} on:click={handleNavClick}>My events</a>
             {/if}
             {#if $clubAccess.leadsClubShifts}
-              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Leading</a>
+              <a href={navHref('/leading')} class="nav-link" aria-current={$location === '/leading' ? 'page' : undefined} on:click={handleNavClick}>Club shifts I lead</a>
             {/if}
-            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Browse Roles</a>
-            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My Signups</a>
+            <a href={navHref('/volunteer')} class="nav-link" aria-current={$location === '/volunteer' ? 'page' : undefined} on:click={handleNavClick}>Find a shift</a>
+            <a href={navHref('/my-signups')} class="nav-link" aria-current={$location === '/my-signups' ? 'page' : undefined} on:click={handleNavClick}>My shifts</a>
           {/if}
           <a href={navHref('/help')} class="nav-link" aria-current={$location === '/help' ? 'page' : undefined} on:click={handleNavClick}>Help</a>
           

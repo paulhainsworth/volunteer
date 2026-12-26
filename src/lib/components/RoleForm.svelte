@@ -103,7 +103,7 @@
 
 <form on:submit|preventDefault={handleSubmit} class="role-form">
   <div class="form-group">
-    <label for="name">Role Name *</label>
+    <label for="name">Shift Name *</label>
     <input
       type="text"
       id="name"
@@ -222,7 +222,7 @@
       disabled={loading}
     />
     <small>
-      Set how many of this role's spots are must-fill. Use 0 for nice-to-have only, or up to {formData.positions_total}.
+      Set how many of this shift's spots are must-fill. Use 0 for nice-to-have only, or up to {formData.positions_total}.
     </small>
   </div>
 
@@ -243,7 +243,7 @@
         </option>
       {/each}
     </select>
-    <small>The role gets the team's leader.</small>
+    <small>The shift gets the team's leader.</small>
   </div>
 
   <div class="form-group">
@@ -260,7 +260,7 @@
         </option>
       {/each}
     </select>
-    <small>Only use this when the role has no team.</small>
+    <small>Only use this when the shift has no team.</small>
   </div>
 
   <div class="form-actions">
@@ -278,7 +278,7 @@
       class="btn btn-primary"
       disabled={loading}
     >
-      {loading ? 'Saving...' : role ? 'Update Role' : 'Create Role'}
+      {loading ? 'Saving...' : role ? 'Save shift' : 'Create shift'}
     </button>
   </div>
 </form>

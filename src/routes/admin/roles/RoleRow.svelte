@@ -81,7 +81,7 @@
       await onMove(role, select.value || null);
     } catch (err) {
       select.value = role.domain?.id ?? '';
-      notify(err.message || 'Could not move the role.', { tone: 'error' });
+      notify(err.message || 'Could not move the shift.', { tone: 'error' });
     }
   }
 
@@ -162,7 +162,7 @@
           {#if !staffing.full}
             <button type="button" id="add-volunteer-{role.id}" class="btn" on:click={() => (adding = true)}><Icon name="plus" />Add volunteer</button>
           {/if}
-          <a class="btn" href="#/admin/roles/{role.id}">Edit role</a>
+          <a class="btn" href="#/admin/roles/{role.id}">Edit shift</a>
         </div>
       {/if}
     </div>

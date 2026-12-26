@@ -27,7 +27,7 @@ test('race-day shifts say to meet at that day\'s registration and others keep th
   await expect(page.locator('.detail', { hasText: 'Check in' })).toContainText('Registration, Orinda BART parking lot');
 });
 
-test('My Signups shows the meeting point only for a race-day shift', async ({ page, backend }) => {
+test('My shifts shows the meeting point only for a race-day shift', async ({ page, backend }) => {
   shifts(backend);
   await signInFixture(page, backend, 'volunteer', {
     signups: [
@@ -43,8 +43,8 @@ test('My Signups shows the meeting point only for a race-day shift', async ({ pa
   await expect(page.getByText('Volunteer leader\'s house')).toBeVisible();
 });
 
-test('a race-day shift\'s calendar file from My Signups names the meeting point @smoke', async ({ page, backend }) => {
-  // The fixture shift is a 2027 race day. Freeze earlier so My Signups keeps it upcoming.
+test('a race-day shift\'s calendar file from My shifts names the meeting point @smoke', async ({ page, backend }) => {
+  // The fixture shift is a 2027 race day. Freeze earlier so My shifts keeps it upcoming.
   await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   shifts(backend);
   await signInFixture(page, backend, 'volunteer', {
@@ -121,7 +121,7 @@ test('a leader can edit meeting points from the leader dashboard', async ({ page
   await expect(criterium.getByRole('status')).toContainText('Saved');
 });
 
-test('My Signups explains each shift: what you will do, when, and where to meet', async ({ page, backend }) => {
+test('My shifts explains each shift: what you will do, when, and where to meet', async ({ page, backend }) => {
   const marketing = { ...role, id: '00000000-0000-4000-8000-000000000404', name: 'Marketing', event_date: null, completion_month: null, start_time: null, end_time: null, location: null };
   await signInFixture(page, backend, 'volunteer', {
     signups: [
@@ -146,7 +146,7 @@ test('My Signups explains each shift: what you will do, when, and where to meet'
   await expect(flexible).not.toContainText('Meet at');
 });
 
-test('past shifts on My Signups also say what the volunteer did, with the job link', async ({ page, backend }) => {
+test('past shifts on My shifts also say what the volunteer did, with the job link', async ({ page, backend }) => {
   const past = { ...roadRace, id: '00000000-0000-4000-8000-000000000405', event_date: '2020-04-18', start_time: '08:00:00', end_time: '10:00:00' };
   await signInFixture(page, backend, 'volunteer', {
     signups: [{ id: 'past-signup', role_id: past.id, status: 'confirmed', role: past }],
@@ -157,7 +157,7 @@ test('past shifts on My Signups also say what the volunteer did, with the job li
   await expect(row).toContainText('April 18, 2020');
 });
 
-test('a volunteer can invite a friend to a shift from My Signups', async ({ page, backend, context }) => {
+test('a volunteer can invite a friend to a shift from My shifts', async ({ page, backend, context }) => {
   const shift = { ...roadRace, start_time: '07:15:00', end_time: '14:00:00' };
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: async (invitation) => { window.testInvitation = invitation; } });

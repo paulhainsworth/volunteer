@@ -154,7 +154,7 @@
       {#if !loading && !error && $roles.length > 0}
         <p class="summary">
           {#if remaining.length === 0}
-            <strong>All roles are finished.</strong>
+            <strong>All shifts are finished.</strong>
           {:else}
             {#if spots.total > 0}
               <strong>{spots.open === 0 ? 'Every spot is filled.' : `${count(spots.open, 'spot')} still open${criticalOpen > 0 ? `, ${criticalOpen} critical` : ''}.`}</strong>
@@ -165,7 +165,7 @@
         </p>
       {/if}
     </div>
-    <a href="#/admin/roles/new" class="btn btn-primary"><Icon name="plus" />Create role</a>
+    <a href="#/admin/roles/new" class="btn btn-primary"><Icon name="plus" />Create shift</a>
   </div>
 
   {#if loading}
@@ -175,19 +175,19 @@
       <p class="alert alert-error" role="alert">{error}</p>
     {:else if $roles.length === 0}
       <div class="panel message">
-        <h2>No roles yet</h2>
-        <p>Create the first one, or upload a CSV from <a href="#/admin/roles">the Roles page</a>.</p>
+        <h2>No shifts yet</h2>
+        <p>Create the first one, or upload a CSV from <a href="#/admin/roles">the Shifts page</a>.</p>
       </div>
     {:else if remaining.length > 0}
       <section aria-labelledby="urgent-title">
         <div class="section-header">
           <h2 id="urgent-title">Fill these first</h2>
-          {#if urgent.length > 0}<p>Critical spots, then roles less than half full in the next two weeks</p>{/if}
+          {#if urgent.length > 0}<p>Critical spots, then shifts less than half full in the next two weeks</p>{/if}
         </div>
         {#if urgent.length === 0}
           <div class="panel message">
             <h3 class="calm">Nothing urgent</h3>
-            <p>No critical spots are open, and every role in the next two weeks is at least half full.</p>
+            <p>No critical spots are open, and every shift in the next two weeks is at least half full.</p>
           </div>
         {:else}
           <div class="panel">
@@ -211,7 +211,7 @@
             </ul>
             {#if urgent.length > MOST_ROWS}
               <button type="button" class="show-all" aria-expanded={showAllUrgent} on:click={() => (showAllUrgent = !showAllUrgent)}>
-                {showAllUrgent ? 'Show fewer' : `Show all ${urgent.length} roles`}
+                {showAllUrgent ? 'Show fewer' : `Show all ${urgent.length} shifts`}
               </button>
             {/if}
           </div>
@@ -232,7 +232,7 @@
                     <button type="button" class="day-toggle" aria-expanded={isOpen} aria-controls={isOpen ? `day-${day.key}` : undefined} on:click={() => toggleDay(day.key)}>
                       <span class="day-title">
                         <span class="day-name">{day.label}</span>
-                        <span class="day-count">{count(day.items.length, 'role')}{#if day.spots.total > 0}{" · "}{day.spots.filled} of {day.spots.total} filled{/if}</span>
+                        <span class="day-count">{count(day.items.length, 'shift')}{#if day.spots.total > 0}{" · "}{day.spots.filled} of {day.spots.total} filled{/if}</span>
                       </span>
                       <span class="status" class:needs-people={day.spots.open > 0} class:full={day.spots.total > 0 && day.spots.open === 0}>
                         {#if day.spots.open > 0}{day.spots.open} open{:else if day.spots.total > 0}All filled{/if}

@@ -50,7 +50,7 @@ export function buildVolunteerMail(
   const eventLabel = brand.subjectName;
   const volunteer = notice.volunteerName?.trim() || 'the volunteer';
   const guardianGreeting = escapeHtml(notice.guardianName?.trim() || 'there');
-  const roleName = notice.roleName || 'volunteer role';
+  const roleName = notice.roleName || 'volunteer shift';
   const roleDate = notice.roleDate
     ? new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(notice.roleDate))
     : notice.roleMonth
@@ -62,7 +62,7 @@ export function buildVolunteerMail(
   // Race-day meeting points are Berkeley Omnium's.
   const meetAt = brand.isOmnium ? meetingPointFor(notice.roleDate, meetingPoints) : null;
   const roleInfo = `<ul><li><strong>${escapeHtml(roleName)}</strong></li><li>Date: ${escapeHtml(roleDate)}</li><li>Time: ${escapeHtml(roleTime)}</li>${notice.roleLocation ? `<li>Location: ${escapeHtml(notice.roleLocation)}</li>` : ''}${meetAt ? `<li>Meet at: ${escapeHtml(meetAt)}</li>` : ''}</ul>`;
-  const roleLink = `<p><a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">View role details</a></p>`;
+  const roleLink = `<p><a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">View shift details</a></p>`;
 
   let subject: string;
   let html: string;
@@ -77,7 +77,7 @@ export function buildVolunteerMail(
       break;
     case 'guardian_waiver':
       subject = `Confirmation: You signed the waiver for ${volunteer} – ${eventLabel}`;
-      html = `<h2>Parent/Guardian confirmation</h2><p>Hi ${guardianGreeting},</p><p>You signed the waiver on behalf of <strong>${escapeHtml(volunteer)}</strong>.</p><p><a href="${site}/my-signups">Volunteer hub – My Signups</a></p>`;
+      html = `<h2>Parent/Guardian confirmation</h2><p>Hi ${guardianGreeting},</p><p>You signed the waiver on behalf of <strong>${escapeHtml(volunteer)}</strong>.</p><p><a href="${site}/my-signups">Volunteer hub – My shifts</a></p>`;
       break;
     case 'cancellation':
       subject = `Volunteer Cancellation: ${roleName}`;
@@ -101,7 +101,7 @@ export function buildVolunteerMail(
       const leader = notice.leaderName || notice.leaderEmail
         ? `<p>Your volunteer leader is ${escapeHtml(notice.leaderName || 'available')}${leaderContact ? ` (${leaderContact})` : ''}.</p>`
         : '';
-      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>For what the job involves, read the <a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">shift description</a>. You're already signed up, so there's no form to fill in.</p><p>Can't make it? Hand the shift to someone or cancel it in <a href="${site}/my-signups">My Signups</a> so your leader isn't left short.</p>`;
+      html = `<h2>See you ${when}!</h2><p>Hi ${escapeHtml(notice.firstName || 'there')},</p><p>This is a reminder that you're volunteering ${when}:</p>${roleInfo}${leader}<p>For what the job involves, read the <a href="${site}/signup/${encodeURIComponent(notice.roleId || '')}">shift description</a>. You're already signed up, so there's no form to fill in.</p><p>Can't make it? Hand the shift to someone or cancel it in <a href="${site}/my-signups">My shifts</a> so your leader isn't left short.</p>`;
       break;
     }
   }

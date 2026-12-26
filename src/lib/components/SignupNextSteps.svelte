@@ -8,7 +8,7 @@
   export let role;
   /** The shift's event day from raceEventDay: 'bhrr', 'bsc', 'pre-race', 'post-race' or 'other'. */
   export let eventDay = 'other';
-  /** The volunteer's signup id, so the calendar event matches the one My Signups exports. */
+  /** The volunteer's signup id, so the calendar event matches the one My shifts exports. */
   export let signupId = null;
 
   $: otherRace = eventDay === 'bhrr' ? 'bsc' : eventDay === 'bsc' ? 'bhrr' : null;
@@ -31,7 +31,7 @@
       <button type="button" class="action primary" on:click={() => downloadRoleCalendar(role, signupId)}>Add to Calendar</button>
     {/if}
     <button type="button" class="action" on:click={() => shareShift(role)}>Invite a friend</button>
-    <a href="#/my-signups" class="action">View My Signups</a>
+    <a href="#/my-signups" class="action">See my shifts</a>
   </div>
   {#if otherRace}
     <a class="other-race" href={`#/volunteer?race=${otherRace}`}>

@@ -164,7 +164,7 @@
       </section>
       <section class="card" aria-labelledby="setup-heading">
         <h2 id="setup-heading">Shifts and teams</h2>
-        <p>Edit Berkeley Omnium’s shifts and teams under <a href="#/admin/roles">Roles</a>.</p>
+        <p>Edit Berkeley Omnium’s shifts and teams under <a href="#/admin/roles">Shifts</a>.</p>
       </section>
     {:else if setupError}
       <p class="error" role="alert">{setupError}</p>

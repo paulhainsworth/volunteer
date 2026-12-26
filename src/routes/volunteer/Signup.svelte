@@ -412,7 +412,7 @@
     error = '';
 
     if (!isAuthenticated || !user) {
-      error = 'Please sign in to volunteer for this opportunity.';
+      error = 'Please sign in to sign up for this shift.';
       return;
     }
 
@@ -680,7 +680,7 @@
         <div class="success-card">
           <div class="success-icon">✓</div>
           <h2>You're signed up!</h2>
-          <p>You're already registered for this role. We'll send you a reminder before the event.</p>
+          <p>You're already signed up for this shift. We'll send you a reminder before the event.</p>
         </div>
         <SignupNextSteps {role} {eventDay} signupId={existingSignupId} />
       {:else if loadingUserData && !hasLoadedUserData}

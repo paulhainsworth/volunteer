@@ -216,7 +216,7 @@
         <div role="status">
           <p><strong>You're signed up.</strong> {handoff.fromFirstName || 'The volunteer'} and your leader have been told.</p>
         </div>
-        <a class="btn btn-primary btn-full" href="#/my-signups">Go to My Signups</a>
+        <a class="btn btn-primary btn-full" href="#/my-signups">Go to My shifts</a>
       {/if}
     {/if}
   </div>
