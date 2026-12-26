@@ -1,6 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
+  import { focusAfterUpdate } from '../../lib/focus';
 
   /** The event whose signups this opens or closes. Never Berkeley Omnium, which is always open. */
   export let event;
@@ -24,6 +25,12 @@
     message = '';
     error = '';
     confirming = true;
+    return focusAfterUpdate('publish-keep');
+  }
+
+  function keep() {
+    confirming = false;
+    return focusAfterUpdate('publish-start');
   }
 
   async function confirm() {
@@ -36,10 +43,12 @@
       error = saveError.hint === 'needs_waiver'
         ? 'Save your waiver before opening signups.'
         : `Could not ${live ? 'close' : 'open'} signups. Try again.`;
+      await focusAfterUpdate('publish-start');
       return;
     }
     message = data === 'live' ? 'Signups are open.' : 'Signups are closed.';
     dispatch('change', { status: data });
+    await focusAfterUpdate('publish-message');
   }
 </script>
 
@@ -63,12 +72,12 @@
     <button type="button" class="btn" aria-describedby="publish-confirm" disabled={saving} on:click={confirm}>
       {saving ? 'Saving…' : live ? 'Yes, close signups' : 'Yes, open signups'}
     </button>
-    <button type="button" class="btn-link" disabled={saving} on:click={() => (confirming = false)}>{live ? 'Keep signups open' : 'Not yet'}</button>
+    <button type="button" class="btn-link" id="publish-keep" aria-describedby="publish-confirm" disabled={saving} on:click={keep}>{live ? 'Keep signups open' : 'Not yet'}</button>
   </div>
 {:else}
-  <button type="button" class={live ? 'btn-secondary' : 'btn'} disabled={!live && missing.length > 0} aria-describedby="publish-hint" on:click={start}>
+  <button type="button" id="publish-start" class={live ? 'btn-secondary' : 'btn'} disabled={!live && missing.length > 0} aria-describedby="publish-hint" on:click={start}>
     {live ? 'Close signups' : 'Open signups'}
   </button>
 {/if}
-{#if message}<p class="success" role="status">{message}</p>{/if}
+{#if message}<p class="success" id="publish-message" role="status" tabindex="-1">{message}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}

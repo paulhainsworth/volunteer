@@ -81,15 +81,20 @@ test('an event owner opens their event from My events, saves its waiver as a new
   const start = publish.locator('#step-panel-open').getByRole('button', { name: 'Open signups' });
   await expect(publish.getByText('Your web address isn’t connected yet, so they can’t find your shifts until you add it.', { exact: false })).toBeVisible();
   await start.click();
-  await publish.getByRole('button', { name: 'Not yet' }).click();
+  // The buttons swap places and keyboard focus follows, landing on the answer that changes nothing.
+  await expect(publish.getByRole('button', { name: 'Not yet' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(start).toBeFocused();
   expect(statusCalls).toEqual([]);
   await start.click();
   await publish.getByRole('button', { name: 'Yes, open signups' }).click();
   await expect(publish.getByRole('alert')).toHaveText('Could not open signups. Try again.');
+  await expect(start).toBeFocused();
   await expect(page.locator('.event-heading .status')).toHaveText('Not open yet');
   await start.click();
   await publish.getByRole('button', { name: 'Yes, open signups' }).click();
   await expect(publish.getByRole('status')).toHaveText('Signups are open.');
+  await expect(publish.getByRole('status')).toBeFocused();
   await expect(page.locator('.event-heading .status')).toHaveText('Signups open');
   await expect(page.getByRole('heading', { name: 'Signups are open' })).toBeVisible();
   await page.getByRole('button', { name: 'Connect your web address', exact: true }).click();
@@ -238,7 +243,9 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
 
   await toTeams();
   await teamList.getByRole('button', { name: 'Delete Start line' }).click();
-  await teamList.getByRole('button', { name: 'Keep Start line' }).click();
+  await expect(teamList.getByRole('button', { name: 'Keep Start line' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(teamList.getByRole('button', { name: 'Delete Start line' })).toBeFocused();
   await toShifts();
   await shiftList.getByRole('button', { name: 'Edit Start marshal' }).click();
   await expect(shiftList.getByLabel('Team')).toHaveValue('team-start');
@@ -246,14 +253,20 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   await teamList.getByRole('button', { name: 'Delete Start line' }).click();
   await teamList.getByRole('button', { name: 'Confirm delete Start line' }).click();
   await expect(teamList.getByRole('status')).toHaveText('Start line was deleted. Its shifts no longer have a team.');
+  await expect(teamList.getByRole('button', { name: 'Edit Course' })).toBeFocused();
   await toShifts();
   await expect(shiftList.getByLabel('Team')).toHaveValue('');
   await shiftList.getByRole('button', { name: 'Save shift' }).click();
   await expect(shiftList.getByRole('status')).toHaveText('Start marshal was updated.');
 
   await shiftList.getByRole('button', { name: 'Delete Start marshal' }).click();
+  await expect(shiftList.getByRole('button', { name: 'Keep Start marshal' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(shiftList.getByRole('button', { name: 'Delete Start marshal' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
   await expect(shiftList.getByRole('status')).toHaveText('Start marshal was deleted.');
+  await expect(shiftList.getByRole('button', { name: /^Edit (?!teams)/ })).toBeFocused();
   await expect(page.getByText('1 shift in 1 team.')).toBeVisible();
 
   expect(writes).toEqual([
@@ -466,17 +479,21 @@ test('an owner removes a volunteer from a shift after confirming, and the spot o
   const roster = page.getByRole('region', { name: 'Volunteers' });
   await expect(roster.getByText('1 of 2 spots filled.')).toBeVisible();
   await roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' }).click();
-  await roster.getByRole('button', { name: 'Keep' }).click();
+  await expect(roster.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' })).toBeFocused();
   expect(backend.calls('PATCH', '/rest/v1/signups')).toBe(0);
 
   await roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' }).click();
   await roster.getByRole('button', { name: 'Confirm remove Riley Rider' }).click();
   await expect(roster.getByRole('alert')).toHaveText('Could not remove Riley Rider. Try again.');
+  await expect(roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' })).toBeFocused();
   await expect(roster.getByText('Riley Rider', { exact: true })).toBeVisible();
 
   await roster.getByRole('button', { name: 'Remove Riley Rider from Start marshal' }).click();
   await roster.getByRole('button', { name: 'Confirm remove Riley Rider' }).click();
   await expect(roster.getByRole('status')).toHaveText('Riley Rider was removed from Start marshal.');
+  await expect(roster.getByRole('status')).toBeFocused();
   await expect(roster.getByText('No one yet. People appear here once they sign up.')).toBeVisible();
 });
 
@@ -526,10 +543,13 @@ test('an owner connects a domain, sees the DNS records to set, checks it and dis
   await expect(section.getByRole('table')).toHaveCount(0);
 
   await section.getByRole('button', { name: 'Disconnect' }).click();
-  await section.getByRole('button', { name: 'Keep address' }).click();
+  await expect(section.getByRole('button', { name: 'Keep address' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(section.getByRole('button', { name: 'Disconnect' })).toBeFocused();
   await section.getByRole('button', { name: 'Disconnect' }).click();
   await section.getByRole('button', { name: 'Confirm disconnect volunteer.club.example' }).click();
   await expect(section.getByRole('status')).toHaveText('The web address was disconnected.');
+  await expect(section.getByRole('status')).toBeFocused();
   await expect(section.getByLabel('Your web address')).toHaveValue('');
 
   expect(requests).toEqual([
@@ -633,15 +653,19 @@ test('an owner emails their event’s confirmed volunteers, and a retry reuses t
   await section.getByLabel('Message').fill('Meet at the start <8am>.\n\nThanks!');
   await sendButton.click();
   await expect(section.getByText('Send “Course walk” to 1 volunteer (Start marshal)?')).toBeVisible();
-  await section.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(section.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(sendButton).toBeFocused();
   expect(sends).toHaveLength(0);
 
   await sendButton.click();
   await section.getByRole('button', { name: 'Confirm send' }).click();
   await expect(section.getByRole('alert')).toHaveText('Some messages weren’t sent. Send again; nobody gets it twice.');
+  await expect(sendButton).toBeFocused();
   await sendButton.click();
   await section.getByRole('button', { name: 'Confirm send' }).click();
   await expect(section.getByRole('status')).toHaveText('Sent to 1 volunteer.');
+  await expect(section.getByRole('status')).toBeFocused();
   await expect(section.getByLabel('Subject')).toHaveValue('');
 
   expect(sends[0]).toEqual({
@@ -701,7 +725,9 @@ test('an owner names a leader for a team and a shift after confirming, and remov
   await expect(section.getByLabel('Email them an invitation')).toBeChecked();
   await save.click();
   await expect(section.getByText('ada@example.invalid will lead Course and see its confirmed volunteers’ details, emergency contacts included. They’ll get an invitation email.')).toBeVisible();
-  await section.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(section.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(save).toBeFocused();
   expect(calls).toHaveLength(0);
   await save.click();
   await section.getByRole('button', { name: 'Confirm leader' }).click();
@@ -713,6 +739,7 @@ test('an owner names a leader for a team and a shift after confirming, and remov
   await save.click();
   await section.getByRole('button', { name: 'Confirm leader' }).click();
   await expect(section.getByRole('alert')).toHaveText('That email can’t lead this event.');
+  await expect(save).toBeFocused();
 
   await section.getByLabel('Team or shift').selectOption(`shift:${shift.id}`);
   await section.getByLabel('Leader’s email').fill('sam@example.invalid');
@@ -731,6 +758,7 @@ test('an owner names a leader for a team and a shift after confirming, and remov
 
   await section.getByRole('button', { name: 'Remove leader of Course' }).click();
   await expect(section.getByRole('status')).toHaveText('Course has no leader now.');
+  await expect(section.getByRole('status')).toBeFocused();
   await expect(section.getByRole('listitem').filter({ hasText: 'Course (team)' })).toHaveCount(0);
 
   expect(calls).toEqual([

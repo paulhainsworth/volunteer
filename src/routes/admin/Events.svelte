@@ -1,9 +1,10 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { replace } from 'svelte-spa-router';
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
   import { getEdgeInvokeErrorMessage } from '../../lib/edgeFunctionError';
+  import { focusAfterUpdate } from '../../lib/focus';
   import { BERKELEY_OMNIUM_EVENT_ID, eventSlug, ownerInviteEmail } from '../../lib/events';
 
   let events = [];
@@ -105,12 +106,6 @@
     has_domain: 'Disconnect this event’s web address before you delete it.',
     has_volunteers: 'Volunteers have signed up for this event, so it can’t be deleted.',
   };
-
-  // The buttons swap places, so keyboard focus is moved to whichever one comes next.
-  async function focusAfterUpdate(id) {
-    await tick();
-    document.getElementById(id)?.focus();
-  }
 
   function askDelete(event) {
     deleteError = '';

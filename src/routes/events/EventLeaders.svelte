@@ -2,6 +2,7 @@
   import { createEventDispatcher } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
+  import { focusAfterUpdate } from '../../lib/focus';
   import { getEdgeInvokeErrorMessage } from '../../lib/edgeFunctionError';
 
   /** A club event's id, and its shifts and teams with their leaders, as loaded by the event page. Never Berkeley Omnium. */
@@ -41,6 +42,12 @@
     message = '';
     error = '';
     confirming = true;
+    return focusAfterUpdate('leader-keep');
+  }
+
+  function keepEditing() {
+    confirming = false;
+    return focusAfterUpdate('leader-save');
   }
 
   async function save(row, nextEmail, invite = false) {
@@ -69,6 +76,7 @@
       email = '';
       sendInvite = true;
     }
+    await focusAfterUpdate(saved ? 'leader-message' : 'leader-save');
   }
 
   async function remove(row) {
@@ -76,8 +84,9 @@
     removing = row.key;
     message = '';
     error = '';
-    await save(row, '');
+    const removed = await save(row, '');
     removing = '';
+    await focusAfterUpdate(removed ? 'leader-message' : `leader-remove-${row.key}`);
   }
 </script>
 
@@ -96,7 +105,7 @@
             <strong>{row.label}</strong>
             <span class="muted">{leaderName(row.leader)}{#if row.leader.email && leaderName(row.leader) !== row.leader.email}{' · '}{row.leader.email}{/if}</span>
           </div>
-          <button type="button" class="btn-link danger" disabled={!!removing} on:click={() => remove(row)}>
+          <button type="button" class="btn-link danger" id="leader-remove-{row.key}" disabled={!!removing} on:click={() => remove(row)}>
             {removing === row.key ? 'Removing…' : 'Remove leader'}<span class="visually-hidden"> of {row.name}</span>
           </button>
         </li>
@@ -130,15 +139,15 @@
         </p>
         <div class="actions">
           <button type="button" class="btn" aria-describedby="leader-confirm" on:click={confirm}>{saving ? 'Saving…' : 'Confirm leader'}</button>
-          <button type="button" class="btn-link" on:click={() => (confirming = false)}>Keep editing</button>
+          <button type="button" class="btn-link" id="leader-keep" aria-describedby="leader-confirm" on:click={keepEditing}>Keep editing</button>
         </div>
       {:else}
-        <button class="btn" type="submit" disabled={!changed}>Save leader</button>
+        <button class="btn" id="leader-save" type="submit" disabled={!changed}>Save leader</button>
       {/if}
     </fieldset>
   </form>
 {/if}
-{#if message}<p class="success" role="status">{message}</p>{/if}
+{#if message}<p class="success" id="leader-message" role="status" tabindex="-1">{message}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <style>

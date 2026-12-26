@@ -1,6 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
+  import { focusAfterUpdate } from '../../lib/focus';
   import { getEdgeInvokeErrorMessage } from '../../lib/edgeFunctionError';
 
   /** The event, with its domain columns, as loaded by the event page. */
@@ -28,17 +29,31 @@
     confirmingDisconnect = false;
     if (invokeError || data?.error) {
       error = await getEdgeInvokeErrorMessage(data, invokeError, 'Could not check the web address. Try again.');
-      if (!data?.status) return;
+      if (!data?.status) {
+        if (action === 'disconnect') await focusAfterUpdate('domain-disconnect');
+        return;
+      }
     }
     if (action === 'disconnect') message = 'The web address was disconnected.';
     else if (data.status === 'connected') message = `${data.domain} is connected.`;
     else message = `${data.domain} isn’t pointing at the site yet. Set the records below, then check again.`;
     domainInput = '';
     dispatch('change', { domain: data.domain, domain_status: data.status, domain_dns: data.records ?? [] });
+    if (action === 'disconnect') await focusAfterUpdate('domain-message');
+  }
+
+  function askDisconnect() {
+    confirmingDisconnect = true;
+    return focusAfterUpdate('domain-keep');
+  }
+
+  function keepAddress() {
+    confirmingDisconnect = false;
+    return focusAfterUpdate('domain-disconnect');
   }
 </script>
 
-{#if message}<p class="success" role="status">{message}</p>{/if}
+{#if message}<p class="success" id="domain-message" role="status" tabindex="-1">{message}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if !event.domain}
@@ -74,9 +89,9 @@
     <button type="button" class="btn" disabled={!!working} on:click={() => run('check')}>{working === 'check' ? 'Checking…' : 'Check again'}</button>
     {#if confirmingDisconnect}
       <button type="button" class="btn-danger" disabled={!!working} on:click={() => run('disconnect')}>{working === 'disconnect' ? 'Disconnecting…' : `Confirm disconnect ${event.domain}`}</button>
-      <button type="button" class="btn-link" on:click={() => (confirmingDisconnect = false)}>Keep address</button>
+      <button type="button" class="btn-link" id="domain-keep" on:click={keepAddress}>Keep address</button>
     {:else}
-      <button type="button" class="btn-link danger" disabled={!!working} on:click={() => (confirmingDisconnect = true)}>Disconnect</button>
+      <button type="button" class="btn-link danger" id="domain-disconnect" disabled={!!working} on:click={askDisconnect}>Disconnect</button>
     {/if}
   </div>
 {/if}

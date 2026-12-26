@@ -1,6 +1,7 @@
 <script>
   import { supabase } from '../../lib/supabaseClient';
   import { formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
+  import { focusAfterUpdate } from '../../lib/focus';
   import { getEdgeInvokeErrorMessage } from '../../lib/edgeFunctionError';
 
   /** The event whose confirmed volunteers this emails, and its shifts with their signups. Never Berkeley Omnium. */
@@ -42,6 +43,12 @@
     sent = '';
     error = '';
     confirming = true;
+    return focusAfterUpdate('email-keep');
+  }
+
+  function keepEditing() {
+    confirming = false;
+    return focusAfterUpdate('email-send');
   }
 
   async function send() {
@@ -56,12 +63,14 @@
     confirming = false;
     if (invokeError || !data?.success) {
       error = await getEdgeInvokeErrorMessage(data, invokeError, 'Could not send the message. Try again.');
+      await focusAfterUpdate('email-send');
       return;
     }
     sent = `Sent to ${people(data.recipients)}.`;
     subject = '';
     message = '';
     draftId = null;
+    await focusAfterUpdate('email-sent');
   }
 </script>
 
@@ -92,13 +101,13 @@
           <button type="button" class="btn" aria-describedby="email-confirm" disabled={sending} on:click={send}>
             {sending ? 'Sending…' : 'Confirm send'}
           </button>
-          <button type="button" class="btn-link" disabled={sending} on:click={() => (confirming = false)}>Keep editing</button>
+          <button type="button" class="btn-link" id="email-keep" aria-describedby="email-confirm" disabled={sending} on:click={keepEditing}>Keep editing</button>
         </div>
       {:else}
-        <button class="btn" type="submit" disabled={!ready}>Send email</button>
+        <button class="btn" id="email-send" type="submit" disabled={!ready}>Send email</button>
       {/if}
     </form>
   {/if}
-  {#if sent}<p class="success" role="status">{sent}</p>{/if}
+  {#if sent}<p class="success" id="email-sent" role="status" tabindex="-1">{sent}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
