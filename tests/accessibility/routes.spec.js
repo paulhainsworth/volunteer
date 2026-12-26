@@ -33,6 +33,7 @@ const routes = [
   { path: '/admin/events', account: 'admin', ready: 'Create an event' },
   { path: '/events', account: 'admin', ready: 'Berkeley Omnium' },
   { path: '/events/:id', account: 'admin', ready: 'Your first race day' },
+  { path: '/events/:id?finished', account: 'admin', ready: 'Run it again' },
   { path: '/events/:id?tab=shifts', account: 'admin', ready: 'Edit teams' },
   { path: '/events/:id?tab=volunteers', account: 'admin', ready: 'Jamie Rider' },
   { path: '/events/:id?tab=email', account: 'admin', ready: 'Subject' },
@@ -75,10 +76,10 @@ for (const theme of ['light', 'dark']) {
 
       if (path.startsWith('/events/:id')) {
         backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
-        backend.reply('GET', '/rest/v1/events', [{ id: role.id, name: 'Club Crit', status: 'draft', volunteer_roles: [{ count: 2 }], volunteer_leader_domains: [{ count: 1 }] }]);
+        backend.handle('GET', '/rest/v1/events', (_request, url) => ({ body: url.searchParams.has('repeat_of') ? [] : [{ id: role.id, name: 'Club Crit', ...(path.endsWith('?finished') ? { status: 'live', race_day: '2020-04-18' } : { status: 'draft' }), volunteer_roles: [{ count: 2 }], volunteer_leader_domains: [{ count: 1 }] }] }));
         backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1 }]);
         backend.reply('GET', '/rest/v1/event_mail_settings', []);
-        backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, signups: [{ id: 'fixture-signup', status: 'confirmed',
+        backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, ...(path.endsWith('?finished') && { event_date: '2020-04-18' }), signups: [{ id: 'fixture-signup', status: 'confirmed',
           volunteer: { id: 'fixture-volunteer', first_name: 'Jamie', last_name: 'Rider', email: 'jamie@example.invalid', phone: '510-555-0100' } }] }]);
       }
 

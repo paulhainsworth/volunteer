@@ -114,6 +114,10 @@
         After that, the <strong>Volunteers</strong> tab lists who signed up and lets you download the list, and
         <strong>Email</strong> sends them a message (up to 10 a day). If you change the waiver later, everyone has to sign again.
       </p>
+      <p>
+        When the event is over, its <strong>Setup</strong> tab offers <strong>Run it again</strong>. That starts next year’s event with your
+        teams, shifts, waiver and web address, and keeps this year’s volunteers where they are.
+      </p>
     </section>
   {/if}
 

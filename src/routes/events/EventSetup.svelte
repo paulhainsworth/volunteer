@@ -7,6 +7,7 @@
   import EventDomain from './EventDomain.svelte';
   import EventLeaders from './EventLeaders.svelte';
   import EventPublish from './EventPublish.svelte';
+  import EventRepeat from './EventRepeat.svelte';
   import EventReplyTo from './EventReplyTo.svelte';
   import EventStep from './EventStep.svelte';
   import EventWaiver from './EventWaiver.svelte';
@@ -16,6 +17,8 @@
   export let waiver = null;
   export let shifts = [];
   export let teams = [];
+  /** Whether the event has finished, so the page offers to run it again. */
+  export let over = false;
 
   const dispatch = createEventDispatcher();
 
@@ -25,6 +28,8 @@
 
   $: live = event.status === 'live';
   $: connected = !!event.domain && event.domain_status === 'connected';
+  // A repeated event takes over last year's address when signups open, unless it gets its own.
+  $: movingAddress = !event.domain && event.previous?.domain_status === 'connected' ? event.previous.domain : '';
   $: spots = shifts.reduce((sum, shift) => sum + (shift.positions_total ?? 0), 0);
   $: signups = shifts.flatMap(confirmedSignups);
   $: filled = signups.length;
@@ -44,14 +49,15 @@
       id: 'shifts', title: 'Check your shifts', done: !!event.shifts_checked_at && shifts.length > 0,
       summary: shifts.length ? `${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'}, ${spots} ${spots === 1 ? 'spot' : 'spots'}` : 'No shifts yet',
     },
-    { id: 'waiver', title: 'Add your waiver', done: !!waiver?.waiver_text, summary: waiver?.waiver_text ? 'Saved' : 'Volunteers sign it before their shift' },
+    { id: 'waiver', title: 'Add your waiver', done: !!waiver?.waiver_text,
+      summary: waiver?.waiver_text ? (event.previous && waiver.version === 1 ? `Copied from ${event.previous.name}. Read it through` : 'Saved') : 'Volunteers sign it before their shift' },
     {
       id: 'leaders', title: 'Choose leaders', done: led > 0, optional: true,
       summary: led ? `${led} ${led === 1 ? 'team or shift has' : 'teams and shifts have'} a leader` : 'Optional. You can do this later',
     },
     {
-      id: 'address', title: 'Connect your web address', done: connected,
-      summary: connected ? event.domain : event.domain ? 'Not finished. Check it again' : 'Volunteers find your shifts there',
+      id: 'address', title: 'Connect your web address', done: connected || !!movingAddress,
+      summary: connected ? event.domain : movingAddress ? `${movingAddress} moves here when you open signups` : event.domain ? 'Not finished. Check it again' : 'Volunteers find your shifts there',
     },
     { id: 'open', title: 'Open signups', done: live, summary: live ? 'Open now' : 'Volunteers can’t see your shifts yet' },
   ];
@@ -61,7 +67,7 @@
 
   // The next step starts open. After that, only the person opens and closes them.
   let openId;
-  $: if (openId === undefined) openId = live ? null : (nextId ?? null);
+  $: if (openId === undefined) openId = live || over ? null : (nextId ?? null);
 
   const toggle = (id) => (openId = openId === id ? null : id);
 
@@ -96,7 +102,10 @@
   }
 </script>
 
-{#if live}
+{#if over}
+  <h2>{event.name} is over</h2>
+  <EventRepeat {event} />
+{:else if live}
   <h2>Signups are open</h2>
   {#if connected}
     <p>Share this link with your club: <a href="https://{event.domain}">{event.domain}</a></p>
@@ -106,15 +115,17 @@
     <p>Volunteers can’t find your shifts until your web address is connected.</p>
     <button type="button" class="btn" on:click={() => goTo('address')}>Connect your web address</button>
   {/if}
+{:else}
+  <h2>Get your event ready</h2>
+  <p class="muted">{steps.filter((step) => step.done).length} of {steps.length} done. Do them in any order and come back when you like.</p>
+{/if}
+{#if live || over}
   <dl class="numbers">
     <div><dt>{volunteers === 1 ? 'volunteer' : 'volunteers'}</dt><dd>{volunteers}</dd></div>
     <div><dt>{filled === 1 ? 'spot filled' : 'spots filled'}</dt><dd>{filled}</dd></div>
     <div><dt>{openSpots === 1 ? 'spot open' : 'spots open'}</dt><dd>{openSpots}</dd></div>
   </dl>
   <h2 class="setup-title">Your setup</h2>
-{:else}
-  <h2>Get your event ready</h2>
-  <p class="muted">{steps.filter((step) => step.done).length} of {steps.length} done. Do them in any order and come back when you like.</p>
 {/if}
 
 <div class="steps">
@@ -141,9 +152,17 @@
       {:else if step.id === 'leaders'}
         <EventLeaders eventId={event.id} {shifts} {teams} on:change={() => dispatch('reload')} />
       {:else if step.id === 'address'}
-        <EventDomain {event} on:change />
+        {#if movingAddress}
+          <p>{movingAddress} still shows {event.previous.name}. It moves here when you open signups, so there’s nothing to do.</p>
+          <details>
+            <summary>Use a different address</summary>
+            <EventDomain {event} on:change />
+          </details>
+        {:else}
+          <EventDomain {event} on:change />
+        {/if}
       {:else}
-        <EventPublish {event} {missing} on:change />
+        <EventPublish {event} {missing} {movingAddress} on:change />
       {/if}
       {#if step.done && step.id !== 'open' && nextId}
         <button type="button" class="btn-link flush" on:click={() => goTo(nextId)}>Next: {steps.find(({ id }) => id === nextId).title}</button>
@@ -185,6 +204,18 @@
 
   .numbers div + div {
     border-left: 1px solid var(--border-color);
+  }
+
+  summary {
+    min-height: 44px;
+    align-content: center;
+    color: var(--primary-color);
+    cursor: pointer;
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   dt {

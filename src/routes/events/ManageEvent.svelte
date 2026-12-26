@@ -4,6 +4,8 @@
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
   import { BERKELEY_OMNIUM_EVENT_ID } from '../../lib/events';
+  import { eventIsOver } from '../../lib/eventSetup';
+  import { getTodayDateInPacific } from '../../lib/utils/timeDisplay';
   import EventSetup from './EventSetup.svelte';
   import EventTeams from './EventTeams.svelte';
   import EventShifts from './EventShifts.svelte';
@@ -35,6 +37,15 @@
   let shiftsTab;
 
   $: isOmnium = event?.id === BERKELEY_OMNIUM_EVENT_ID;
+  $: over = !!event && !isOmnium && eventIsOver(event, shifts, getTodayDateInPacific());
+
+  // Running an event again opens the new event in this same page, which the router doesn't rebuild.
+  let loadedId = null;
+  $: if (loadedId && params.id !== loadedId) {
+    tab = 'setup';
+    editingTeams = false;
+    loadEvent();
+  }
 
   onMount(async () => {
     const session = await auth.ensureAdminRouteReady();
@@ -46,11 +57,14 @@
   });
 
   async function loadEvent() {
+    const id = params.id;
+    loadedId = id;
     loading = true;
     loadError = '';
     unavailable = false;
     // The database decides who manages an event: administrators and that event's owners.
-    const allowed = await supabase.rpc('can_manage_event', { p_event: params.id });
+    const allowed = await supabase.rpc('can_manage_event', { p_event: id });
+    if (id !== params.id) return;
     if (allowed.error) {
       loadError = 'Could not load this event. Try again.';
       loading = false;
@@ -64,11 +78,12 @@
     const [eventResult, waiverResult] = await Promise.all([
       supabase
         .from('events')
-        .select('id, name, status, race_day, shifts_checked_at, domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
-        .eq('id', params.id)
+        .select('id, name, status, race_day, shifts_checked_at, repeat_of, previous:repeat_of(name, domain, domain_status), domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
+        .eq('id', id)
         .maybeSingle(),
-      supabase.from('waiver_settings').select('waiver_text, version, updated_at').eq('event_id', params.id).maybeSingle(),
+      supabase.from('waiver_settings').select('waiver_text, version, updated_at').eq('event_id', id).maybeSingle(),
     ]);
+    if (id !== params.id) return;
     if (eventResult.error || waiverResult.error) {
       loadError = 'Could not load this event. Try again.';
     } else if (!eventResult.data) {
@@ -129,7 +144,11 @@
   }
 
   function changeEvent({ detail }) {
-    event = { ...event, ...detail };
+    // Opening signups on a repeated event brings last year's web address with it.
+    const address = detail.status === 'live' && !event.domain && event.previous?.domain_status === 'connected'
+      ? { domain: event.previous.domain, domain_status: 'connected', previous: { ...event.previous, domain: null, domain_status: 'none' } }
+      : {};
+    event = { ...event, ...detail, ...address };
   }
 
   // The shifts moved with the race day, so a shift form still open moves with them.
@@ -154,7 +173,7 @@
     <p class="back"><a href="#/events">My events</a></p>
     <div class="event-heading">
       <h1>{event.name}</h1>
-      <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
+      <span class="status" class:live={event.status === 'live' && !over}>{over ? 'Finished' : event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
     </div>
     {#if isOmnium}
       <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
@@ -177,7 +196,7 @@
       </div>
       <!-- Every tab stays loaded, so an unfinished form is still there after looking at another tab. -->
       <div role="tabpanel" id="panel-setup" aria-labelledby="tab-setup" hidden={tab !== 'setup'}>
-        <EventSetup {event} {waiver} {shifts} {teams} on:change={changeEvent} on:moved={handleMoved} on:waiver={({ detail }) => (waiver = { ...waiver, ...detail })}
+        <EventSetup {event} {over} {waiver} {shifts} {teams} on:change={changeEvent} on:moved={handleMoved} on:waiver={({ detail }) => (waiver = { ...waiver, ...detail })}
           on:reload={loadSetup} on:tab={({ detail }) => goToTab(detail)} />
       </div>
       <div role="tabpanel" id="panel-shifts" aria-labelledby="tab-shifts" hidden={tab !== 'shifts'}>

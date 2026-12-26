@@ -131,6 +131,12 @@ Adds `profiles.updated_at` and the trigger that keeps it current. Production has
 
 Adds `events.race_day` and `events.shifts_checked_at`, both empty for existing events, and two functions for an event's owners and administrators. `move_event_shifts(event, from, to)` moves every dated shift by the days between the two race days, moves month-only shifts by whole months, records the new race day, and refuses a repeat of the same move. `mark_event_shifts_checked(event)` records that the owner looked through the shifts. Both refuse Berkeley Omnium. Direct updates of the columns stay blocked by the column grants. Apply it before the frontend that reads the columns.
 
+## Run an event again
+
+**File:** `20270102100000_repeat_event.sql`
+
+Adds `events.repeat_of`, empty for existing events and unique, and `repeat_event(event, name, race_day)` for an event's owners and administrators. Once the event is over, it creates a draft event with copies of the teams, shifts, waiver text (as version 1), owners and reply address, with dates moved to the new race day and no leaders. It refuses Berkeley Omnium, an event that isn't over, a race day that isn't in the future, and a second repeat. It also replaces `set_event_status`: opening signups on a repeated event that has no domain moves the old event's connected domain to it. Apply it before the frontend, because the event page can't load without `repeat_of`.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

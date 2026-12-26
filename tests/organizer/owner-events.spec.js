@@ -765,6 +765,89 @@ test('an owner is told when emergency contacts can’t be loaded, and the list s
   await expect(roster.getByText('No emergency contact given')).toHaveCount(0);
 });
 
+test('an owner runs a finished event again, and last year’s address moves when signups open', async ({ page, backend }) => {
+  const oldEvent = { ...club, name: 'Club Crit 2020', status: 'live', race_day: '2020-04-18', shifts_checked_at: '2020-01-01T00:00:00Z', domain: 'crit.club.example', domain_status: 'connected', domain_dns: [], repeat_of: null, previous: null };
+  const newEvent = {
+    id: '00000000-0000-4000-8000-0000000000f2', name: 'Club Crit 2098', status: 'draft', race_day: '2098-04-19', shifts_checked_at: null, domain: null, domain_status: 'none', domain_dns: [],
+    repeat_of: club.id, previous: { name: oldEvent.name, domain: oldEvent.domain, domain_status: 'connected' },
+  };
+  const shift = (id, event_date) => ({
+    id, name: 'Marshal', description: null, event_date, completion_month: null, start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: null, signups: [],
+  });
+  const calls = [];
+  let created = false;
+  backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
+  await signInFixture(page, backend, 'volunteer');
+  await expect(page).toHaveURL(signInLanding.volunteer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  backend.reply('GET', '/rest/v1/event_mail_settings', []);
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1, updated_at: '2020-01-01T00:00:00Z' }]);
+  backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
+  backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    if (url.searchParams.get('repeat_of')) return { body: created ? [{ id: newEvent.id, name: newEvent.name }] : [] };
+    if (url.searchParams.get('id')) return { body: [url.searchParams.get('id') === `eq.${newEvent.id}` ? newEvent : oldEvent] };
+    return { body: created ? [{ ...oldEvent, volunteer_roles: [] }, { ...newEvent, volunteer_roles: [{ event_date: '2098-04-19' }] }] : [{ ...oldEvent, volunteer_roles: [] }] };
+  });
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({ body: url.searchParams.get('event_id') === `eq.${newEvent.id}` ? [shift('n1', '2098-04-19')] : [shift('o1', '2020-04-18')] }));
+  backend.handle('POST', '/rest/v1/rpc/repeat_event', (request) => {
+    calls.push(request.postDataJSON());
+    if (calls.length === 1) return { status: 500, body: { code: 'XX000', message: 'boom' } };
+    created = true;
+    return { body: newEvent.id };
+  });
+  backend.reply('POST', '/rest/v1/rpc/mark_event_shifts_checked', '2098-01-02T00:00:00Z');
+  backend.reply('POST', '/rest/v1/rpc/set_event_status', 'live');
+
+  await page.goto('/#/events');
+  const row = (name) => page.getByRole('main').getByRole('listitem').filter({ hasText: name });
+  await expect(row('Club Crit 2020')).toContainText('Finished');
+  await page.getByRole('link', { name: 'Club Crit 2020' }).click();
+  await expect(page.getByRole('heading', { name: 'Club Crit 2020 is over' })).toBeVisible();
+  const form = page.getByRole('form', { name: 'Run it again' });
+  // The race day starts on the same weekday, a Saturday, in a year still to come, and the name follows it.
+  const day = await form.getByLabel('First race day').inputValue();
+  expect(new Date(`${day}T12:00:00Z`).getUTCDay()).toBe(6);
+  expect(Date.parse(day)).toBeGreaterThan(Date.now());
+  await expect(form.getByLabel('Name')).toHaveValue(`Club Crit ${day.slice(0, 4)}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await form.getByLabel('First race day').fill('2021-04-17');
+  await form.getByLabel('Name').fill('Club Crit 2098');
+  await form.evaluate((element) => { element.noValidate = true; });
+  const create = form.getByRole('button', { name: 'Create the new event' });
+  await create.click();
+  await expect(form.getByRole('alert')).toHaveText('Enter a race day that is still to come.');
+  expect(calls).toEqual([]);
+  await form.getByLabel('First race day').fill('2098-04-19');
+  await create.click();
+  await expect(form.getByRole('alert')).toHaveText('Could not create the event. Nothing was copied. Try again.');
+  await create.click();
+
+  // The same page now shows the new event, with only the shifts left to look at.
+  await expect(page).toHaveURL(new RegExp(`#/events/${newEvent.id}$`));
+  expect(calls[1]).toEqual({ p_event_id: club.id, p_name: 'Club Crit 2098', p_race_day: '2098-04-19' });
+  await expect(page.getByRole('heading', { name: 'Club Crit 2098', level: 1 })).toBeVisible();
+  await expect(page.getByText('3 of 6 done.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Copied from Club Crit 2020. Read it through')).toBeVisible();
+  const address = await openStep(page, 'Connect your web address');
+  await expect(address.getByText('crit.club.example still shows Club Crit 2020.', { exact: false })).toBeVisible();
+  const shiftsStep = await openStep(page, 'Check your shifts');
+  await shiftsStep.getByRole('button', { name: 'They look right' }).click();
+  // Signups are the only step left, so it opens by itself.
+  const open = page.getByRole('region', { name: 'Open signups' });
+  await expect(open.getByText('crit.club.example will show this event from then on.', { exact: false })).toBeVisible();
+  await open.getByRole('button', { name: 'Open signups' }).last().click();
+  await open.getByRole('button', { name: 'Yes, open signups' }).click();
+  await expect(page.getByRole('heading', { name: 'Signups are open' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'crit.club.example' })).toHaveAttribute('href', 'https://crit.club.example');
+
+  // Going back to last year's event points to the new one instead of offering another copy.
+  await page.goto(`/#/events/${club.id}`);
+  await expect(page.getByRole('link', { name: 'Club Crit 2098' })).toHaveAttribute('href', `#/events/${newEvent.id}`);
+  await expect(page.getByRole('form', { name: 'Run it again' })).toHaveCount(0);
+});
+
 test('an owner moves every shift to their race day, checks them, and is told what is left', async ({ page, backend }) => {
   const shift = (id, name, event_date, fields = {}) => ({
     id, name, description: null, event_date, completion_month: null, start_time: '08:00:00', end_time: '10:00:00',

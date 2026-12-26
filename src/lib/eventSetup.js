@@ -1,4 +1,5 @@
 import { deriveRaceDatesByYear } from './raceDays';
+import { sameWeekdayNextYear } from './seasonCopy';
 
 const DAY_MS = 86400000;
 const noon = (date) => Date.parse(`${date}T12:00:00Z`);
@@ -42,6 +43,23 @@ export function previewMove(shifts, from, to) {
     before: dated.length ? [dated[0].date, dated.at(-1).date] : null,
     after: dated.length ? [addDays(dated[0].date, days), addDays(dated.at(-1).date, days)] : null,
   };
+}
+
+/** Whether a club event is over: its race day has passed and no shift is dated today or later. */
+export const eventIsOver = (event, shifts, today) =>
+  !!event.race_day && event.race_day < today && !shifts.some(({ event_date }) => event_date?.slice(0, 10) >= today);
+
+/** The same weekday a year on, or as many years on as it takes to reach a day still to come. */
+export function nextRaceDay(raceDay, today) {
+  let day = sameWeekdayNextYear(raceDay);
+  while (day && day <= today) day = sameWeekdayNextYear(day);
+  return day;
+}
+
+/** The event's name for the new race day: "Club Crit 2027" becomes "Club Crit 2028". */
+export function nextEventName(name, raceDay) {
+  const year = raceDay.slice(0, 4);
+  return /\b20\d\d\b/.test(name) ? name.replace(/\b20\d\d\b/, year) : `${name} ${year}`.slice(0, 120);
 }
 
 /** Confirmed signups on a shift. */

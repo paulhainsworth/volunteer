@@ -1975,6 +1975,115 @@ test('an event’s owner moves only their event’s shifts to a new race day, an
   ]);
 });
 
+test('an event’s owner runs it again once it is over, and its web address follows when signups open', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, coOwner, otherOwner, volunteer, clubEvent, soonEvent, team, shift] =
+    ['e71', 'e72', 'e73', 'e74', 'e75', 'e81', 'e82', 'e91', 'e92'].map(id);
+  const refused = (label, call) => `
+    DO $$ BEGIN
+      PERFORM ${call};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN NULL; END $$;
+    SELECT '${label}|refused';`;
+  const repeat = (event = clubEvent, name = "'Club Crit 2098'", day = "'2098-04-19'") => `public.repeat_event('${event}', ${name}, ${day})`;
+  const next = `(SELECT id FROM public.events WHERE repeat_of = '${clubEvent}')`;
+  const shifts = (event) => `string_agg(name || '=' || coalesce(event_date, completion_month)::text, ',' ORDER BY name)
+    FROM public.volunteer_roles WHERE event_id = ${event}`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    GRANT SELECT ON public.volunteer_roles, public.volunteer_leader_domains TO authenticated;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${admin}', 'repeat-admin@example.invalid', '{}'), ('${owner}', 'repeat-owner@example.invalid', '{}'),
+      ('${coOwner}', 'repeat-co@example.invalid', '{}'), ('${otherOwner}', 'repeat-other@example.invalid', '{}'),
+      ('${volunteer}', 'repeat-vol@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name, status, race_day, domain, domain_status, domain_dns) VALUES
+      ('${clubEvent}', 'club-crit-2020', 'Club Crit 2020', 'live', '2020-04-18', 'crit.club.example', 'connected', '[{"type":"CNAME"}]'),
+      ('${soonEvent}', 'club-crit-2098', 'Soon', 'draft', '2020-04-18', NULL, 'none', '[]');
+    INSERT INTO public.event_owners (event_id, profile_id, created_at) VALUES
+      ('${clubEvent}', '${owner}', '2020-01-01'), ('${clubEvent}', '${coOwner}', '2020-01-02'), ('${soonEvent}', '${otherOwner}', now());
+    INSERT INTO public.event_mail_settings (event_id, reply_to_email) VALUES ('${clubEvent}', 'help@club.example');
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version) VALUES ('${clubEvent}', 'Club waiver', 4);
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id, leader_id) VALUES ('${team}', 'Course', '${clubEvent}', '${coOwner}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, completion_month, start_time, end_time, positions_total, event_id, domain_id, leader_id) VALUES
+      ('${shift}', 'b race', '2020-04-18', NULL, '08:00', '10:00', 3, '${clubEvent}', '${team}', '${coOwner}'),
+      (gen_random_uuid(), 'a setup', '2020-04-17', NULL, '08:00', '10:00', 1, '${clubEvent}', NULL, NULL),
+      (gen_random_uuid(), 'c posters', NULL, '2020-03-01', NULL, NULL, 1, '${clubEvent}', NULL, NULL),
+      (gen_random_uuid(), 'd anytime', NULL, NULL, NULL, NULL, 1, '${clubEvent}', NULL, NULL),
+      (gen_random_uuid(), 'teardown', '2098-01-01', NULL, '08:00', '10:00', 1, '${soonEvent}', NULL, NULL);
+    ALTER TABLE public.signups DISABLE TRIGGER USER;
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${volunteer}', '${shift}', 'confirmed');
+    ALTER TABLE public.signups ENABLE TRIGGER USER;
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${otherOwner}', true);
+    ${refused('other-event', repeat())}
+    ${refused('not-over', repeat(soonEvent))}
+    SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${refused('volunteer', repeat())}
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${refused('no-name', repeat(clubEvent, "'  '"))}
+    ${refused('no-day', repeat(clubEvent, "'Next'", 'NULL'))}
+    ${refused('past-day', repeat(clubEvent, "'Next'", "'2021-04-18'"))}
+    ${refused('endless-day', repeat(clubEvent, "'Next'", "'infinity'"))}
+    SELECT 'made|' || (${repeat()} IS NOT NULL);
+    ${refused('twice', repeat())}
+    DO $$ BEGIN
+      UPDATE public.events SET repeat_of = NULL WHERE repeat_of = '${clubEvent}';
+      RAISE EXCEPTION 'direct update was allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium', repeat(omnium))}
+    RESET ROLE;
+    SET LOCAL ROLE anon;
+    ${refused('anon', repeat())}
+    RESET ROLE;
+
+    SELECT 'event|' || name || ',' || status || ',' || race_day || ',' || (slug ~ '^club-crit-2098-[0-9a-f]{8}$') || ',' || coalesce(domain, 'no address') || ',' || (shifts_checked_at IS NULL)
+      FROM public.events WHERE id = ${next};
+    SELECT 'owners|' || string_agg(profile_id::text, ',' ORDER BY created_at) FROM public.event_owners WHERE event_id = ${next};
+    SELECT 'mail|' || reply_to_email FROM public.event_mail_settings WHERE event_id = ${next};
+    SELECT 'waiver|' || waiver_text || ',' || version FROM public.waiver_settings WHERE event_id = ${next};
+    SELECT 'shifts|' || ${shifts(next)};
+    SELECT 'teams|' || string_agg(t.name || ':' || r.name, ',') FROM public.volunteer_leader_domains t
+      JOIN public.volunteer_roles r ON r.domain_id = t.id WHERE t.event_id = ${next} AND t.id <> '${team}' AND r.event_id = ${next};
+    SELECT 'leaders|' || (SELECT count(*) FROM public.volunteer_roles WHERE event_id = ${next} AND leader_id IS NOT NULL)
+      + (SELECT count(*) FROM public.volunteer_leader_domains WHERE event_id = ${next} AND leader_id IS NOT NULL);
+    SELECT 'signups|' || count(*) FROM public.signups s JOIN public.volunteer_roles r ON r.id = s.role_id WHERE r.event_id = ${next};
+
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    SELECT 'opened|' || public.set_event_status(${next}, 'live');
+    SELECT 'closed|' || public.set_event_status(${next}, 'draft');
+    RESET ROLE;
+    SELECT 'address|' || domain || ',' || domain_status || ',' || domain_dns::text FROM public.events WHERE id = ${next};
+    SELECT 'last-year|' || status || ',' || coalesce(domain, 'no address') || ',' || domain_status FROM public.events WHERE id = '${clubEvent}';
+    SELECT 'last-year-shifts|' || ${shifts(`'${clubEvent}'`)};
+    SELECT 'last-year-signups|' || count(*) FROM public.signups WHERE role_id = '${shift}' AND status = 'confirmed';
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'other-event|refused', 'not-over|refused', 'volunteer|refused', 'no-name|refused', 'no-day|refused', 'past-day|refused', 'endless-day|refused',
+    'made|true', 'twice|refused', 'omnium|refused', 'anon|refused',
+    'event|Club Crit 2098,draft,2098-04-19,true,no address,true',
+    `owners|${owner},${coOwner}`,
+    'mail|help@club.example',
+    'waiver|Club waiver,1',
+    'shifts|a setup=2098-04-18,b race=2098-04-19,c posters=2098-03-01',
+    'teams|Course:b race',
+    'leaders|0',
+    'signups|0',
+    'opened|live',
+    'closed|draft',
+    'address|crit.club.example,connected,[{"type": "CNAME"}]',
+    'last-year|live,no address,none',
+    'last-year-shifts|a setup=2020-04-17,b race=2020-04-18,c posters=2020-03-01',
+    'last-year-signups|1',
+  ]);
+});
+
 test('an event’s owners email only that event’s confirmed volunteers, at most 10 times a day', () => {
   const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
   const omnium = 'b0000000-0000-4000-8000-000000000001';

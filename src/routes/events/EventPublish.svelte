@@ -6,6 +6,8 @@
   export let event;
   /** Titles of the steps to finish first. The database itself insists only on the waiver. */
   export let missing = [];
+  /** Last year's address, which moves to this event when signups open. */
+  export let movingAddress = '';
 
   const dispatch = createEventDispatcher();
 
@@ -48,7 +50,7 @@
     Finish {missing.length === 1 ? 'this step' : 'these steps'} first: {missing.join(', ')}.
   {:else}
     Volunteers will see your shifts and can sign up. You can still change anything afterward.
-    {#if !findable}Your web address isn’t connected yet, so they can’t find your shifts until you add it.{/if}
+    {#if movingAddress}{movingAddress} will show this event from then on.{:else if !findable}Your web address isn’t connected yet, so they can’t find your shifts until you add it.{/if}
   {/if}
 </p>
 {#if confirming}
