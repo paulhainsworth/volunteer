@@ -86,7 +86,8 @@
     if (id === 'urgent') filterStatus = filterStatus === 'urgent' ? 'all' : 'urgent';
     if (id === 'short') filterDuration = filterDuration === '1-or-less' ? 'all' : '1-or-less';
   }
-  $: activeExtraFilters = Number(filterDuration !== 'all');
+  // On phones the Event day menu sits behind Filters, so count the days the race switch can't show.
+  $: activeExtraFilters = Number(filterDuration !== 'all') + Number(raceDayFilter === 'pre-race' || raceDayFilter === 'post-race');
   // The homepage shows a few shifts per race until the visitor searches, filters or asks for more.
   const homePreviewCount = 4;
   let expandedRaceGroups = new Set();
@@ -772,9 +773,8 @@
       <h1>Volunteer shifts</h1>
       <p>Find a shift that fits your schedule.</p>
       <p class="jobs-link"><a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a></p>
+      <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
     {/if}
-    <!-- Shown to everyone, signed in or not, on the homepage and on /volunteer. -->
-    <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
   </div>
 
   {#if $auth.user}
@@ -815,7 +815,7 @@
   </div>
 
   <div class="filters">
-    <label class="filter-field filter-race">
+    <label id="event-day-filter" class="filter-field filter-race" class:expanded={showExtraFilters}>
       <span>Event day</span>
       <select bind:value={raceDayFilter}>
         <option value="all">All shifts</option>
@@ -835,7 +835,7 @@
       type="button"
       class="filters-toggle"
       aria-expanded={showExtraFilters}
-      aria-controls="extra-role-filters"
+      aria-controls="event-day-filter extra-role-filters"
       on:click={() => { showExtraFilters = !showExtraFilters; }}
     >
       Filters{activeExtraFilters ? ` (${activeExtraFilters})` : ''}
@@ -978,6 +978,10 @@
       {/each}
     </div>
     {/if}
+  {/if}
+  <!-- Everyone gets this link, signed in or not. The homepage puts it here so the shifts start sooner. -->
+  {#if embedded}
+    <p class="jobs-link roles-index-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
   {/if}
   <p class="jobs-link roles-index-link"><a href="#/roles">Duties, time commitment, and required checks</a></p>
   <slot name="before-stories" />
@@ -2083,12 +2087,31 @@
     }
 
     .filter-race,
-    .filter-search,
-    .filter-extra,
-    .filters-toggle {
+    .filter-extra {
       grid-column: 1 / -1;
     }
 
+    .opportunities-summary {
+      margin-bottom: 0.5rem;
+      text-align: left;
+    }
+
+    .critical-spotlight-intro {
+      padding: 0.75rem 1rem;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+    }
+
+    /* Search and Filters share a row. The race switch above already picks the race day. */
+    .filter-race {
+      order: 1;
+    }
+
+    .filter-extra {
+      order: 2;
+    }
+
+    .filter-race:not(.expanded),
     .filter-extra {
       display: none;
     }
@@ -2172,6 +2195,10 @@
   }
 
   @container (max-width: 20rem) {
+    .filters {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     .header h1 {
       font-size: 1.5rem;
     }

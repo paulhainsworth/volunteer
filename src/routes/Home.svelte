@@ -53,10 +53,8 @@
 <div class="home">
   <header class="hero">
     <h1>Help grow East Bay youth cycling</h1>
-    <p class="tagline">Take a shift at the Berkeley Omnium and help six East Bay high school mountain bike teams. Volunteers make race day happen, and the proceeds go to the teams.</p>
-    {#if !$auth.user}
-      <p class="stakes">Sign in with the link we email you. If you are under 18, a parent or guardian signs the waiver before the seat is confirmed. You add an emergency contact when you take your first shift.</p>
-    {:else}
+    <p class="tagline">Take a shift at the Berkeley Omnium and help six East Bay high school mountain bike teams. <span class="more-detail">Volunteers make race day happen, and the proceeds go to the teams.</span></p>
+    {#if $auth.user}
       <div class="cta-buttons">
         {#if $auth.isAdmin}
           <a href="#/admin" class="btn btn-primary">Go to Dashboard</a>
@@ -67,7 +65,15 @@
         {/if}
       </div>
     {/if}
-    <a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a>
+    <div class="hero-links">
+      {#if !$auth.user}
+        <details class="how-it-works">
+          <summary>How signing up works</summary>
+          <p>Pick a shift, fill in your details, and open the link we email you. Then sign the waiver to get your spot. If you’re under 18, a parent or guardian signs it.</p>
+        </details>
+      {/if}
+      <a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a>
+    </div>
   </header>
 
   <ul class="volunteer-photos" aria-label="Volunteers at past races">
@@ -115,19 +121,44 @@
     text-wrap: balance;
   }
 
-  .tagline,
-  .stakes {
-    font-size: 1rem;
-    line-height: 1.6;
-    color: var(--text-muted);
-    margin: 0 0 1rem;
-    max-width: 65ch;
-  }
-
   .tagline {
+    line-height: 1.6;
+    margin: 0 0 1rem;
     font-size: clamp(1.0625rem, 2.2vw, 1.25rem);
     color: var(--text-primary);
     max-width: 56ch;
+  }
+
+  .hero-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 1.5rem;
+  }
+
+  /* Opened, the explanation takes the full row and the friend link moves below it. */
+  .how-it-works[open] {
+    flex-basis: 100%;
+  }
+
+  .how-it-works summary {
+    min-height: 44px;
+    align-content: center;
+    color: var(--primary-color);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .how-it-works summary:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  .how-it-works p {
+    margin: 0 0 0.75rem;
+    max-width: 65ch;
+    line-height: 1.6;
+    color: var(--text-muted);
   }
 
   .friend-shifts-link {
@@ -223,7 +254,7 @@
 
   @media (max-width: 768px) {
     .hero {
-      padding-top: 1rem;
+      padding-top: 0;
     }
   }
 
@@ -239,7 +270,11 @@
 
     .volunteer-photos img {
       height: auto;
-      aspect-ratio: 16 / 9;
+      aspect-ratio: 5 / 2;
+    }
+
+    .more-detail {
+      display: none;
     }
   }
 </style>

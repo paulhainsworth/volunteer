@@ -52,10 +52,10 @@
     {#if raceLabel}
       <div class="detail-inline race-line"><Icon name="race" /><span>{raceLabel}</span></div>
     {/if}
-    <div class="detail-inline"><Icon name="calendar" /><span>{dateLabel}</span></div>
-    <div class="detail-inline"><Icon name="clock" /><span>{timeLabel}</span></div>
+    <div class="detail-inline short"><Icon name="calendar" /><span>{dateLabel}</span></div>
+    <div class="detail-inline short"><Icon name="clock" /><span>{timeLabel}</span></div>
     {#if estimateLabel}
-      <div class="detail-inline"><Icon name="timer" /><span>Est. {estimateLabel}</span></div>
+      <div class="detail-inline short after-place"><Icon name="timer" /><span>Est. {estimateLabel}</span></div>
     {/if}
     {#if showLocation}
       <div class="detail-inline"><Icon name="pin" /><span>{role.location}</span></div>
@@ -70,15 +70,15 @@
     <CourseMarshalPlace {role} compact />
     <BhrrRegistrationPlace {role} compact />
 
-    <div class="detail-inline"><Icon name="people" /><span>{remainingSpots} of {role.positions_total} spots open</span></div>
+    <div class="detail-inline short after-place"><Icon name="people" /><span>{remainingSpots} of {role.positions_total} spots open</span></div>
     {#if criticalOpenSpots > 0}
-      <div class="detail-inline critical-detail">
+      <div class="detail-inline critical-detail last">
         <Icon name="alert" />
         <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
       </div>
     {/if}
     {#if leaderName}
-      <div class="detail-inline"><Icon name="leader" /><span>Leader: {leaderName}</span></div>
+      <div class="detail-inline last"><Icon name="leader" /><span>Leader: {leaderName}</span></div>
     {/if}
   </div>
 
@@ -186,6 +186,31 @@
   .detail-inline :global(.icon) {
     margin-top: 0.15em;
     color: var(--text-secondary);
+  }
+
+  /* On phones the date sits beside the time, and the length beside the open spots, so more shifts fit. */
+  @media (max-width: 600px) {
+    .role-details-compact {
+      flex-flow: row wrap;
+      column-gap: 1rem;
+    }
+
+    .role-details-compact > :global(*) {
+      flex: 0 0 100%;
+      min-width: 0;
+    }
+
+    .role-details-compact > .short {
+      flex: 0 1 auto;
+    }
+
+    .after-place {
+      order: 1;
+    }
+
+    .last {
+      order: 2;
+    }
   }
 
   .race-line {

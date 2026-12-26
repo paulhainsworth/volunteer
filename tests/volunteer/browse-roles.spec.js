@@ -295,6 +295,7 @@ test('race buttons switch between BHRR and BSC and stay pinned while scrolling',
   await expect(page.getByRole('heading', { name: 'Registration desk 0' })).toHaveCount(0);
 
   // The menu still offers pre- and post-race; then no race button is pressed.
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('Event day').selectOption('pre-race');
   for (const button of [all, bhrr, bsc]) await expect(button).toHaveAttribute('aria-pressed', 'false');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -342,8 +343,12 @@ test('signed-in volunteers can switch races on a phone after a season rollover',
   await page.goto('/#/volunteer');
 
   const race = page.getByRole('combobox', { name: 'Event day' });
+  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  // The race switch covers both races, so phones keep the full Event day menu behind Filters.
+  await expect(race).toBeHidden();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await filters.click();
   await expect(race).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await race.selectOption('bhrr');
   await expect(page.getByText('BSC Corner Marshal', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Road crossing', { exact: true })).toBeVisible();
@@ -374,6 +379,7 @@ test('homepage event day filters use the published 2027 race weekend', async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/');
 
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   const eventDay = page.getByRole('combobox', { name: 'Event day', exact: true });
   const spotlight = page.getByRole('region', { name: 'Shifts that need people' });
   await expect(eventDay).toHaveValue('all');
@@ -393,6 +399,37 @@ test('homepage event day filters use the published 2027 race weekend', async ({ 
       await expect(spotlight.getByRole('heading', { name: otherName, exact: true })).toHaveCount(0);
     }
   }
+});
+
+test('the phone homepage reaches the first shift sooner and explains signing up', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, event_date: '2099-04-17', critical_positions_required: 1 }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/');
+
+  const signUp = page.getByRole('button', { name: 'Sign Up', exact: true });
+  await expect(signUp).toBeVisible();
+  // It sat 1,924px down the page before the phone layout was shortened.
+  const bottom = await signUp.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+  expect(bottom).toBeLessThan(1450);
+
+  // Date and time share a line, and search shares one with Filters.
+  const line = (text) => page.locator('.detail-inline', { hasText: text });
+  expect((await line('Apr 17').boundingBox()).y).toBe((await line(/AM|PM/).boundingBox()).y);
+  const search = await page.getByRole('searchbox', { name: 'Search shifts' }).boundingBox();
+  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  expect((await filters.boundingBox()).y).toBe(search.y);
+
+  // Pre-race has no race switch button, so the closed Filters button counts it.
+  await filters.click();
+  await page.getByRole('combobox', { name: 'Event day', exact: true }).selectOption('pre-race');
+  await expect(page.getByRole('button', { name: 'Filters (1)', exact: true })).toBeVisible();
+
+  const guardian = page.getByText(/If you’re under 18, a parent or guardian signs it/);
+  await expect(guardian).toBeHidden();
+  await page.getByText('How signing up works', { exact: true }).click();
+  await expect(guardian).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('homepage leads to volunteer shifts and shows open spots', async ({ page, backend }) => {
