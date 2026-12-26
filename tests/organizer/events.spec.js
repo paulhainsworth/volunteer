@@ -8,6 +8,7 @@ const notice = (page) => page.getByRole('status').filter({ hasNotText: 'Loading 
 test('an administrator creates a draft event from the template, adds an owner with an invitation, and removes them', async ({ page, backend }) => {
   const club = { id: '00000000-0000-4000-8000-0000000000e1', slug: 'club-crit-2027', name: 'Club Crit 2027', status: 'draft', event_owners: [] };
   let events = [omnium];
+  let removals = 0;
   await signInFixture(page, backend, 'admin');
   backend.handle('GET', '/rest/v1/events', () => ({ body: events }));
   backend.handle('POST', '/rest/v1/events', (request) => {
@@ -34,6 +35,8 @@ test('an administrator creates a draft event from the template, adds an owner wi
   backend.handle('DELETE', '/rest/v1/event_owners', (_request, url) => {
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
     expect(url.searchParams.get('profile_id')).toBe('eq.fixture-olive');
+    removals += 1;
+    if (removals === 1) return { body: { code: 'XX000', message: 'boom' }, status: 500 };
     club.event_owners = [];
     return { body: null, status: 204 };
   });
@@ -61,6 +64,9 @@ test('an administrator creates a draft event from the template, adds an owner wi
   await expect(card.getByText('olive@example.invalid', { exact: false })).toBeVisible();
   expect(backend.calls('POST', '/functions/v1/send-email')).toBe(1);
 
+  await card.getByRole('button', { name: 'Remove Olive Owner' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Could not remove the owner. Try again.');
+  await expect(card.getByRole('button', { name: 'Remove Olive Owner' })).toBeFocused();
   await card.getByRole('button', { name: 'Remove Olive Owner' }).click();
   await expect(notice(page)).toHaveText('Olive Owner no longer owns Club Crit 2027.');
   await expect(card.getByText('No owners yet.')).toBeVisible();
@@ -110,7 +116,7 @@ test('an empty draft can be copied from the template later, and a failed copy sa
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Blank Race' }) });
   await expect(card.getByText('0 shifts · 0 teams')).toBeVisible();
   await card.getByRole('button', { name: 'Copy Berkeley Omnium’s shifts and teams' }).click();
-  await expect(notice(page)).toHaveText(
+  await expect(page.getByRole('alert')).toHaveText(
     'Berkeley Omnium’s shifts and teams could not be copied into Blank Race; use the copy button on the event to try again.');
   await card.getByRole('button', { name: 'Copy Berkeley Omnium’s shifts and teams' }).click();
   await expect(notice(page)).toHaveText(

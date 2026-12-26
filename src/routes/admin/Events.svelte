@@ -19,6 +19,7 @@
   // One add-owner form per event, keyed by event id.
   let ownerForms = {};
   let notice = '';
+  let noticeFailed = false;
   let copyingEventId = null;
 
   // The draft being deleted: asked about first, then removed.
@@ -57,6 +58,11 @@
 
   $: if (!slugEdited) newEvent.slug = eventSlug(newEvent.name);
 
+  function showNotice(text, failed = false) {
+    notice = text;
+    noticeFailed = failed;
+  }
+
   async function createEvent() {
     if (creating) return;
     createError = '';
@@ -73,8 +79,8 @@
       createError = error.code === '23505' ? 'That short name is already used by another event.' : 'Could not create the event. Try again.';
       return;
     }
-    notice = `${name} was created as a draft.`;
-    if (newEvent.copyTemplate) notice += ' ' + (await copyTemplate(created.id, 'it'));
+    showNotice(`${name} was created as a draft.`);
+    if (newEvent.copyTemplate) notice += ' ' + (await copyTemplate(created.id, 'it')).text;
     creating = false;
     newEvent = { name: '', slug: '', copyTemplate: true };
     slugEdited = false;
@@ -84,14 +90,16 @@
   // Copies Berkeley Omnium's teams and current-season shifts into an empty draft event.
   async function copyTemplate(eventId, target) {
     const { data, error } = await supabase.rpc('copy_event_template', { p_event_id: eventId });
-    if (error) return `Berkeley Omnium’s shifts and teams could not be copied into ${target}; use the copy button on the event to try again.`;
-    return `Berkeley Omnium’s ${data.shifts} shifts and ${data.teams} teams were copied into ${target}, with no leaders yet.`;
+    if (error) return { failed: true, text: `Berkeley Omnium’s shifts and teams could not be copied into ${target}; use the copy button on the event to try again.` };
+    return { failed: false, text: `Berkeley Omnium’s ${data.shifts} shifts and ${data.teams} teams were copied into ${target}, with no leaders yet.` };
   }
 
   async function copyIntoEvent(event) {
     if (copyingEventId) return;
     copyingEventId = event.id;
-    notice = await copyTemplate(event.id, event.name);
+    showNotice('');
+    const copied = await copyTemplate(event.id, event.name);
+    showNotice(copied.text, copied.failed);
     copyingEventId = null;
     await loadEvents();
   }
@@ -130,7 +138,7 @@
       return;
     }
     confirmingDeleteId = null;
-    notice = `${event.name} was deleted.`;
+    showNotice(`${event.name} was deleted.`);
     await loadEvents();
     await focusAfterUpdate('events-notice');
   }
@@ -156,7 +164,7 @@
       return;
     }
     const ownerName = `${form.first_name.trim()} ${form.last_name.trim()}`;
-    notice = data.alreadyOwner ? `${ownerName} already owns ${event.name}.` : `${ownerName} now owns ${event.name}.`;
+    showNotice(data.alreadyOwner ? `${ownerName} already owns ${event.name}.` : `${ownerName} now owns ${event.name}.`);
     if (form.sendInvite && !data.alreadyOwner) {
       const mail = ownerInviteEmail({ eventName: event.name, firstName: form.first_name.trim(), loginUrl: `${window.location.origin}/#/auth/login` });
       const sent = await supabase.functions.invoke('send-email', { body: { to: form.email.trim(), ...mail } });
@@ -167,12 +175,17 @@
   }
 
   async function removeOwner(event, owner) {
+    showNotice('');
     const { error } = await supabase
       .from('event_owners')
       .delete()
       .eq('event_id', event.id)
       .eq('profile_id', owner.profile_id);
-    notice = error ? 'Could not remove the owner. Try again.' : `${ownerLabel(owner)} no longer owns ${event.name}.`;
+    if (error) {
+      showNotice('Could not remove the owner. Try again.', true);
+      return;
+    }
+    showNotice(`${ownerLabel(owner)} no longer owns ${event.name}.`);
     await loadEvents();
   }
 
@@ -186,7 +199,7 @@
   <h1>Events</h1>
   <p class="intro">Each event has owners who will run it. Only administrators can create events and choose their owners.</p>
 
-  {#if notice}<p class="success" id="events-notice" role="status" tabindex="-1">{notice}</p>{/if}
+  {#if notice}<p class={noticeFailed ? 'error' : 'success'} id="events-notice" role={noticeFailed ? 'alert' : 'status'} tabindex="-1">{notice}</p>{/if}
 
   {#if loading}
     <p role="status">Loading events…</p>

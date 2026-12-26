@@ -152,6 +152,8 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
     start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: 'team-course', signups: [{ id: 'signup-1', status: 'confirmed', volunteer: { id: 'vol-1', first_name: 'Riley', last_name: 'Rider', email: 'riley@example.invalid', phone: '510-555-0100' } }],
   }];
   const writes = [];
+  // The first try at deleting a team, and a shift, fails.
+  const failing = new Set(['team', 'shift']);
   const forEvent = (url) => expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
   backend.reply('GET', '/rest/v1/event_owners', [{ event_id: club.id }]);
   await signInFixture(page, backend, 'volunteer');
@@ -170,6 +172,7 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   });
   backend.handle('DELETE', '/rest/v1/volunteer_leader_domains', (_request, url) => {
     forEvent(url);
+    if (failing.delete('team')) return { body: { code: 'XX000', message: 'boom' }, status: 500 };
     writes.push(['delete team', url.searchParams.get('id')]);
     teams = teams.filter((team) => `eq.${team.id}` !== url.searchParams.get('id'));
     // Mirrors ON DELETE SET NULL on volunteer_roles.domain_id.
@@ -191,6 +194,7 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   });
   backend.handle('DELETE', '/rest/v1/volunteer_roles', (_request, url) => {
     forEvent(url);
+    if (failing.delete('shift')) return { body: { code: 'XX000', message: 'boom' }, status: 500 };
     writes.push(['delete shift', url.searchParams.get('id')]);
     shifts = shifts.filter((shift) => `eq.${shift.id}` !== url.searchParams.get('id'));
     return { body: null, status: 204 };
@@ -252,6 +256,10 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   await toTeams();
   await teamList.getByRole('button', { name: 'Delete Start line' }).click();
   await teamList.getByRole('button', { name: 'Confirm delete Start line' }).click();
+  await expect(teamList.getByRole('alert')).toHaveText('Could not delete Start line. Try again.');
+  await expect(teamList.getByRole('button', { name: 'Delete Start line' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await teamList.getByRole('button', { name: 'Confirm delete Start line' }).click();
   await expect(teamList.getByRole('status')).toHaveText('Start line was deleted. Its shifts no longer have a team.');
   await expect(teamList.getByRole('button', { name: 'Edit Course' })).toBeFocused();
   await toShifts();
@@ -262,6 +270,10 @@ test('an owner adds, edits and deletes their event’s teams and shifts, and a s
   await shiftList.getByRole('button', { name: 'Delete Start marshal' }).click();
   await expect(shiftList.getByRole('button', { name: 'Keep Start marshal' })).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(shiftList.getByRole('button', { name: 'Delete Start marshal' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
+  await expect(shiftList.getByRole('alert')).toHaveText('Could not delete Start marshal. Try again.');
   await expect(shiftList.getByRole('button', { name: 'Delete Start marshal' })).toBeFocused();
   await page.keyboard.press('Enter');
   await shiftList.getByRole('button', { name: 'Confirm delete Start marshal' }).click();
