@@ -154,7 +154,7 @@
       {#if !loading && !error && $roles.length > 0}
         <p class="summary">
           {#if remaining.length === 0}
-            <strong>All shifts are finished.</strong>
+            <strong>All shifts are finished.</strong> <a href="#/admin/volunteers/season">Set up next year</a>
           {:else}
             {#if spots.total > 0}
               <strong>{spots.open === 0 ? 'Every spot is filled.' : `${count(spots.open, 'spot')} still open${criticalOpen > 0 ? `, ${criticalOpen} critical` : ''}.`}</strong>

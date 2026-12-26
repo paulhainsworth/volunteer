@@ -3,6 +3,10 @@
   import { replace } from 'svelte-spa-router';
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
+  import { eventIsOver } from '../../lib/eventSetup';
+  import { getTodayDateInPacific } from '../../lib/utils/timeDisplay';
+
+  const today = getTodayDateInPacific();
 
   let events = [];
   let loading = true;
@@ -22,9 +26,13 @@
     loading = true;
     loadError = '';
     let query = session.isAdmin
-      ? supabase.from('events').select('id, name, status')
-      : supabase.from('events').select('id, name, status, event_owners!inner(profile_id)').eq('event_owners.profile_id', session.user.id);
-    const { data, error } = await query.order('name', { ascending: true });
+      ? supabase.from('events').select('id, name, status, race_day, volunteer_roles(event_date)')
+      : supabase.from('events').select('id, name, status, race_day, volunteer_roles(event_date), event_owners!inner(profile_id)').eq('event_owners.profile_id', session.user.id);
+    const { data, error } = await query
+      // One shift dated today or later is enough to know an event isn't over.
+      .gte('volunteer_roles.event_date', today)
+      .limit(1, { referencedTable: 'volunteer_roles' })
+      .order('name', { ascending: true });
     if (error) loadError = 'Could not load your events. Try again.';
     else events = data;
     loading = false;
@@ -44,9 +52,10 @@
   {:else}
     <ul class="event-list">
       {#each events as event (event.id)}
+        {@const over = eventIsOver(event, event.volunteer_roles ?? [], today)}
         <li>
           <a href={`#/events/${event.id}`}>{event.name}</a>
-          <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
+          <span class="status" class:live={event.status === 'live' && !over}>{over ? 'Finished' : event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
         </li>
       {/each}
     </ul>

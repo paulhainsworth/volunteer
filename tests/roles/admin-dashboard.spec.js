@@ -132,6 +132,13 @@ test('a failed waiver check can be retried and leaves the rest of the dashboard 
   await expect(page.getByText('We couldn’t check who has signed.')).toHaveCount(0);
 });
 
+test('once every shift is finished, the dashboard links to setting up next year', async ({ page, backend }) => {
+  replyRoles(backend, [{ ...makeRole('done', 'Done role', 3), event_date: '2020-04-18' }]);
+  await signInFixture(page, backend, 'admin');
+  await expect(page.getByText('All shifts are finished.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Set up next year' })).toHaveAttribute('href', '#/admin/volunteers/season');
+});
+
 test('a failed role load says so instead of showing an empty roster', async ({ page, backend }) => {
   backend.reply('GET', roles, { message: 'Roles are unavailable' }, 400);
   await signInFixture(page, backend, 'admin');
