@@ -78,18 +78,22 @@
     const [eventResult, waiverResult] = await Promise.all([
       supabase
         .from('events')
-        .select('id, name, status, race_day, shifts_checked_at, repeat_of, previous:repeat_of(name, domain, domain_status), domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
+        .select('id, name, status, race_day, shifts_checked_at, repeat_of, domain, domain_status, domain_dns, volunteer_roles(count), volunteer_leader_domains(count)')
         .eq('id', id)
         .maybeSingle(),
       supabase.from('waiver_settings').select('waiver_text, version, updated_at').eq('event_id', id).maybeSingle(),
     ]);
+    // Last year's event is a second request: the API can't follow a table's link to itself by column name.
+    const previous = eventResult.data?.repeat_of
+      ? await supabase.from('events').select('name, domain, domain_status').eq('id', eventResult.data.repeat_of).maybeSingle()
+      : { data: null };
     if (id !== params.id) return;
-    if (eventResult.error || waiverResult.error) {
+    if (eventResult.error || waiverResult.error || previous.error) {
       loadError = 'Could not load this event. Try again.';
     } else if (!eventResult.data) {
       unavailable = true;
     } else {
-      event = eventResult.data;
+      event = { ...eventResult.data, previous: previous.data };
       waiver = waiverResult.data;
       if (event.id !== BERKELEY_OMNIUM_EVENT_ID) await loadSetup();
     }

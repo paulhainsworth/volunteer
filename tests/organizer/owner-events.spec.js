@@ -766,10 +766,10 @@ test('an owner is told when emergency contacts can’t be loaded, and the list s
 });
 
 test('an owner runs a finished event again, and last year’s address moves when signups open', async ({ page, backend }) => {
-  const oldEvent = { ...club, name: 'Club Crit 2020', status: 'live', race_day: '2020-04-18', shifts_checked_at: '2020-01-01T00:00:00Z', domain: 'crit.club.example', domain_status: 'connected', domain_dns: [], repeat_of: null, previous: null };
+  const oldEvent = { ...club, name: 'Club Crit 2020', status: 'live', race_day: '2020-04-18', shifts_checked_at: '2020-01-01T00:00:00Z', domain: 'crit.club.example', domain_status: 'connected', domain_dns: [], repeat_of: null };
   const newEvent = {
     id: '00000000-0000-4000-8000-0000000000f2', name: 'Club Crit 2098', status: 'draft', race_day: '2098-04-19', shifts_checked_at: null, domain: null, domain_status: 'none', domain_dns: [],
-    repeat_of: club.id, previous: { name: oldEvent.name, domain: oldEvent.domain, domain_status: 'connected' },
+    repeat_of: club.id,
   };
   const shift = (id, event_date) => ({
     id, name: 'Marshal', description: null, event_date, completion_month: null, start_time: '08:00:00', end_time: '10:00:00', location: null, positions_total: 2, domain_id: null, signups: [],
@@ -785,6 +785,8 @@ test('an owner runs a finished event again, and last year’s address moves when
   backend.reply('GET', '/rest/v1/waiver_settings', [{ waiver_text: 'Club waiver', version: 1, updated_at: '2020-01-01T00:00:00Z' }]);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', []);
   backend.handle('GET', '/rest/v1/events', (_request, url) => {
+    // The hosted API refuses to embed an event in itself this way.
+    if (url.searchParams.get('select')?.includes('repeat_of(')) return { status: 400, body: { code: 'PGRST200', message: 'no relationship' } };
     if (url.searchParams.get('repeat_of')) return { body: created ? [{ id: newEvent.id, name: newEvent.name }] : [] };
     if (url.searchParams.get('id')) return { body: [url.searchParams.get('id') === `eq.${newEvent.id}` ? newEvent : oldEvent] };
     return { body: created ? [{ ...oldEvent, volunteer_roles: [] }, { ...newEvent, volunteer_roles: [{ event_date: '2098-04-19' }] }] : [{ ...oldEvent, volunteer_roles: [] }] };
