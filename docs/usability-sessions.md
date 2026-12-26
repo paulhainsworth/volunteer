@@ -5,7 +5,7 @@ Sit beside one organizer and one volunteer for 20 minutes each while they use th
 ## Before: pick people who need the task
 
 - **Volunteer:** someone who plans to help and hasn't signed up yet. The signup is real. It takes a spot and sends a confirmation email.
-- **Organizer:** someone who runs a club event and hasn't seen the hub. Under **Events**, create a draft event called "Practice" and add them as its owner. Visitors can't see a draft. There is no delete button for events, so it stays in your list.
+- **Organizer:** someone who runs a club event and hasn't seen the hub. Under **Events**, create a draft event called "Practice" and add them as its owner. Visitors can't see a draft. When you're done, choose **Delete this draft** under **Events**.
 
 Start by saying: "I'm testing the site, not you. Tell me what you're thinking as you go. I won't help unless you're completely stuck."
 

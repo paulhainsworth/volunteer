@@ -2084,6 +2084,74 @@ test('an event’s owner runs it again once it is over, and its web address foll
   ]);
 });
 
+test('an administrator deletes only a draft event that nobody has signed up for', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const omnium = 'b0000000-0000-4000-8000-000000000001';
+  const [admin, owner, volunteer, draft, live, addressed, cancelled, signed, cancelledShift] =
+    ['f71', 'f72', 'f73', 'f81', 'f82', 'f83', 'f84', 'f85', 'f91'].map(id);
+  const refused = (label, event, hint = '') => `
+    DO $$ DECLARE h text; BEGIN
+      PERFORM public.delete_draft_event('${event}');
+      RAISE EXCEPTION '${label} was deleted';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN
+      GET STACKED DIAGNOSTICS h = PG_EXCEPTION_HINT;
+      IF h <> '${hint}' THEN RAISE EXCEPTION '${label} gave hint %', h; END IF;
+    END $$;
+    SELECT '${label}|refused';`;
+  const others = `md5((SELECT string_agg(e::text, '' ORDER BY id) FROM public.events e WHERE id <> '${draft}')
+    || (SELECT coalesce(string_agg(r::text, '' ORDER BY id), '') FROM public.volunteer_roles r WHERE event_id <> '${draft}'))`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ('${admin}', 'delete-admin@example.invalid', '{}'),
+      ('${owner}', 'delete-owner@example.invalid', '{}'), ('${volunteer}', 'delete-vol@example.invalid', '{}');
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name, status, domain, domain_status) VALUES
+      ('${draft}', 'practice', 'Practice', 'draft', NULL, 'none'), ('${live}', 'live-club', 'Live', 'live', NULL, 'none'),
+      ('${addressed}', 'addressed', 'Addressed', 'draft', 'addressed.example', 'pending'),
+      ('${cancelled}', 'cancelled', 'Cancelled', 'draft', NULL, 'none'), ('${signed}', 'signed', 'Signed', 'draft', NULL, 'none');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${draft}', '${owner}');
+    INSERT INTO public.event_mail_settings (event_id, reply_to_email) VALUES ('${draft}', 'help@club.example');
+    INSERT INTO public.waiver_settings (event_id, waiver_text, version) VALUES ('${draft}', 'Club waiver', 1);
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id) VALUES ('${draft}', 'Course', '${draft}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, start_time, end_time, positions_total, event_id, domain_id) VALUES
+      (gen_random_uuid(), 'marshal', '2098-04-18', '08:00', '10:00', 3, '${draft}', '${draft}'),
+      ('${cancelledShift}', 'marshal', '2098-04-18', '08:00', '10:00', 3, '${cancelled}', NULL);
+    ALTER TABLE public.signups DISABLE TRIGGER USER;
+    INSERT INTO public.signups (volunteer_id, role_id, status) VALUES ('${volunteer}', '${cancelledShift}', 'cancelled');
+    ALTER TABLE public.signups ENABLE TRIGGER USER;
+    ALTER TABLE public.waivers DISABLE TRIGGER USER;
+    INSERT INTO public.waivers (volunteer_id, event_id, signature_name, waiver_text) VALUES ('${volunteer}', '${signed}', 'Test Volunteer', 'x');
+    ALTER TABLE public.waivers ENABLE TRIGGER USER;
+    CREATE TEMP TABLE before_delete AS SELECT ${others} AS hash;
+
+    SET LOCAL ROLE anon;
+    ${refused('anon', draft)}
+    RESET ROLE;
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${owner}', true);
+    ${refused('owner', draft)}
+    SELECT set_config('request.jwt.claim.sub', '${admin}', true);
+    ${refused('omnium', omnium)}
+    ${refused('live', live, 'not_draft')}
+    ${refused('address', addressed, 'has_domain')}
+    ${refused('cancelled-signup', cancelled, 'has_volunteers')}
+    ${refused('signed-waiver', signed, 'has_volunteers')}
+    SELECT public.delete_draft_event('${draft}');
+    RESET ROLE;
+    SELECT 'left|' || (SELECT count(*) FROM public.events WHERE id = '${draft}') + (SELECT count(*) FROM public.volunteer_roles WHERE event_id = '${draft}')
+      + (SELECT count(*) FROM public.volunteer_leader_domains WHERE event_id = '${draft}') + (SELECT count(*) FROM public.event_owners WHERE event_id = '${draft}')
+      + (SELECT count(*) FROM public.waiver_settings WHERE event_id = '${draft}') + (SELECT count(*) FROM public.event_mail_settings WHERE event_id = '${draft}');
+    SELECT 'others-unchanged|' || (hash = ${others}) FROM before_delete;
+    SELECT 'owner-account|' || count(*) FROM public.profiles WHERE id = '${owner}';
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'anon|refused', 'owner|refused', 'omnium|refused', 'live|refused', 'address|refused', 'cancelled-signup|refused', 'signed-waiver|refused',
+    'left|0', 'others-unchanged|true', 'owner-account|1',
+  ]);
+});
+
 test('an event’s owners email only that event’s confirmed volunteers, at most 10 times a day', () => {
   const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
   const omnium = 'b0000000-0000-4000-8000-000000000001';

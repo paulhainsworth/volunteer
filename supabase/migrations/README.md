@@ -137,6 +137,12 @@ Adds `events.race_day` and `events.shifts_checked_at`, both empty for existing e
 
 Adds `events.repeat_of`, empty for existing events and unique, and `repeat_event(event, name, race_day)` for an event's owners and administrators. Once the event is over, it creates a draft event with copies of the teams, shifts, waiver text (as version 1), owners and reply address, with dates moved to the new race day and no leaders. It refuses Berkeley Omnium, an event that isn't over, a race day that isn't in the future, and a second repeat. It also replaces `set_event_status`: opening signups on a repeated event that has no domain moves the old event's connected domain to it. Apply it before the frontend, because the event page can't load without `repeat_of`.
 
+## Delete a draft event
+
+**File:** `20270103100000_delete_draft_event.sql`
+
+Adds `delete_draft_event(event)` for administrators. It deletes a draft event with its shifts, teams, owners, waiver text and reply address. It refuses Berkeley Omnium, a live event, an event with a web address, and an event with any signup (cancelled ones too) or signed waiver. It changes no existing data. Apply it before the frontend that shows the button.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`
