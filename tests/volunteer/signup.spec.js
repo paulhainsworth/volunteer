@@ -46,7 +46,7 @@ test('a failed confirmation keeps the role form available and sends no email', a
   backend.reply('POST', confirmation, { message: 'This role is already full' }, 409);
   await page.goto(`/#/signup/${role.id}`);
   await page.getByRole('button', { name: 'Confirm Signup' }).click();
-  await expect(page.getByText('This role is already full', { exact: true })).toBeVisible();
+  await expect(page.getByText('This shift is already full', { exact: true })).toBeVisible();
   await expect(page.getByText("You're all set!")).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Steps to sign up' })).toHaveCount(0);
   expect(backend.calls('POST', confirmation)).toBe(1);

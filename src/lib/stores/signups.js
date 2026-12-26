@@ -35,7 +35,11 @@ function createSignupsStore() {
         p_phone: phone,
         p_consent: consent
       });
-      if (error) throw error;
+      if (error) {
+        // The database still calls a shift a role.
+        error.message = error.message?.replace('This role is', 'This shift is').replace('Volunteer role not found', 'Shift not found');
+        throw error;
+      }
 
       update(signups => [...signups.filter(signup => signup.id !== data.signup.id), data.signup]);
       return data;

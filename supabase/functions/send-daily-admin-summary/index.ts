@@ -130,7 +130,7 @@ function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[], even
           `
         })
         .join('')
-    : '<li style="margin: 0 0 12px;">All critical roles are currently filled.</li>'
+    : '<li style="margin: 0 0 12px;">All critical shifts are currently filled.</li>'
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -153,20 +153,20 @@ function buildEmailHtml(metrics: SummaryMetrics, roles: OpenCriticalRole[], even
           <tr>
             <td style="padding:32px;">
               <p style="margin:0 0 20px;font-size:16px;color:#111827;line-height:1.6;">
-                Good morning. Here is your volunteer signup snapshot for <strong>${escapeHtml(metrics.summary_date)}</strong> and the current state of unfilled roles.
+                Good morning. Here is your volunteer signup snapshot for <strong>${escapeHtml(metrics.summary_date)}</strong> and the shifts that still need people.
               </p>
 
               <div style="background:#f8fafc;border:1px solid #e5e7eb;padding:20px 24px;margin-bottom:24px;">
                 <h2 style="margin:0 0 16px;font-size:18px;color:#111827;">Yesterday's activity</h2>
                 <ul style="margin:0;padding-left:20px;color:#374151;line-height:1.8;">
                   <li>${metrics.yesterday_signups} volunteer signups yesterday</li>
-                  <li>${metrics.critical_roles_with_signup_yesterday} critical roles received at least one signup yesterday</li>
-                  <li>${metrics.open_spots} volunteer spots still need to be filled across ${metrics.open_role_count} roles</li>
-                  <li>${metrics.open_critical_spots} critical spots still need to be filled across ${metrics.open_critical_role_count} roles</li>
+                  <li>${metrics.critical_roles_with_signup_yesterday} critical shifts received at least one signup yesterday</li>
+                  <li>${metrics.open_spots} volunteer spots still need to be filled across ${metrics.open_role_count} shifts</li>
+                  <li>${metrics.open_critical_spots} critical spots still need to be filled across ${metrics.open_critical_role_count} shifts</li>
                 </ul>
               </div>
 
-              <h2 style="margin:0 0 16px;font-size:18px;color:#111827;">Critical roles still needing volunteers</h2>
+              <h2 style="margin:0 0 16px;font-size:18px;color:#111827;">Critical shifts still needing volunteers</h2>
               <ul style="margin:0;padding-left:20px;color:#374151;line-height:1.8;">
                 ${roleItems}
               </ul>
@@ -189,10 +189,10 @@ function buildSlackPayload(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
   const summaryDateLabel = formatEventDate(metrics.summary_date)
   const roleLines = roles.length
     ? roles.map((role) => `• *${role.name}* (${formatRoleScheduleLabel(role)}): ${role.open_spots} critical spots still open out of ${role.critical_positions_required} required`)
-    : ['• All critical roles are currently filled']
+    : ['• All critical shifts are currently filled']
 
   return {
-    text: `Daily volunteer summary for ${summaryDateLabel}: ${metrics.open_critical_spots} critical spots to fill across ${metrics.open_critical_role_count} roles.`,
+    text: `Daily volunteer summary for ${summaryDateLabel}: ${metrics.open_critical_spots} critical spots to fill across ${metrics.open_critical_role_count} shifts.`,
     blocks: [
       {
         type: 'header',
@@ -208,16 +208,16 @@ function buildSlackPayload(metrics: SummaryMetrics, roles: OpenCriticalRole[]) {
           text:
             `*Yesterday's activity*\n` +
             `• ${metrics.yesterday_signups} volunteer signups yesterday\n` +
-            `• ${metrics.critical_roles_with_signup_yesterday} critical roles received at least one signup yesterday\n` +
-            `• ${metrics.open_spots} volunteer spots still need to be filled across ${metrics.open_role_count} roles\n` +
-            `• ${metrics.open_critical_spots} critical spots still need to be filled across ${metrics.open_critical_role_count} roles`,
+            `• ${metrics.critical_roles_with_signup_yesterday} critical shifts received at least one signup yesterday\n` +
+            `• ${metrics.open_spots} volunteer spots still need to be filled across ${metrics.open_role_count} shifts\n` +
+            `• ${metrics.open_critical_spots} critical spots still need to be filled across ${metrics.open_critical_role_count} shifts`,
         },
       },
       {
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `*Critical roles still needing volunteers*\n${roleLines.join('\n')}`,
+          text: `*Critical shifts still needing volunteers*\n${roleLines.join('\n')}`,
         },
       },
     ],

@@ -238,7 +238,8 @@ const shareTimers = {};
     const { error: moveError } = await supabase.rpc('set_my_team_role', {
       p_role_id: role.id, p_team_id: managedTeam.id, p_on_team: onTeam
     });
-    if (moveError) throw moveError;
+    // The database still calls a shift a role.
+    if (moveError) throw new Error(moveError.message.replace('This role is', 'This shift is'));
     try {
       await Promise.all([fetchMyRoles(), fetchAvailableRoles()]);
     } catch (err) {
