@@ -18,6 +18,9 @@
 
   const fullName = (person) => [person?.first_name, person?.last_name].filter(Boolean).join(' ') || 'Name not available';
 
+  // Each event with a dated shift gets its own race-day list.
+  $: datedEvents = [...new Map(shifts.filter((shift) => shift.event_date && shift.event).map((shift) => [shift.event.id, shift.event])).values()];
+
   async function load(userId) {
     loading = true;
     loadError = '';
@@ -77,6 +80,9 @@
   {:else if !shifts.length}
     <p>You don’t lead any shifts or teams yet. An event’s organizers choose its leaders.</p>
   {:else}
+    {#each datedEvents as event (event.id)}
+      <p><a href="#/race-day?event={event.id}">Race-day list and check-in{#if $siteEvent.isOmnium}{' '}for {event.name}{/if}</a></p>
+    {/each}
     {#each shifts as shift (shift.id)}
       <section class="shift" aria-labelledby={`shift-${shift.id}`}>
         <h2 id={`shift-${shift.id}`}>{shift.name}</h2>

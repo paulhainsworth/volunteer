@@ -143,6 +143,12 @@ Adds `events.repeat_of`, empty for existing events and unique, and `repeat_event
 
 Adds `delete_draft_event(event)` for administrators. It deletes a draft event with its shifts, teams, owners, waiver text and reply address. It refuses Berkeley Omnium, a live event, an event with a web address, and an event with any signup (cancelled ones too) or signed waiver. It changes no existing data. Apply it before the frontend that shows the button.
 
+## Race-day check-in
+
+**File:** `20270104100000_shift_check_ins.sql`
+
+Adds `shift_check_ins`, one row per confirmed signup marked as arrived, with the time and who marked it. App roles can't read or write the table. `get_shift_check_ins(event, date)` and `set_shift_check_in(signup, here)` work for administrators, the event's owners, the shift's leader and its team's leader. Check-in opens on the day of the shift (Pacific time), marking someone twice keeps the first time, and deleting a signup deletes its check-in. It changes no existing data. Apply it before the frontend that shows the page.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

@@ -6,7 +6,8 @@
   import { focusAfterUpdate, neighborOf } from '../../lib/focus';
   import { fetchEmergencyContacts } from '../../lib/profileAccess';
 
-  /** The event's name and its shifts, each with its signups and volunteers, as loaded by the event page. */
+  /** The event's id and name and its shifts, each with its signups and volunteers, as loaded by the event page. */
+  export let eventId;
   export let eventName;
   export let shifts = [];
 
@@ -118,6 +119,7 @@
   {#if contactsError}<p class="error" role="alert">{contactsError}</p>{/if}
   {#if confirmedTotal > 0}
     <button type="button" class="btn-secondary" on:click={downloadRoster}>Download volunteer list (CSV)</button>
+    {#if shifts.some((shift) => shift.event_date)}<p><a href="#/race-day?event={eventId}">Race-day list and check-in</a></p>{/if}
   {/if}
 
   {#each staffed as { shift, volunteers } (shift.id)}

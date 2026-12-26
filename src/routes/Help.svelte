@@ -78,6 +78,7 @@
     <section aria-labelledby="help-leader">
       <h2 id="help-leader">If you lead shifts, manage them under Shifts I lead</h2>
       <p><a href="#/leader">Shifts I lead</a> lists each shift you lead with its volunteers and open spots. If you lead a team, choose its shifts there too.</p>
+      <p>On the day, open <a href="#/race-day">Race day</a> on your phone and tick people off as they arrive, or print the list to take with you.</p>
       <ul>
         <li>To fill a spot, open the shift and choose <strong>Share invite link</strong> or <strong>Add volunteer</strong>.</li>
         <li>To email the volunteers on all your shifts at once, use the email button at the top.</li>
@@ -92,7 +93,8 @@
       <h2 id="help-leading">{isOmnium ? 'If you lead a club event’s shift' : 'If you lead a shift'}, find your volunteers under {leading}</h2>
       <p>
         <a href="#/leading">{leading}</a> shows who is confirmed on each shift you lead, with their email, phone
-        number and emergency contact. Use those details only for the event. To add or remove a volunteer, ask
+        number and emergency contact. Its race-day page prints the list, or lets you tick people off as they arrive.
+        Use those details only for the event. To add or remove a volunteer, ask
         the event’s organizers.
       </p>
     </section>
@@ -111,7 +113,8 @@
         <li>Choose <strong>Open signups</strong>, then share the link.</li>
       </ol>
       <p>
-        After that, the <strong>Volunteers</strong> tab lists who signed up and lets you download the list, and
+        After that, the <strong>Volunteers</strong> tab lists who signed up and lets you download the list. Its
+        race-day page prints that list, or lets you tick people off on your phone as they arrive.
         <strong>Email</strong> sends them a message (up to 10 a day). If you change the waiver later, everyone has to sign again.
       </p>
       <p>

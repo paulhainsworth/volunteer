@@ -18,6 +18,7 @@ const titles = {
   '/invite/:domainId': 'Join a volunteer team',
   '/leader': 'Shifts I lead',
   '/leading': 'Shifts I lead',
+  '/race-day': 'Race day',
   '/admin': 'Dashboard',
   '/events': 'My events',
   '/events/:id': 'Manage event',

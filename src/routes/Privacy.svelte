@@ -7,7 +7,7 @@
 <article class="privacy-page">
   <header>
     <h1>Privacy notice</h1>
-    <p class="effective">Effective December 8, 2026</p>
+    <p class="effective">Effective December 26, 2026</p>
     <p class="lede">
       The Berkeley Bicycle Club runs this volunteer hub to staff the Berkeley Omnium. We collect only what we
       need to fill shifts and keep volunteers safe on race day. Event staff use it to run the event. We don't
@@ -24,7 +24,7 @@
     <ul>
       <li>Your account: name, email, phone number and the team or club you ride with.</li>
       <li>An emergency contact: their name and phone number, and your relationship if you give it.</li>
-      <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person's email address.</li>
+      <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person's email address. On the day, whoever runs your shift can record when you arrived.</li>
       <li>Your waiver: the waiver you agreed to, the name you signed with, the date and your age declaration. For a volunteer under 18, a parent or guardian adds their name, email, phone number and signature.</li>
       <li>Kids' clinic registration: the parent's name and email, and the child's name, age and gender, with the parent's consent to the clinic waiver.</li>
     </ul>
@@ -88,7 +88,7 @@
 <article class="privacy-page">
   <header>
     <h1>Privacy notice</h1>
-    <p class="effective">Effective December 25, 2026</p>
+    <p class="effective">Effective December 26, 2026</p>
     <p class="lede">
       {$siteEvent.name}’s organizers use the Berkeley Bicycle Club’s volunteer hub to staff their event. We
       collect only what it takes to fill shifts and keep volunteers safe. The organizers and the club’s hub
@@ -105,7 +105,7 @@
     <ul>
       <li>Your account: name, email, phone number and the team or club you ride with.</li>
       <li>An emergency contact: their name and phone number, and your relationship if you give it.</li>
-      <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person’s email address.</li>
+      <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person’s email address. On the day, whoever runs your shift can record when you arrived.</li>
       <li>Your waiver: {$siteEvent.name}’s waiver, the name you signed with, the date and your age declaration. For a volunteer under 18, a parent or guardian adds their name, email, phone number and signature.</li>
     </ul>
   </section>

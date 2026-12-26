@@ -222,7 +222,7 @@
     <div class="columns" class:single={remaining.length === 0}>
       {#if remaining.length > 0}
         <section aria-labelledby="days-title">
-          <div class="section-header"><h2 id="days-title">Day by day</h2></div>
+          <div class="section-header"><h2 id="days-title">Day by day</h2><p><a href="#/race-day">Race-day list and check-in</a></p></div>
           <div class="panel">
             <ul>
               {#each firstRows(days, showAllDays) as day (day.key)}
