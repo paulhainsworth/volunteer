@@ -120,6 +120,43 @@ test('an empty draft can be copied from the template later, and a failed copy sa
   expect(attempts).toBe(2);
 });
 
+test('an administrator deletes a draft after confirming, and a refusal says what to do', async ({ page, backend }) => {
+  const draft = { id: '00000000-0000-4000-8000-0000000000e3', slug: 'practice', name: 'Practice', status: 'draft', event_owners: [] };
+  const live = { ...draft, id: '00000000-0000-4000-8000-0000000000e4', slug: 'club-crit', name: 'Club Crit', status: 'live' };
+  let events = [omnium, draft, live];
+  const answers = [{ status: 400, body: { code: '22023', hint: 'has_volunteers', message: 'refused' } }, { status: 500, body: { message: 'boom' } }];
+  await signInFixture(page, backend, 'admin');
+  backend.handle('GET', '/rest/v1/events', () => ({ body: events }));
+  backend.handle('POST', '/rest/v1/rpc/delete_draft_event', (request) => {
+    expect(request.postDataJSON()).toEqual({ p_event_id: draft.id });
+    if (answers.length) return answers.shift();
+    events = [omnium, live];
+    return { body: null, status: 204 };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/admin/events');
+  const remove = page.getByRole('button', { name: /^Delete this draft/ });
+  // Only the draft offers it: never Berkeley Omnium or an event with signups open.
+  await expect(remove).toHaveCount(1);
+  await remove.click();
+  await expect(page.getByText('Delete Practice? Its shifts, teams and waiver are deleted too. You can’t undo this.')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(remove).toBeVisible();
+  expect(backend.calls('POST', '/rest/v1/rpc/delete_draft_event')).toBe(0);
+
+  await remove.click();
+  const confirm = page.getByRole('button', { name: 'Yes, delete it' });
+  await confirm.click();
+  await expect(page.getByRole('alert')).toHaveText('Volunteers have signed up for this event, so it can’t be deleted.');
+  await confirm.click();
+  await expect(page.getByRole('alert')).toHaveText('Could not delete the event. Try again.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await confirm.click();
+  await expect(notice(page)).toHaveText('Practice was deleted.');
+  await expect(page.getByRole('heading', { name: 'Practice' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Club Crit' })).toBeVisible();
+});
+
 test('the events page is for administrators only', async ({ page, backend }) => {
   await signInFixture(page, backend, 'volunteer');
   await expect(page).toHaveURL(/#\/my-signups$/);

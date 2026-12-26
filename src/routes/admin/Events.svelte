@@ -20,6 +20,11 @@
   let notice = '';
   let copyingEventId = null;
 
+  // The draft being deleted: asked about first, then removed.
+  let confirmingDeleteId = null;
+  let deleting = false;
+  let deleteError = '';
+
   onMount(async () => {
     const session = await auth.ensureAdminRouteReady();
     if (!session.isAdmin) {
@@ -94,6 +99,32 @@
   const canCopyInto = (event) =>
     event.id !== BERKELEY_OMNIUM_EVENT_ID && event.status === 'draft'
     && countOf(event.volunteer_roles) === 0 && countOf(event.volunteer_leader_domains) === 0;
+
+  const DELETE_REFUSED = {
+    not_draft: 'Signups are open for this event. Close them before you delete it.',
+    has_domain: 'Disconnect this event’s web address before you delete it.',
+    has_volunteers: 'Volunteers have signed up for this event, so it can’t be deleted.',
+  };
+
+  function askDelete(event) {
+    deleteError = '';
+    confirmingDeleteId = event.id;
+  }
+
+  async function deleteEvent(event) {
+    if (deleting) return;
+    deleting = true;
+    deleteError = '';
+    const { error } = await supabase.rpc('delete_draft_event', { p_event_id: event.id });
+    deleting = false;
+    if (error) {
+      deleteError = DELETE_REFUSED[error.hint] ?? 'Could not delete the event. Try again.';
+      return;
+    }
+    confirmingDeleteId = null;
+    notice = `${event.name} was deleted.`;
+    await loadEvents();
+  }
 
   async function addOwner(event) {
     const form = ownerForms[event.id];
@@ -197,6 +228,21 @@
               </fieldset>
               {#if ownerForms[event.id].error}<p class="error" role="alert">{ownerForms[event.id].error}</p>{/if}
             </form>
+          {/if}
+
+          {#if event.status === 'draft' && event.id !== BERKELEY_OMNIUM_EVENT_ID}
+            <div class="delete">
+              {#if confirmingDeleteId === event.id}
+                <p id="delete-{event.id}">Delete {event.name}? Its shifts, teams and waiver are deleted too. You can’t undo this.</p>
+                <button type="button" class="btn danger" aria-describedby="delete-{event.id}" disabled={deleting} on:click={() => deleteEvent(event)}>
+                  {deleting ? 'Deleting…' : 'Yes, delete it'}
+                </button>
+                <button type="button" class="btn-link keep" disabled={deleting} on:click={() => (confirmingDeleteId = null)}>Keep it</button>
+                {#if deleteError}<p class="error" role="alert">{deleteError}</p>{/if}
+              {:else}
+                <button type="button" class="btn-link flush" on:click={() => askDelete(event)}>Delete this draft<span class="visually-hidden">: {event.name}</span></button>
+              {/if}
+            </div>
           {/if}
         </li>
       {/each}
@@ -381,6 +427,28 @@
     color: var(--danger-text);
     text-decoration: underline;
     font-size: 1rem;
+  }
+
+  .btn.danger {
+    background: #b42318;
+  }
+
+  .btn-link.keep {
+    color: var(--primary-color);
+  }
+
+  .btn-link.flush {
+    padding-left: 0;
+  }
+
+  .delete {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .delete p {
+    margin: 0 0 0.75rem;
   }
 
   .visually-hidden {
