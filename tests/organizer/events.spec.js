@@ -140,19 +140,24 @@ test('an administrator deletes a draft after confirming, and a refusal says what
   await expect(remove).toHaveCount(1);
   await remove.click();
   await expect(page.getByText('Delete Practice? Its shifts, teams and waiver are deleted too. You can’t undo this.')).toBeVisible();
-  await page.getByRole('button', { name: 'Keep it' }).click();
-  await expect(remove).toBeVisible();
+  // The buttons swap places, and keyboard focus follows, landing on the safe answer first.
+  const keep = page.getByRole('button', { name: 'Keep it' });
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(remove).toBeFocused();
   expect(backend.calls('POST', '/rest/v1/rpc/delete_draft_event')).toBe(0);
 
   await remove.click();
   const confirm = page.getByRole('button', { name: 'Yes, delete it' });
   await confirm.click();
   await expect(page.getByRole('alert')).toHaveText('Volunteers have signed up for this event, so it can’t be deleted.');
+  await expect(confirm).toBeFocused();
   await confirm.click();
   await expect(page.getByRole('alert')).toHaveText('Could not delete the event. Try again.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await confirm.click();
   await expect(notice(page)).toHaveText('Practice was deleted.');
+  await expect(notice(page)).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Practice' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Club Crit' })).toBeVisible();
 });

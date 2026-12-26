@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { replace } from 'svelte-spa-router';
   import { auth } from '../../lib/stores/auth';
   import { supabase } from '../../lib/supabaseClient';
@@ -106,9 +106,21 @@
     has_volunteers: 'Volunteers have signed up for this event, so it can’t be deleted.',
   };
 
+  // The buttons swap places, so keyboard focus is moved to whichever one comes next.
+  async function focusAfterUpdate(id) {
+    await tick();
+    document.getElementById(id)?.focus();
+  }
+
   function askDelete(event) {
     deleteError = '';
     confirmingDeleteId = event.id;
+    return focusAfterUpdate(`delete-keep-${event.id}`);
+  }
+
+  function keepEvent(event) {
+    confirmingDeleteId = null;
+    return focusAfterUpdate(`delete-ask-${event.id}`);
   }
 
   async function deleteEvent(event) {
@@ -119,11 +131,13 @@
     deleting = false;
     if (error) {
       deleteError = DELETE_REFUSED[error.hint] ?? 'Could not delete the event. Try again.';
+      await focusAfterUpdate(`delete-confirm-${event.id}`);
       return;
     }
     confirmingDeleteId = null;
     notice = `${event.name} was deleted.`;
     await loadEvents();
+    await focusAfterUpdate('events-notice');
   }
 
   async function addOwner(event) {
@@ -177,7 +191,7 @@
   <h1>Events</h1>
   <p class="intro">Each event has owners who will run it. Only administrators can create events and choose their owners.</p>
 
-  {#if notice}<p class="success" role="status">{notice}</p>{/if}
+  {#if notice}<p class="success" id="events-notice" role="status" tabindex="-1">{notice}</p>{/if}
 
   {#if loading}
     <p role="status">Loading events…</p>
@@ -234,13 +248,13 @@
             <div class="delete">
               {#if confirmingDeleteId === event.id}
                 <p id="delete-{event.id}">Delete {event.name}? Its shifts, teams and waiver are deleted too. You can’t undo this.</p>
-                <button type="button" class="btn danger" aria-describedby="delete-{event.id}" disabled={deleting} on:click={() => deleteEvent(event)}>
+                <button type="button" class="btn danger" id="delete-confirm-{event.id}" aria-describedby="delete-{event.id}" disabled={deleting} on:click={() => deleteEvent(event)}>
                   {deleting ? 'Deleting…' : 'Yes, delete it'}
                 </button>
-                <button type="button" class="btn-link keep" disabled={deleting} on:click={() => (confirmingDeleteId = null)}>Keep it</button>
+                <button type="button" class="btn-link keep" id="delete-keep-{event.id}" aria-describedby="delete-{event.id}" disabled={deleting} on:click={() => keepEvent(event)}>Keep it</button>
                 {#if deleteError}<p class="error" role="alert">{deleteError}</p>{/if}
               {:else}
-                <button type="button" class="btn-link flush" on:click={() => askDelete(event)}>Delete this draft<span class="visually-hidden">: {event.name}</span></button>
+                <button type="button" class="btn-link flush" id="delete-ask-{event.id}" on:click={() => askDelete(event)}>Delete this draft<span class="visually-hidden">: {event.name}</span></button>
               {/if}
             </div>
           {/if}
