@@ -208,6 +208,7 @@ test('the signup dialog affiliation select matches the full-width form fields in
 });
 
 test('splits shifts that need people into Hills Road Race and Streets Criterium', async ({ page, backend }) => {
+  await page.clock.setFixedTime(new Date('2026-03-01T20:00:00Z'));
   const bhrr = {
     ...role,
     id: '00000000-0000-4000-8000-000000000011',
@@ -737,7 +738,7 @@ test('kids and board pages keep their own canonical URL', async ({ page, backend
 });
 
 for (const [status, response, message, raw] of [
-  [200, [], 'No shifts match these filters.', null],
+  [200, [], 'No shifts are open right now.', null],
   [503, { message: 'Fixture roles unavailable' }, 'Shifts could not load. Check your connection and try again.', 'Fixture roles unavailable'],
 ]) {
   test(`distinguishes a roles response with status ${status}`, async ({ page, backend }) => {
@@ -955,6 +956,7 @@ test('quick filters narrow the list in one tap and stay in sync with the Duratio
 });
 
 test('most needed is course marshal, follow car, and follow leadout car', async ({ page, backend }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T20:00:00Z'));
   const shift = (id, name, extra = {}) => ({
     ...role,
     id,
@@ -1087,4 +1089,37 @@ test('enlarged phone text keeps filters separate and shift actions on screen', a
   const menu = await page.getByRole('button', { name: 'Toggle menu' }).boundingBox();
   expect(brand.x + brand.width).toBeLessThanOrEqual(menu.x);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('Back closes the signup and details dialogs instead of leaving the shift list', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/auth/login');
+  await page.goto('/#/volunteer');
+  const dialog = page.getByRole('dialog', { name: `Sign up for ${role.name}` });
+  const signUp = page.getByRole('button', { name: 'Sign Up', exact: true });
+
+  await signUp.click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/volunteer$/);
+
+  // Typed details get the same question as closing the dialog any other way.
+  await signUp.click();
+  await dialog.getByLabel('First Name').fill('Test');
+  await page.goBack();
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(dialog.getByLabel('First Name')).toHaveValue('Test');
+  await page.goBack();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Closing a dialog leaves nothing extra in the history.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/auth\/login$/);
 });

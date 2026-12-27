@@ -575,3 +575,17 @@ test('a waiver check from the shift list doesn’t pull someone off the page the
   await page.waitForTimeout(300); // Give a late redirect the chance to happen.
   await expect(page).toHaveURL(/#\/my-signups$/);
 });
+
+test('an event’s own shift list drops shifts as they end, and says when all are over', async ({ page, backend }) => {
+  handleClubEvent(backend, 'live');
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  // 11:00 AM Pacific on race day: the first shift ended at 10:00.
+  await page.clock.setFixedTime(new Date('2027-06-05T18:00:00Z'));
+  await openAs(page, clubHost);
+  await expect(page.getByRole('heading', { name: 'Finish judge' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start marshal' })).toHaveCount(0);
+  await page.clock.setFixedTime(new Date('2027-06-06T18:00:00Z'));
+  await page.reload();
+  await expect(page.getByText('All the shifts are over.')).toBeVisible();
+});

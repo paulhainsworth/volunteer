@@ -6,7 +6,7 @@
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { roles } from '../../lib/stores/roles';
@@ -34,6 +34,7 @@
     formatEstimateDuration,
     formatRoleScheduleDate,
     getRoleScheduleSortTime,
+    hasShiftEnded,
     isRoleScheduleInPast
   } from '../../lib/utils/timeDisplay';
   import { supabase } from '../../lib/supabaseClient';
@@ -208,8 +209,9 @@
       } else if (signupId) {
         const r = rolesData.find((x) => x.id === signupId);
         if (r) {
-          if ($auth.user) {
+          if ($auth.user || hasShiftEnded(r)) {
             // Signed-in volunteers use the signup page, which asks for anything their profile lacks.
+            // It also says when a shift from an old link is over.
             push(`/signup/${signupId}`);
             return;
           }
@@ -454,7 +456,8 @@
 
   $: isProspectiveVolunteer = !$auth.user;
 
-  $: filteredRoles = $roles
+  $: upcomingRoles = $roles.filter((role) => !hasShiftEnded(role));
+  $: filteredRoles = upcomingRoles
     .filter(role => {
       // Search filter
       const query = searchQuery.trim().toLowerCase();
@@ -680,6 +683,7 @@
         return;
       }
 
+      backEntry = '';
       closePiiModal();
       push(`/signup/${signupRoleId}`);
     } catch (err) {
@@ -763,7 +767,35 @@
     if (!showPiiModal) restoreFocus();
   }
 
+  // Back closes an open dialog instead of leaving the list. The dialog gets its own history entry;
+  // backEntry is that entry's address, or empty when there is none.
+  let backEntry = '';
+  $: dialogOpen = showPiiModal || Boolean(selectedRole);
+  $: syncBackEntry(dialogOpen);
+
+  function syncBackEntry(open) {
+    if (open && !backEntry) {
+      window.history.pushState(window.history.state, '');
+      backEntry = window.location.href;
+    } else if (!open && backEntry) {
+      const stillHere = backEntry === window.location.href;
+      backEntry = '';
+      if (stillHere) window.history.back();
+    }
+  }
+
+  async function onPopstate() {
+    // Following a link also fires popstate, but at another address.
+    if (!backEntry || window.location.href !== backEntry) return;
+    backEntry = '';
+    if (showPiiModal) await dismissPiiModal();
+    else closeModal();
+    await tick();
+    if (onThisPage) syncBackEntry(dialogOpen);
+  }
 </script>
+
+<svelte:window on:popstate={onPopstate} />
 
 <div class="browse-roles">
   <div class="header" class:embedded>
@@ -872,6 +904,10 @@
     <div class="error" role="alert">
       <p>{error}</p>
       <button type="button" class="btn btn-secondary" on:click={loadShiftList}>Try again</button>
+    </div>
+  {:else if upcomingRoles.length === 0}
+    <div class="empty">
+      <p>No shifts are open right now. Check back when the next race’s shifts are posted.</p>
     </div>
   {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
     <div class="empty">
@@ -993,6 +1029,7 @@
   {@const duration = calculateDuration(selectedRole.start_time, selectedRole.end_time)}
   {@const estimateLabel = cardEstimateLabel(selectedRole)}
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
+  {@const isOver = hasShiftEnded(selectedRole)}
   {@const domainMeta = getDomainMeta(selectedRole, publicLeaders)}
   {@const timeDisplay = formatTimeRange(selectedRole) + (!estimateLabel && duration != null ? ` (${duration}h)` : '')}
   
@@ -1108,9 +1145,9 @@
         <button
           class="btn btn-primary btn-large"
           on:click={() => handleSignup(selectedRole)}
-          disabled={isFull}
+          disabled={isFull || isOver}
         >
-          {isFull ? 'This shift is full' : 'Sign up for this shift'}
+          {isOver ? 'This shift is over' : isFull ? 'This shift is full' : 'Sign up for this shift'}
         </button>
         
         <button
@@ -1158,9 +1195,6 @@
       <div class="modal-body">
         <SignupSteps />
         <ReturningVolunteerLink roleId={piiRole.id} hasEdits={hasPiiEdits} submitting={piiSubmitting} />
-        {#if piiError}
-          <div class="alert alert-error">{piiError}</div>
-        {/if}
         <div class="form-row">
           <div class="form-group">
             <label for="pii-first">First Name *</label>
@@ -1199,6 +1233,9 @@
           </select>
         </div>
 
+        {#if piiError}
+          <div class="alert alert-error" role="alert">{piiError}</div>
+        {/if}
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" on:click={dismissPiiModal} disabled={piiSubmitting}>Cancel</button>

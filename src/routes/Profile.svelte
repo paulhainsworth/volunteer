@@ -1,15 +1,22 @@
 <script>
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { auth } from '../lib/stores/auth';
   import { affiliations } from '../lib/stores/affiliations';
   import { supabase } from '../lib/supabaseClient';
   import { readOwnProfile } from '../lib/profileAccess';
+  import { isRoleScheduleInPast } from '../lib/utils/timeDisplay';
   import { push } from 'svelte-spa-router';
 
   let loading = true;
   let saving = false;
+  let loadError = '';
   let error = '';
+  /** The field the error is about, or empty when it is about saving. */
+  let errorField = '';
   let success = '';
+  let resultEl;
+  /** Whether the saved profile has an emergency contact. */
+  let hadContact = false;
   let active = true;
 
   onDestroy(() => { active = false; });
@@ -32,7 +39,12 @@
       push('/auth/login');
       return;
     }
+    await loadProfile();
+  });
 
+  async function loadProfile() {
+    loading = true;
+    loadError = '';
     try {
       await affiliations.fetchAffiliations();
 
@@ -51,19 +63,61 @@
         emergency_contact_phone: data.emergency_contact_phone || '',
         emergency_contact_relationship: data.emergency_contact_relationship || ''
       };
+      hadContact = Boolean(data.emergency_contact_name?.trim() || data.emergency_contact_phone?.trim());
     } catch (err) {
-      error = err.message;
+      // Without the saved details, a blank form could overwrite them.
+      console.error('Profile did not load:', err);
+      loadError = 'Your profile couldn’t be loaded. Check your connection and try again.';
     } finally {
       loading = false;
     }
-  });
+  }
+
+  async function holdsUpcomingShift() {
+    const { data, error: signupsError } = await supabase
+      .from('signups')
+      .select('id, role:volunteer_roles!role_id(event_date, completion_month)')
+      .eq('volunteer_id', $auth.user.id)
+      .eq('status', 'confirmed');
+    if (signupsError) throw signupsError;
+    return data.some((signup) => signup.role && !isRoleScheduleInPast(signup.role));
+  }
+
+  /** The first field to fix and why, or null when the details can be saved. */
+  async function firstIssue() {
+    if (!formData.first_name) return ['first_name', 'Enter your first name.'];
+    if (!formData.last_name) return ['last_name', 'Enter your last name.'];
+    const { emergency_contact_name: contactName, emergency_contact_phone: contactPhone } = formData;
+    if (contactPhone && !contactName) return ['emergency_contact_name', 'Enter your emergency contact’s name.'];
+    if (contactName && !contactPhone) return ['emergency_contact_phone', 'Enter your emergency contact’s phone number.'];
+    if (!contactName && hadContact && await holdsUpcomingShift()) {
+      return ['emergency_contact_name', 'You have an upcoming shift, so organizers need an emergency contact for you.'];
+    }
+    return null;
+  }
 
   async function handleSave() {
+    if (saving) return;
+    await saveProfile();
+    await tick();
+    if (errorField) document.getElementById(errorField)?.focus();
+    else resultEl?.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function saveProfile() {
     error = '';
+    errorField = '';
     success = '';
     saving = true;
+    formData = Object.fromEntries(Object.entries(formData).map(([key, value]) => [key, value?.trim?.() ?? value]));
 
     try {
+      const issue = await firstIssue();
+      if (issue) {
+        [errorField, error] = issue;
+        return;
+      }
+
       // Update profile
       const { error: updateError } = await supabase
         .from('profiles')
@@ -79,6 +133,7 @@
         .eq('id', $auth.user.id);
 
       if (updateError) throw updateError;
+      hadContact = Boolean(formData.emergency_contact_name);
 
       // Update email if changed (requires Supabase auth update)
       if (formData.email !== $auth.user.email) {
@@ -114,20 +169,11 @@
       <p>Update your personal information</p>
     </div>
 
-    {#if error}
-      <div class="alert alert-error">
-        {error}
-      </div>
-    {/if}
-
-    {#if success}
-      <div class="alert alert-success">
-        {success}
-      </div>
-    {/if}
-
     {#if loading}
       <div class="loading">Loading your profile...</div>
+    {:else if loadError}
+      <div class="alert alert-error" role="alert">{loadError}</div>
+      <button type="button" class="btn btn-secondary" on:click={loadProfile}>Try again</button>
     {:else}
       <form on:submit|preventDefault={handleSave}>
         <div class="form-section">
@@ -143,7 +189,10 @@
                 required
                 placeholder="John"
                 disabled={saving}
+                aria-invalid={errorField === 'first_name'}
+                aria-describedby={errorField === 'first_name' ? 'first_name-error' : undefined}
               />
+              {#if errorField === 'first_name'}<p id="first_name-error" class="field-error" role="alert">{error}</p>{/if}
             </div>
 
             <div class="form-group">
@@ -155,7 +204,10 @@
                 required
                 placeholder="Doe"
                 disabled={saving}
+                aria-invalid={errorField === 'last_name'}
+                aria-describedby={errorField === 'last_name' ? 'last_name-error' : undefined}
               />
+              {#if errorField === 'last_name'}<p id="last_name-error" class="field-error" role="alert">{error}</p>{/if}
             </div>
           </div>
 
@@ -227,7 +279,10 @@
               bind:value={formData.emergency_contact_name}
               placeholder="Jane Doe"
               disabled={saving}
+              aria-invalid={errorField === 'emergency_contact_name'}
+              aria-describedby={errorField === 'emergency_contact_name' ? 'emergency_contact_name-error' : undefined}
             />
+            {#if errorField === 'emergency_contact_name'}<p id="emergency_contact_name-error" class="field-error" role="alert">{error}</p>{/if}
           </div>
 
           <div class="form-row">
@@ -239,7 +294,10 @@
                 bind:value={formData.emergency_contact_phone}
                 placeholder="(555) 987-6543"
                 disabled={saving}
+                aria-invalid={errorField === 'emergency_contact_phone'}
+                aria-describedby={errorField === 'emergency_contact_phone' ? 'emergency_contact_phone-error' : undefined}
               />
+              {#if errorField === 'emergency_contact_phone'}<p id="emergency_contact_phone-error" class="field-error" role="alert">{error}</p>{/if}
             </div>
 
             <div class="form-group">
@@ -260,6 +318,11 @@
               </select>
             </div>
           </div>
+        </div>
+
+        <div bind:this={resultEl}>
+          {#if error && !errorField}<div class="alert alert-error" role="alert">{error}</div>{/if}
+          {#if success}<div class="alert alert-success" role="status">{success}</div>{/if}
         </div>
 
         <div class="form-actions">
@@ -441,6 +504,12 @@
   .role-badge.volunteer {
     background: var(--bg-tertiary);
     color: var(--text-muted);
+  }
+
+  .field-error {
+    margin: 0.35rem 0 0;
+    color: var(--danger-text);
+    font-size: 0.9rem;
   }
 
   .form-actions {

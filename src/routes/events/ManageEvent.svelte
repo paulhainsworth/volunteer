@@ -162,6 +162,7 @@
   }
 
   const countOf = (rows) => rows?.[0]?.count ?? 0;
+  const counted = (rows, word) => `${countOf(rows)} ${word}${countOf(rows) === 1 ? '' : 's'}`;
 </script>
 
 <div class="manage-event">
@@ -180,7 +181,7 @@
       <span class="status" class:live={event.status === 'live' && !over}>{over ? 'Finished' : event.status === 'live' ? 'Signups open' : 'Not open yet'}</span>
     </div>
     {#if isOmnium}
-      <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams</p>
+      <p class="muted">{counted(event.volunteer_roles, 'shift')} · {counted(event.volunteer_leader_domains, 'team')}</p>
       <section class="card" aria-labelledby="waiver-heading">
         <h2 id="waiver-heading">Volunteer waiver</h2>
         <p>Berkeley Omnium’s waiver is managed separately and isn’t changed here.</p>

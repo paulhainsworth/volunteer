@@ -80,12 +80,20 @@ for (const path of ['signed-in', 'waiver']) {
     const name = page.getByLabel(/parent\/guardian full name/i);
     const email = page.getByLabel(/parent\/guardian email/i);
     const signature = page.getByLabel(/parent\/guardian digital signature/i);
+    // The signup form says what is missing. The waiver page keeps its button off with a hint.
+    const refused = async (message) => {
+      if (path !== 'signed-in') return expect(submit).toBeDisabled();
+      await submit.click();
+      if (message) await expect(page.getByRole('alert')).toHaveText(message);
+    };
     await name.fill('   ');
-    await expect(submit).toBeDisabled();
+    await refused();
     await name.fill(guardian.parent_guardian_name);
-    await expect(submit).toBeDisabled();
+    await refused();
+    await expect(name).toHaveValue(guardian.parent_guardian_name);
     await email.fill(guardian.parent_guardian_email);
-    await expect(submit).toBeDisabled();
+    await signature.fill('   ');
+    await refused('Parent/guardian must sign (enter their full name) for volunteers under 18');
     await signature.fill(guardian.parent_signature_name);
     await expect(submit).toBeEnabled();
     await expect(page.getByLabel(/parent\/guardian phone/i)).toHaveValue('');
@@ -100,7 +108,9 @@ test('MG-01 clearing the minor toggle removes guardian data from adult consent',
   await fillGuardian(page);
   await under18(page).uncheck();
   await page.getByLabel(/Digital Signature/).fill(' ');
-  await expect(submit).toBeDisabled();
+  await submit.click();
+  await expect(page.getByRole('alert')).toHaveText('Please enter your full name as your digital signature');
+  expect(backend.calls('POST', signup)).toBe(0);
   await page.getByLabel(/Digital Signature/).fill('Test Volunteer');
   backend.handle('POST', signup, (request) => {
     expect(request.postDataJSON().p_consent).toMatchObject({
@@ -187,7 +197,8 @@ for (const path of ['guest', 'browse']) {
       await under18(page).check();
       await page.getByRole('checkbox', { name: /I have read/i }).check();
       const confirm = page.getByRole('button', { name: 'Confirm Signup' });
-      await expect(confirm).toBeDisabled();
+      await confirm.click();
+      await expect(page.getByLabel(/parent\/guardian full name/i)).toBeFocused();
       expect(backend.calls('POST', signup)).toBe(0);
       await fillGuardian(page);
       await confirm.click();

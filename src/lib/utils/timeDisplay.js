@@ -211,7 +211,7 @@ export function formatTimeRange(role) {
   return `${formatTime(s)} – ${formatTime(e)}`;
 }
 
-/** Duration in hours, or null if flexible. */
+/** Duration in hours to two decimals, or null if flexible. A shift that ends before it starts runs past midnight. */
 export function calculateDuration(startTime, endTime) {
   if (!startTime || !endTime) return null;
   const start = normalizeTime(startTime);
@@ -220,7 +220,8 @@ export function calculateDuration(startTime, endTime) {
   const s = timeToMinutes(start);
   const e = timeToMinutes(end);
   if (s == null || e == null) return Number.NaN;
-  return (e - s) / 60;
+  if (s === e) return null;
+  return Math.round(((e - s + 1440) % 1440) / 60 * 100) / 100;
 }
 
 /** Minutes after midnight for "HH:MM" or "HH:MM:SS", or null when the value is not a time. */

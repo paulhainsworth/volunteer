@@ -105,6 +105,7 @@
   }
 
   const countOf = (rows) => rows?.[0]?.count ?? 0;
+  const counted = (rows, word) => `${countOf(rows)} ${word}${countOf(rows) === 1 ? '' : 's'}`;
   const canCopyInto = (event) =>
     event.id !== BERKELEY_OMNIUM_EVENT_ID && event.status === 'draft'
     && countOf(event.volunteer_roles) === 0 && countOf(event.volunteer_leader_domains) === 0;
@@ -215,7 +216,7 @@
             <span class="status" class:live={event.status === 'live'}>{event.status === 'live' ? 'Live' : 'Draft'}</span>
           </div>
           <p class="slug">Short name: <code>{event.slug}</code> · <a href={`#/events/${event.id}`}>Manage<span class="visually-hidden"> {event.name}</span></a></p>
-          <p class="muted">{countOf(event.volunteer_roles)} shifts · {countOf(event.volunteer_leader_domains)} teams{#if event.domain}{' · '}{event.domain} ({event.domain_status === 'connected' ? 'connected' : 'waiting for DNS'}){/if}</p>
+          <p class="muted">{counted(event.volunteer_roles, 'shift')} · {counted(event.volunteer_leader_domains, 'team')}{#if event.domain}{' · '}{event.domain} ({event.domain_status === 'connected' ? 'connected' : 'waiting for DNS'}){/if}</p>
           {#if canCopyInto(event)}
             <button type="button" class="btn" disabled={copyingEventId === event.id} on:click={() => copyIntoEvent(event)}>
               {copyingEventId === event.id ? 'Copying…' : 'Copy Berkeley Omnium’s shifts and teams'}

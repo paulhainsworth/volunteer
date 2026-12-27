@@ -266,3 +266,52 @@ test('the public board page shows directors and expands a biography', async ({ p
   await collapse.click();
   await expect(collapse).toHaveCount(0);
 });
+
+test('the profile keeps required details, says why beside Save, and never saves over details it could not load', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page).toHaveURL(/#\/my-signups$/);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  const saved = [];
+  backend.handle('PATCH', '/rest/v1/profiles', (request) => {
+    saved.push(request.postDataJSON());
+    return { body: {} };
+  });
+  await page.goto('/#/profile');
+  const save = page.getByRole('button', { name: 'Save Changes' });
+  const first = page.getByLabel('First Name *');
+  await first.fill('   ');
+  await save.click();
+  await expect(page.getByRole('alert')).toHaveText('Enter your first name.');
+  await expect(first).toBeFocused();
+  await expect(page.getByRole('alert')).toBeInViewport();
+  await first.fill('  Robin ');
+
+  const contact = page.getByLabel('Emergency Contact Name');
+  const phone = page.getByLabel('Emergency Contact Phone');
+  await phone.fill('');
+  await save.click();
+  await expect(page.getByRole('alert')).toHaveText('Enter your emergency contact’s phone number.');
+  await contact.fill('');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('You have an upcoming shift');
+  expect(saved).toEqual([]);
+
+  // Someone with no upcoming shift can take their contact's details out.
+  backend.reply('GET', '/rest/v1/signups', []);
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Profile updated successfully!' })).toBeInViewport();
+  expect(saved).toEqual([expect.objectContaining({ first_name: 'Robin', emergency_contact_name: '', emergency_contact_phone: '' })]);
+
+  await page.goto('/#/volunteer');
+  await expect(save).toHaveCount(0);
+  backend.reply('POST', ownProfile, { message: 'raw database text' }, 400);
+  await page.goto('/#/profile');
+  await expect(page.getByRole('alert')).toContainText('Your profile couldn’t be loaded.');
+  await expect(save).toHaveCount(0);
+  backend.reply('POST', ownProfile, profile);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(first).toHaveValue(profile.first_name);
+});
