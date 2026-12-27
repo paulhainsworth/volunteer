@@ -1110,6 +1110,9 @@ test('Back closes the signup and details dialogs instead of leaving the shift li
   await signUp.click();
   await dialog.getByLabel('First Name').fill('Test');
   await page.goBack();
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toBeVisible();
+  // Pressing Back again while it asks doesn't leave the page and lose the form.
+  await page.goBack();
   await page.getByRole('button', { name: 'Keep editing' }).click();
   await expect(dialog.getByLabel('First Name')).toHaveValue('Test');
   await page.goBack();
@@ -1119,6 +1122,16 @@ test('Back closes the signup and details dialogs instead of leaving the shift li
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Back from the signup form opened over the details returns to the details.
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign up for this shift' }).click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: role.name })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/volunteer$/);
   // Closing a dialog leaves nothing extra in the history.
   await page.goBack();
   await expect(page).toHaveURL(/#\/auth\/login$/);
