@@ -1,6 +1,6 @@
 <script>
   import { escapeHtml } from '../../lib/utils/escapeHtml';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { auth } from '../../lib/stores/auth';
   import { roles } from '../../lib/stores/roles';
   import { activeRosterYear, volunteers } from '../../lib/stores/volunteers';
@@ -10,11 +10,13 @@
   import { supabase } from '../../lib/supabaseClient';
   import { eventNameFor, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { confirmAction } from '../../lib/stores/notifications';
+  import { fillFields, isPersonal, messageProblem, shiftValues } from '../../lib/mergeFields';
   import { push } from 'svelte-spa-router';
   import { friendlyEmailDigestSettingsError } from '../../lib/utils/emailDigestSettingsError';
   import { formatRoleScheduleDate, getRoleScheduleGroupKey } from '../../lib/utils/timeDisplay';
 
   let loading = true;
+  let loadError = '';
   let error = '';
   let success = '';
   /** Automated email switches stored in email_digest_settings; a missing value means on. */
@@ -34,6 +36,9 @@
   let sending = false;
   let currentWaiverVersion = null;
   let bccAttempt;
+  /** Who already got the personal message on screen, so sending it again reaches only the rest. */
+  let personalAttempt = { draft: '', sent: new Set() };
+  let resultEl;
   const SEND_DELAY_MS = 300;
   // Leave one address for the hub in the visible To field.
   const BCC_BATCH_SIZE = 49;
@@ -76,7 +81,7 @@ Berkeley Omnium Volunteer Team`;
       const waiverSettings = await waiverStore.fetchCurrentWaiver();
       currentWaiverVersion = waiverSettings?.version ?? 1;
     } catch (err) {
-      error = err.message;
+      loadError = err.message;
     } finally {
       loading = false;
     }
@@ -278,7 +283,7 @@ Berkeley Omnium Volunteer Team`;
     `;
   }
 
-  async function sendBccMessages(recipientsToSend) {
+  async function sendBccMessages(recipientsToSend, subject, body) {
     const successes = [];
     const failureRecords = [];
     const addresses = recipientsToSend.map(({ email }) => email.trim().toLowerCase());
@@ -310,7 +315,7 @@ Berkeley Omnium Volunteer Team`;
     return { successes, failureRecords };
   }
 
-  async function sendIndividualMessages(recipientsToSend) {
+  async function sendIndividualMessages(recipientsToSend, subject, body) {
     const successes = [];
     const failureRecords = [];
     const needsMagicLink = body.includes('{magic_link}') || body.includes('{magic_link_word}');
@@ -318,15 +323,15 @@ Berkeley Omnium Volunteer Team`;
     for (let i = 0; i < recipientsToSend.length; i++) {
       const volunteer = recipientsToSend[i];
       const name = [volunteer.first_name, volunteer.last_name].filter(Boolean).join(' ').trim() || 'there';
-      let textBody = body.replace(/\{volunteer_name\}/g, name);
+      const values = { volunteer_name: name };
       let actionLinkForAnchor = null;
 
       if (needsMagicLink) {
         try {
           const actionLink = await resolveMagicLinkForEmail(volunteer.email);
           actionLinkForAnchor = actionLink;
-          textBody = textBody.replace(/\{magic_link\}/g, actionLink);
-          textBody = textBody.replace(/\{magic_link_word\}/g, MAGIC_LINK_ANCHOR_TOKEN);
+          values.magic_link = actionLink;
+          values.magic_link_word = MAGIC_LINK_ANCHOR_TOKEN;
         } catch (mlErr) {
           const row = {
             profileId: volunteer.id,
@@ -342,14 +347,16 @@ Berkeley Omnium Volunteer Team`;
       }
 
       try {
-        let bodyHtml = formatEmailBodyHtml(textBody);
+        let bodyHtml = formatEmailBodyHtml(fillFields(body, values));
         if (actionLinkForAnchor && bodyHtml.includes(MAGIC_LINK_ANCHOR_TOKEN)) {
           const href = escapeHtml(actionLinkForAnchor);
           bodyHtml = bodyHtml.split(MAGIC_LINK_ANCHOR_TOKEN).join(
             `<a href="${href}" target="_blank" rel="noopener noreferrer">link</a>`
           );
         }
-        await sendEmailWithRetry({ to: volunteer.email, subject, html: renderEmail(subject, bodyHtml) }, volunteer.email);
+        const personalSubject = fillFields(subject, values);
+        await sendEmailWithRetry({ to: volunteer.email, subject: personalSubject, html: renderEmail(personalSubject, bodyHtml) }, volunteer.email);
+        personalAttempt.sent.add(volunteer.id);
         successes.push(volunteer.email);
       } catch (sendError) {
         const row = {
@@ -370,8 +377,18 @@ Berkeley Omnium Volunteer Team`;
     return { successes, failureRecords };
   }
 
+  async function showResult() {
+    await tick();
+    resultEl?.scrollIntoView({ block: 'nearest' });
+  }
+
   async function handleSend() {
     if (sending) return;
+    await sendMessage();
+    if (error || success) await showResult();
+  }
+
+  async function sendMessage() {
     error = '';
     success = '';
     sendFailureRows = [];
@@ -381,18 +398,35 @@ Berkeley Omnium Volunteer Team`;
       return;
     }
 
-    const recipientsToSend = deliveryRecipients;
+    const problem = messageProblem(subject, body, selectedShift);
+    if (problem) {
+      error = problem;
+      return;
+    }
+
     const sendAsGroup = useBcc;
+    const [subjectToSend, bodyToSend] = [filledSubject, filledBody];
+    let recipientsToSend = deliveryRecipients;
     const recipientRosterYear = $activeRosterYear;
     if (recipientsToSend.length === 0) {
       error = 'No recipients selected.';
       return;
     }
+    if (!sendAsGroup) {
+      const draft = JSON.stringify([subjectToSend, bodyToSend]);
+      if (personalAttempt.draft !== draft) personalAttempt = { draft, sent: new Set() };
+      recipientsToSend = recipientsToSend.filter(({ id }) => !personalAttempt.sent.has(id));
+      if (!recipientsToSend.length) {
+        error = 'Everyone selected already got this message.';
+        return;
+      }
+    }
+    const alreadySent = deliveryRecipients.length - recipientsToSend.length;
 
     const people = `${recipientsToSend.length} ${recipientsToSend.length === 1 ? 'person' : 'people'}`;
     const confirmed = await confirmAction({
       title: `Send this email to ${people}?`,
-      message: `Subject: “${subject.trim()}”. You can’t unsend it.`,
+      message: `Subject: “${subjectToSend.trim()}”. ${alreadySent ? `${alreadySent} already got it and won’t get it again. ` : ''}You can’t unsend it.`,
       confirmLabel: `Send to ${people}`,
       cancelLabel: 'Keep editing',
       destructive: false,
@@ -417,20 +451,15 @@ Berkeley Omnium Volunteer Team`;
       }
 
       const { successes, failureRecords } = sendAsGroup
-        ? await sendBccMessages(recipientsToSend)
-        : await sendIndividualMessages(recipientsToSend);
+        ? await sendBccMessages(recipientsToSend, subjectToSend, bodyToSend)
+        : await sendIndividualMessages(recipientsToSend, subjectToSend, bodyToSend);
 
       const total = recipientsToSend.length;
       const failCount = failureRecords.length;
 
       if (failCount > 0) {
         sendFailureRows = failureRecords;
-        if (successes.length > 0) {
-          success = `Sent ${successes.length} of ${total}. ${failCount} failed — see diagnostics below.`;
-        }
-        error = sendAsGroup
-          ? `Couldn’t send to ${failCount} of ${total} recipients. You can retry this draft.`
-          : `Failed for ${failCount} of ${total} recipient${total === 1 ? '' : 's'}. Details below (profile email vs Auth).`;
+        error = `Couldn’t send to ${failCount} of ${total} ${total === 1 ? 'recipient' : 'recipients'}. Send the same message again to reach only the ones who missed it.`;
         console.error('[Communications] batch summary', {
           failed: failCount,
           succeeded: successes.length,
@@ -442,6 +471,7 @@ Berkeley Omnium Volunteer Team`;
       success = `Email sent to ${successes.length} recipient${successes.length === 1 ? '' : 's'}.`;
       sendFailureRows = [];
       bccAttempt = undefined;
+      personalAttempt = { draft: '', sent: new Set() };
 
       subject = '';
       body = '';
@@ -482,7 +512,10 @@ Berkeley Omnium Volunteer Team`;
     }
     return [];
   })();
-  $: useBcc = recipients.length > 1 && !/\{\w+\}/.test(`${body}\n${subject}`);
+  $: selectedShift = recipientType === 'role' ? $roles.find((role) => role.id === selectedRoleId) : undefined;
+  $: filledSubject = fillFields(subject, shiftValues(selectedShift));
+  $: filledBody = fillFields(body, shiftValues(selectedShift));
+  $: useBcc = recipients.length > 1 && !isPersonal(`${body}\n${subject}`);
   $: deliveryRecipients = useBcc
     ? [...new Map(recipients.map((recipient) => [recipient.email.trim().toLowerCase(), recipient])).values()]
     : recipients;
@@ -505,40 +538,8 @@ Berkeley Omnium Volunteer Team`;
     <p>Send emails to volunteers or <a class="website-messages-link" href="#/admin/communications/website-messages">edit website messages</a>.</p>
   </div>
 
-  {#if error}
-    <div class="alert alert-error">{error}</div>
-  {/if}
-
-  {#if sendFailureRows.length > 0}
-    <div class="send-diagnostics" role="region" aria-label="Send failure diagnostics">
-      <h2 class="diagnostics-title">Failure details (for debugging)</h2>
-      <p class="diagnostics-intro">
-        Each row is one recipient. Compare <strong>profile email</strong> to <strong>Authentication → Users</strong> for the same person. The edge function logs the same request under
-        <code>send-magic-link</code>.
-      </p>
-      <ul class="diagnostics-list">
-        {#each sendFailureRows as row}
-          <li>
-            <span class="diag-step">{row.step}</span>
-            <br />
-            <strong>Profile email:</strong> <code>{row.profileEmail}</code>
-            <br />
-            <strong>Profile id:</strong> <code>{row.profileId}</code>
-            <br />
-            <span class="diag-detail">{row.detail}</span>
-          </li>
-        {/each}
-      </ul>
-      <div class="diagnostics-actions">
-        <button type="button" class="btn btn-secondary btn-sm" on:click={copySendDiagnostics}>
-          Copy diagnostics (JSON)
-        </button>
-      </div>
-    </div>
-  {/if}
-
-  {#if success}
-    <div class="alert alert-success">{success}</div>
+  {#if loadError}
+    <div class="alert alert-error" role="alert">{loadError}</div>
   {/if}
 
   {#if adminSummarySettingError}
@@ -616,7 +617,7 @@ Berkeley Omnium Volunteer Team`;
               <option value="">Select a shift...</option>
               {#each $roles as role}
                 <option value={role.id}>
-                  {role.name} - {formatRoleScheduleDate(role, 'short')} ({role.positions_filled} volunteers)
+                  {role.name} - {formatRoleScheduleDate(role, 'short')} ({role.positions_filled} {role.positions_filled === 1 ? 'volunteer' : 'volunteers'})
                 </option>
               {/each}
             </select>
@@ -687,16 +688,16 @@ Berkeley Omnium Volunteer Team`;
           <button type="button" class="btn-merge" on:click={() => insertMergeField('volunteer_name')}>
             Name
           </button>
-          <button type="button" class="btn-merge" on:click={() => insertMergeField('role_name')}>
+          <button type="button" class="btn-merge" disabled={!selectedShift} on:click={() => insertMergeField('role_name')}>
             Shift
           </button>
-          <button type="button" class="btn-merge" on:click={() => insertMergeField('date')}>
+          <button type="button" class="btn-merge" disabled={!selectedShift} on:click={() => insertMergeField('date')}>
             Date
           </button>
-          <button type="button" class="btn-merge" on:click={() => insertMergeField('time')}>
+          <button type="button" class="btn-merge" disabled={!selectedShift} on:click={() => insertMergeField('time')}>
             Time
           </button>
-          <button type="button" class="btn-merge" on:click={() => insertMergeField('location')}>
+          <button type="button" class="btn-merge" disabled={!selectedShift} on:click={() => insertMergeField('location')}>
             Location
           </button>
           <button type="button" class="btn-merge" on:click={() => insertMergeField('magic_link')}>
@@ -705,6 +706,7 @@ Berkeley Omnium Volunteer Team`;
           <button type="button" class="btn-merge" on:click={() => insertMergeField('magic_link_word')}>
             Sign-in “link”
           </button>
+          {#if !selectedShift}<p class="merge-hint">To insert the shift, date, time or location, choose “Volunteers for specific shift” above.</p>{/if}
         </div>
 
         <div class="form-group">
@@ -724,14 +726,14 @@ Berkeley Omnium Volunteer Team`;
             id="body"
             bind:value={body}
             rows="12"
-            placeholder="Hi [volunteer_name],&#10;&#10;Thank you for signing up to volunteer for [role_name] on [date]...&#10;&#10;Best regards,&#10;The Team"
+            placeholder={'Hi {volunteer_name},\n\nThank you for signing up to volunteer...\n\nBest regards,\nThe Team'}
             disabled={sending}
           ></textarea>
         </div>
 
         {#if recipientCount > 1}
           <p class="delivery-note">
-            {useBcc ? 'Recipients are blind-copied.' : 'Messages with merge fields are sent individually.'}
+            {useBcc ? 'Recipients are blind-copied.' : 'Everyone gets their own email, because it has a name or sign-in link in it.'}
           </p>
         {/if}
 
@@ -744,6 +746,44 @@ Berkeley Omnium Volunteer Team`;
           >
             {sending ? 'Sending...' : `Send Email to ${recipientCount} ${recipientCount === 1 ? 'Recipient' : 'Recipients'}`}
           </button>
+        </div>
+
+        <div class="send-result" bind:this={resultEl}>
+          {#if error}
+            <div class="alert alert-error" role="alert">{error}</div>
+          {/if}
+
+          {#if sendFailureRows.length > 0}
+            <div class="send-diagnostics" role="region" aria-label="Send failure diagnostics">
+              <h2 class="diagnostics-title">Failure details (for debugging)</h2>
+              <p class="diagnostics-intro">
+                Each row is one recipient. Compare <strong>profile email</strong> to <strong>Authentication → Users</strong> for the same person. The edge function logs the same request under
+                <code>send-magic-link</code>.
+              </p>
+              <ul class="diagnostics-list">
+                {#each sendFailureRows as row}
+                  <li>
+                    <span class="diag-step">{row.step}</span>
+                    <br />
+                    <strong>Profile email:</strong> <code>{row.profileEmail}</code>
+                    <br />
+                    <strong>Profile id:</strong> <code>{row.profileId}</code>
+                    <br />
+                    <span class="diag-detail">{row.detail}</span>
+                  </li>
+                {/each}
+              </ul>
+              <div class="diagnostics-actions">
+                <button type="button" class="btn btn-secondary btn-sm" on:click={copySendDiagnostics}>
+                  Copy diagnostics (JSON)
+                </button>
+              </div>
+            </div>
+          {/if}
+
+          {#if success}
+            <div class="alert alert-success" role="status">{success}</div>
+          {/if}
         </div>
       </div>
     </div>
@@ -1005,6 +1045,22 @@ Berkeley Omnium Volunteer Team`;
     border-radius: 6px;
   }
 
+  .merge-hint {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+  }
+
+  .btn-merge:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .send-result {
+    margin-top: 1rem;
+  }
+
   .merge-label {
     font-weight: 600;
     color: var(--text-muted);
@@ -1021,7 +1077,7 @@ Berkeley Omnium Volunteer Team`;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .btn-merge:hover {
+    .btn-merge:hover:not(:disabled) {
       background: var(--primary-button-bg);
       color: white;
       border-color: var(--primary-color);
@@ -1124,6 +1180,7 @@ Berkeley Omnium Volunteer Team`;
     padding: 0.125rem 0.375rem;
     border-radius: 3px;
     font-size: 0.9em;
+    overflow-wrap: anywhere;
   }
 </style>
 
