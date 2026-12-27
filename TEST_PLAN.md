@@ -273,7 +273,7 @@ Apply both signup migrations before deploying the updated Edge Functions and fro
 
 ## Communications BCC
 
-Run `npx --no-install playwright test tests/roles/admin.spec.js --grep 'BCC batches|admin email completes|waiver reminders only'`. Shared messages go out in batches of up to 49 BCC recipients. Retrying an unchanged draft skips successful batches. Personalized reminders still use one recipient and sign-in link per message.
+Run `npx --no-install playwright test tests/roles/admin.spec.js --grep 'BCC batches|admin email completes|waiver reminders only|fills in the chosen shift'`. Shared messages go out in batches of up to 49 BCC recipients. Retrying an unchanged draft skips successful batches. Personalized messages still use one recipient and sign-in link per message, and a resend skips the people who already got it. Shift details are filled in from the chosen shift, and a code that can't be filled in stops the send.
 
 Run `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_API_KEY,SEND_EMAIL_STAFF_ONLY tests/edge/relay-authorization.test.ts`. The relay requires an administrator for group messages and sends only the hub address in To. It rejects caller-supplied To or CC fields and oversized lists, and passes the retry key to the provider.
 

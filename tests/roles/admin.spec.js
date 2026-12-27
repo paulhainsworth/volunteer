@@ -737,6 +737,78 @@ test('Communications sends a group announcement in BCC batches and safely retrie
   expect(outgoing.slice(2)).toEqual([outgoing[1]]);
 });
 
+test('Communications fills in the chosen shift, refuses codes it can’t fill, and a resend reaches only who missed it', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'admin');
+  mockAdminReads(backend);
+  const shift = { ...role, name: 'Corner {marshal}', location: 'Bear Creek Road', signups: [] };
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [shift, { ...role, id: '00000000-0000-4000-8000-0000000000aa', name: 'No place', location: null, signups: [] }] }));
+  backend.reply('GET', '/rest/v1/profiles', [['ann', 'Ann $& One'], ['bo', 'Bo Two']].map(([id, first_name]) => ({
+    ...profile, id, first_name, last_name: '', email: `${id}@example.invalid`, waivers: [],
+    signups: [{ id: `signup-${id}`, status: 'confirmed', role: shift }],
+  })));
+  backend.reply('GET', '/rest/v1/email_digest_settings', []);
+  backend.reply('POST', '/auth/v1/token', fixtureSession());
+  const outgoing = [];
+  let failing = 'bo@example.invalid';
+  backend.handle('POST', '/functions/v1/send-email', (request) => {
+    const message = request.postDataJSON();
+    outgoing.push(message);
+    return message.to && message.to === failing ? { status: 502, body: { error: 'Fixture delivery failed' } } : { body: { success: true } };
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/#/admin/communications');
+  const message = page.getByLabel('Message', { exact: true });
+  const send = page.getByRole('button', { name: 'Send Email to 2 Recipients' });
+  const confirm = page.getByRole('dialog').getByRole('button', { name: /^Send to/ });
+
+  // Shift details need one shift; a code nothing can fill never goes out.
+  await expect(page.getByRole('button', { name: 'Location', exact: true })).toBeDisabled();
+  await page.getByLabel('Subject').fill('Hi {volunteer_name}');
+  await message.fill('See you at {role_name}');
+  await send.click();
+  await expect(page.getByRole('alert')).toContainText('To use {role_name}, choose “Volunteers for specific shift”');
+  await expect(page.getByRole('alert')).toBeInViewport();
+  await message.fill('Hello {first_name}');
+  await send.click();
+  await expect(page.getByRole('alert')).toContainText('{first_name} isn’t a code we can fill in.');
+  expect(outgoing).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.getByLabel('Volunteers for specific shift').check();
+  const shifts = page.locator('.select-input');
+  await shifts.selectOption({ index: 1 });
+  await message.fill('');
+  for (const name of ['Name', 'Shift', 'Date', 'Time', 'Location']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(message).toBeFocused();
+    await page.keyboard.type(' / ');
+  }
+  await send.click();
+  await confirm.click();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t send to 1 of 2 recipients.');
+  await expect(page.getByRole('alert')).toBeInViewport();
+  expect(outgoing.map(({ to, subject }) => [to, subject])).toEqual([['ann@example.invalid', 'Hi Ann $& One'], ['bo@example.invalid', 'Hi Bo Two']]);
+  expect(outgoing[1].html).toContain('Bo Two / Corner {marshal} / Saturday, April 18, 2099 / 8:00 AM – 10:00 AM / Bear Creek Road / ');
+
+  failing = '';
+  await send.click();
+  await expect(page.getByRole('dialog')).toContainText('1 already got it and won’t get it again.');
+  await confirm.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Email sent to 1 recipient.' })).toBeInViewport();
+  expect(outgoing.map(({ to }) => to)).toEqual(['ann@example.invalid', 'bo@example.invalid', 'bo@example.invalid']);
+
+  // Only shift details: still one blind-copied email, already filled in.
+  await page.getByLabel('Volunteers for specific shift').check();
+  await shifts.selectOption({ index: 1 });
+  await page.getByLabel('Subject').fill('{role_name}');
+  await message.fill('Meet at {location}');
+  await send.click();
+  await confirm.click();
+  await expect.poll(() => outgoing.length).toBe(4);
+  expect(outgoing[3]).toMatchObject({ subject: 'Corner {marshal}', bcc: ['ann@example.invalid', 'bo@example.invalid'] });
+  expect(outgoing[3].html).toContain('Meet at Bear Creek Road');
+});
+
 test('admin previews a CSV before importing a role and can export the roster', async ({ page, backend }) => {
   let imported;
   await signInFixture(page, backend, 'admin');
