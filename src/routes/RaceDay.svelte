@@ -1,10 +1,10 @@
 <script>
-  import { onDestroy, onMount } from 'svelte';
+  import { flushSync, onDestroy, onMount } from 'svelte';
   import { querystring, replace } from 'svelte-spa-router';
   import { auth } from '../lib/stores/auth';
   import { resolveSiteEvent } from '../lib/siteEvent';
   import { fetchEmergencyContacts } from '../lib/profileAccess';
-  import { defaultDay, fullName, readCheckIns, readDay, readDays, runnableShifts, setCheckIn } from '../lib/raceDay';
+  import { defaultDay, fullName, readCheckIns, readDay, readDays, readEventName, runnableShifts, setCheckIn } from '../lib/raceDay';
   import { formatEventDateInPacific, formatTimeRange, getTodayDateInPacific } from '../lib/utils/timeDisplay';
 
   // One day's volunteers for whoever is running it: tick people off on a phone, or print the same
@@ -17,6 +17,7 @@
   let loading = true;
   let loadError = '';
   let eventId = null;
+  let eventName = '';
   let narrow = null;
   let days = [];
   let day = '';
@@ -26,6 +27,7 @@
 
   let checkIns = {};
   let checkInsError = false;
+  let rosterError = false;
   /** Signup ids being saved. A refresh waits for them, so it can't undo a tick on its way. */
   const saving = new Set();
   /** The latest tap for each signup: here or not. */
@@ -37,24 +39,28 @@
   let search = '';
   let onlyMissing = false;
   let showContacts = false;
-  /** Emergency contacts by profile id, or null until they arrive. */
+  /** Emergency contacts by profile id (null for someone who gave none), or null until they arrive. */
   let contacts = null;
   let contactsError = '';
 
-  $: today = getTodayDateInPacific();
+  /** Read again on each refresh, so a page left open overnight opens check-in for the new day. */
+  let today = getTodayDateInPacific();
   $: open = day !== '' && day <= today;
   $: people = shifts.flatMap((shift) => shift.people);
   $: hereCount = people.filter((person) => checkIns[person.signupId]).length;
-  $: needle = search.trim().toLowerCase();
+  // Paper always gets the whole day, whatever is being searched for on screen.
+  let printing = false;
+  $: needle = printing ? '' : search.trim().toLowerCase();
+  $: missingOnly = onlyMissing && !printing;
   // While hiding people who are here, one just ticked stays until the next refresh, so a slip can be undone.
   let hidden = new Set();
   $: shown = shifts
     .map((shift) => ({
       ...shift,
-      matches: shift.people.filter((person) => !(onlyMissing && hidden.has(person.signupId))
+      matches: shift.people.filter((person) => !(missingOnly && hidden.has(person.signupId))
         && (!needle || shift.name.toLowerCase().includes(needle) || person.name.toLowerCase().includes(needle))),
     }))
-    .filter((shift) => shift.matches.length || (!onlyMissing && (!needle || shift.name.toLowerCase().includes(needle))));
+    .filter((shift) => shift.matches.length || (!missingOnly && (!needle || shift.name.toLowerCase().includes(needle))));
 
   const dayLabel = (value) => formatEventDateInPacific(value, 'long');
   const timeOf = (stamp) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' }).format(new Date(stamp));
@@ -67,6 +73,8 @@
       const site = await resolveSiteEvent();
       eventId = params.get('event') || site.id;
       if (!eventId) throw new Error('No event for this site');
+      if (eventId === site.id) eventName = site.name;
+      else void readEventName(eventId).then((name) => (eventName = name), () => {});
       narrow = await runnableShifts(eventId, $auth.user.id);
       days = await readDays(narrow);
       day = days.includes(params.get('day')) ? params.get('day') : defaultDay(days, getTodayDateInPacific());
@@ -88,6 +96,7 @@
       if (read !== dayRead) return;
       shifts = result;
       checkIns = {};
+      rosterError = false;
       contacts = null;
       await Promise.all([refreshCheckIns(), showContacts ? loadContacts() : null]);
     } catch {
@@ -107,8 +116,25 @@
     loadDay();
   }
 
+  /** Picks up people who signed up or cancelled since, and who else has been ticked off. */
+  async function refresh() {
+    today = getTodayDateInPacific();
+    if (!day || dayLoading || loadError) return;
+    const read = dayRead;
+    try {
+      const latest = await readDay(narrow, day);
+      if (read !== dayRead) return;
+      shifts = latest;
+      rosterError = false;
+      if (showContacts && contacts && profileIds().some((id) => !(id in contacts))) loadContacts();
+    } catch {
+      if (read === dayRead) rosterError = true;
+    }
+    if (read === dayRead) await refreshCheckIns();
+  }
+
   async function refreshCheckIns() {
-    if (!day || day > getTodayDateInPacific()) return;
+    if (!day || day > today) return;
     const read = dayRead;
     const changesBefore = changes;
     try {
@@ -149,13 +175,15 @@
     saving.delete(id);
   }
 
+  const profileIds = () => [...new Set(shifts.flatMap((shift) => shift.people.map((person) => person.profileId)).filter(Boolean))];
+
   async function loadContacts() {
-    contacts = null;
     contactsError = '';
     const read = dayRead;
     try {
-      const rows = await fetchEmergencyContacts([...new Set(shifts.flatMap((shift) => shift.people.map((person) => person.profileId)).filter(Boolean))]);
-      if (read === dayRead) contacts = Object.fromEntries((rows ?? []).map((row) => [row.profile_id, row]));
+      const ids = profileIds();
+      const rows = await fetchEmergencyContacts(ids);
+      if (read === dayRead) contacts = Object.fromEntries([...ids.map((id) => [id, null]), ...(rows ?? []).map((row) => [row.profile_id, row])]);
     } catch {
       if (read === dayRead) contactsError = 'Emergency contacts couldn’t be loaded. Untick the box and tick it again to retry.';
     }
@@ -163,6 +191,7 @@
 
   function onContactsChange(event) {
     showContacts = event.currentTarget.checked;
+    contacts = null;
     if (showContacts) loadContacts();
     else contactsError = '';
   }
@@ -170,7 +199,7 @@
   const blankLines = (shift) => Array.from({ length: Math.min(MOST_BLANK_LINES, Math.max(0, (shift.positions_total ?? 0) - shift.people.length)) });
 
   // Other leaders tick people off too, so pick up their changes while the page is in view.
-  const refreshIfVisible = () => { if (!document.hidden && shifts.length) refreshCheckIns(); };
+  const refreshIfVisible = () => { if (!document.hidden) refresh(); };
   let timer;
   let active = true;
   onMount(async () => {
@@ -190,9 +219,12 @@
 </script>
 
 <svelte:document on:visibilitychange={refreshIfVisible} />
+<!-- The page must be redrawn before the browser takes its copy. -->
+<svelte:window on:beforeprint={() => flushSync(() => { printing = true; })} on:afterprint={() => (printing = false)} />
 
 <div class="race-day">
   <h1>Race day</h1>
+  {#if eventName}<p class="event-name">{eventName}</p>{/if}
   <p class="intro screen-only">Tick people off as they arrive, or print the list to take with you.</p>
 
   {#if loading}
@@ -212,7 +244,7 @@
           <label for="race-day-search">Find a person or shift</label>
           <input id="race-day-search" type="search" autocomplete="off" bind:value={search} />
         </div>
-        <button type="button" class="btn" disabled={dayLoading || !shifts.length} on:click={() => window.print()}>Print this list</button>
+        <button type="button" class="btn" disabled={dayLoading || !shifts.length} on:click={() => window.print()}>Print the day’s list</button>
       </div>
       <div class="options screen-only">
         {#if open}<label class="option"><input type="checkbox" bind:checked={onlyMissing} on:change={() => (hidden = new Set(Object.keys(checkIns).filter((id) => checkIns[id])))} /> Only people not here yet</label>{/if}
@@ -231,6 +263,7 @@
       </p>
       {#if !open}<p class="muted screen-only">You can tick people off on the day. Until then, this list changes as people sign up or cancel.</p>{/if}
       {#if checkInsError}<p class="error screen-only" role="alert">We couldn’t load who is here. We’ll keep trying while this page is open.</p>{/if}
+      {#if rosterError}<p class="error screen-only" role="alert">We couldn’t check for new signups. We’ll keep trying while this page is open.</p>{/if}
       {#if contactsError}<p class="error" role="alert">{contactsError}</p>{/if}
 
       {#each shown as shift (shift.id)}
@@ -248,7 +281,7 @@
           {#if shift.matches.length}
             <ul class="people">
               {#each shift.matches as person (person.signupId)}
-                {@const contact = showContacts ? contacts?.[person.profileId] : null}
+                {@const contact = showContacts ? contacts?.[person.profileId] : undefined}
                 <li class:here={checkIns[person.signupId]}>
                   <label>
                     <input type="checkbox" checked={!!checkIns[person.signupId]} disabled={!open || checkInsError} on:change={(event) => toggle(person, event)} />
@@ -258,7 +291,7 @@
                   {#if person.phone}<a class="phone" href="tel:{person.phone}" aria-label="Call {person.name}: {person.phone}">{person.phone}</a>{/if}
                   {#if contact?.emergency_contact_name}
                     <span class="contact">Emergency: {contact.emergency_contact_name}{contact.emergency_contact_relationship ? ` (${contact.emergency_contact_relationship})` : ''}{#if contact.emergency_contact_phone}{', '}<a href="tel:{contact.emergency_contact_phone}">{contact.emergency_contact_phone}</a>{/if}</span>
-                  {:else if showContacts && contacts}
+                  {:else if contact === null}
                     <span class="contact">No emergency contact given</span>
                   {/if}
                 </li>
@@ -267,12 +300,12 @@
           {:else}
             <p class="muted none">No one is confirmed yet.</p>
           {/if}
-          {#if !needle && !onlyMissing}
+          {#if !needle && !missingOnly}
             {#each blankLines(shift) as _line}<div class="blank print-only" aria-hidden="true"><span class="tick-box"></span><span class="line"></span><span class="line"></span></div>{/each}
           {/if}
         </section>
       {:else}
-        <p>{onlyMissing && !needle ? 'Everyone is here.' : 'No person or shift matches.'}</p>
+        <p>{!shifts.length ? 'You don’t run any shifts on this day.' : missingOnly && !needle ? 'Everyone is here.' : 'No person or shift matches.'}</p>
       {/each}
       <p class="paper-note print-only">This list has personal details. Use it only to run the day, and shred it afterwards.</p>
     {/if}
@@ -298,6 +331,11 @@
 
   .intro {
     margin: 0.5rem 0 1.25rem;
+  }
+
+  .event-name {
+    margin: 0.25rem 0 0;
+    font-weight: 600;
   }
 
   .controls {

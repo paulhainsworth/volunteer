@@ -6,6 +6,7 @@ import { emergencyContacts, expect, omniumEventId, signInFixture, test, user } f
 const checkIns = '/rest/v1/rpc/get_shift_check_ins';
 const setCheckIn = '/rest/v1/rpc/set_shift_check_in';
 const raceDay = '2027-04-17';
+const clubEventId = '00000000-0000-4000-8000-0000000000e1';
 const person = (id, first_name, last_name, phone) => ({ id: `vol-${id}`, first_name, last_name, email: `${id}@example.invalid`, phone });
 const marshals = {
   id: 'shift-marshal', name: 'Course marshal', event_date: raceDay, start_time: '08:00:00', end_time: '12:00:00', location: 'Bear Creek Road', positions_total: 6,
@@ -155,7 +156,7 @@ test('the printed list has tick boxes, phones and lines for walk-ons, and nothin
   await expect(page.getByText('Emergency:', { exact: false })).toHaveCount(0);
   await page.getByLabel('Show emergency contacts').check();
   await expect(page.getByText('Emergency: Cam Rider (Parent), 510-555-0177')).toBeVisible();
-  await page.getByRole('button', { name: 'Print this list' }).click();
+  await page.getByRole('button', { name: 'Print the day’s list' }).click();
   expect(await page.evaluate(() => window.printed)).toBe(1);
 
   await page.emulateMedia({ media: 'print' });
@@ -167,7 +168,7 @@ test('the printed list has tick boxes, phones and lines for walk-ons, and nothin
   await expect(course.locator('.blank').first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Registration' }).locator('.blank')).toHaveCount(0);
   await expect(page.getByText('shred it afterwards', { exact: false })).toBeVisible();
-  for (const hidden of [page.locator('.sidebar'), page.locator('.footer'), page.getByLabel('Day', { exact: true }), page.getByRole('button', { name: 'Print this list' })]) await expect(hidden).toBeHidden();
+  for (const hidden of [page.locator('.sidebar'), page.locator('.footer'), page.getByLabel('Day', { exact: true }), page.getByRole('button', { name: 'Print the day’s list' })]) await expect(hidden).toBeHidden();
   expect(await course.getByText('Riley Rider').evaluate((node) => getComputedStyle(node).color)).toBe('rgb(0, 0, 0)');
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
 
@@ -205,6 +206,52 @@ test('a leader sees only what they lead, and can change the day', async ({ page,
   await page.reload();
   await expect(page.getByLabel('Day', { exact: true })).toHaveValue('2027-04-18');
   await expect(page.getByRole('checkbox', { name: 'Sam Desk' })).toBeDisabled();
+});
+
+test('a page left open overnight picks up new signups, opens check-in and prints the whole day', async ({ page, backend }) => {
+  // 11:58 PM on Saturday in Pacific.
+  await page.clock.setFixedTime(new Date('2027-04-18T06:58:00Z'));
+  await signInFixture(page, backend, 'admin');
+  let sunday = { ...registration, event_date: '2027-04-18', positions_total: 3, leader: { first_name: 'Shift', last_name: 'Lead', phone: null }, team: { name: 'Desk', leader: { first_name: 'Tia', last_name: 'Team', phone: '510-555-0111' } } };
+  backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+  backend.reply('GET', '/rest/v1/events', { name: 'Club Crit' });
+  backend.handle('GET', '/rest/v1/volunteer_roles', () => ({ body: [sunday] }));
+  backend.reply('POST', checkIns, []);
+  const asked = [];
+  backend.handle('POST', emergencyContacts, (request) => {
+    asked.push(request.postDataJSON().p_profile_ids);
+    return { body: [] };
+  });
+  await page.goto(`/#/race-day?event=${clubEventId}`);
+  await expect(page.getByText('Club Crit')).toBeVisible();
+  // Shifts usually have no leader of their own; the team's leader is the one to call.
+  await expect(page.getByText('Desk · Leader: Tia Team, 510-555-0111')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Sam Desk' })).toBeDisabled();
+  await page.getByLabel('Show emergency contacts').check();
+  await expect(page.getByText('No emergency contact given')).toHaveCount(1);
+
+  await page.clock.setFixedTime(new Date('2027-04-18T07:05:00Z'));
+  sunday = { ...sunday, signups: [...sunday.signups, { id: 's-late', status: 'confirmed', phone: null, volunteer: person('late', 'Lou', 'Late', null) }] };
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await comeBack();
+  await expect(page.getByRole('checkbox', { name: 'Lou Late' })).toBeEnabled();
+  await expect(page.getByText('0 of 2 here').first()).toBeVisible();
+  await expect(page.getByText('No emergency contact given')).toHaveCount(2);
+  expect(asked).toEqual([['vol-sam'], ['vol-late', 'vol-sam']]);
+
+  // A failed refresh keeps the list and says so.
+  backend.reply('GET', '/rest/v1/volunteer_roles', { message: 'boom' }, 500);
+  await comeBack();
+  await expect(page.getByRole('alert')).toContainText('We couldn’t check for new signups.');
+  await expect(page.getByText('Lou Late')).toBeVisible();
+
+  await page.getByLabel('Find a person or shift').fill('lou');
+  await expect(page.getByText('Sam Desk')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await expect(page.getByText('Sam Desk')).toHaveCount(1);
+  await expect(page.locator('.blank')).toHaveCount(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page.getByText('Sam Desk')).toHaveCount(0);
 });
 
 test('the page says when there is nothing to run or it can’t load', async ({ page, backend }) => {
