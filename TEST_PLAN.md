@@ -277,6 +277,10 @@ Run `npx --no-install playwright test tests/roles/admin.spec.js --grep 'BCC batc
 
 Run `deno test --no-config --no-check --cached-only --import-map tests/edge/imports.json --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_API_KEY,SEND_EMAIL_STAFF_ONLY tests/edge/relay-authorization.test.ts`. The relay requires an administrator for group messages and sends only the hub address in To. It rejects caller-supplied To or CC fields and oversized lists, and passes the retry key to the provider.
 
+## Finished shifts and volunteer messages
+
+Run `npx --no-install playwright test tests/volunteer/finished-shifts.spec.js tests/volunteer/signup.spec.js tests/volunteer/browse-roles.spec.js tests/roles/volunteer.spec.js`. A shift disappears from Find a shift once it ends, a shift under way stays, and an old link says signup is closed. A refused signup and a failed cancellation say why beside the button, the profile says why under the field to fix, and My shifts and the profile offer a retry when they don't load. The profile keeps a first and last name, and an emergency contact while the volunteer has an upcoming shift. Back closes a dialog on the shift list. The cutoff in the database is checked in `tests/database/migrations.spec.js` ("a volunteer cannot take a shift that is over").
+
 ## Recorded role review
 
 Run `npm run test:roles` to record the browser suite against the production bundle. The recorded suite uses the [synthetic backend fixture](tests/helpers/browser.js) and blocks unexpected external requests. Review the HTML report and WebM files under `artifacts/role-review/`. Use [the recording runbook](tests/README.md#record-a-role-review) to upload a replayable report to GitHub. Run the database and handler checks separately with `npm test`.

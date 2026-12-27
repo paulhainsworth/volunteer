@@ -862,6 +862,58 @@ test('a volunteer needs an emergency contact before taking a shift', () => {
   expect(saved.stdout.trim().split('\n').at(-1)).toBe('true');
 });
 
+test('a volunteer cannot take a shift that is over, but an organizer can still record who helped', () => {
+  const volunteer = '00000000-0000-4000-8000-000000000f11';
+  const helper = '00000000-0000-4000-8000-000000000f12';
+  const id = (n) => `00000000-0000-4000-8000-000000000f2${n}`;
+  const today = "(now() AT TIME ZONE 'America/Los_Angeles')::date";
+  const consent = '{"version":1,"is_minor":false,"signature_name":"Fixture Volunteer"}';
+  const attempt = (label, shift) => `DO $$ BEGIN
+      PERFORM public.confirm_volunteer_signup('${shift}', NULL, '${consent}');
+      INSERT INTO outcome VALUES ('${label}', 'taken');
+    EXCEPTION WHEN raise_exception THEN INSERT INTO outcome VALUES ('${label}', SQLERRM); END $$;`;
+  const results = sql('patched', ['-qAtc', `BEGIN;
+    INSERT INTO auth.users (id, email) VALUES ('${volunteer}', 'late@example.invalid'), ('${helper}', 'helped@example.invalid');
+    UPDATE public.profiles SET emergency_contact_name = 'Fixture Contact', emergency_contact_phone = '555-0100' WHERE id = '${volunteer}';
+    INSERT INTO public.volunteer_roles (id, name, event_date, completion_month, start_time, end_time, positions_total) VALUES
+      ('${id(1)}', 'Yesterday', ${today} - 1, NULL, '08:00', '09:00', 2),
+      ('${id(2)}', 'Runs past midnight', ${today}, NULL, '23:00', '01:00', 2),
+      ('${id(3)}', 'No times today', ${today}, NULL, '00:00', '00:00', 2),
+      ('${id(4)}', 'Last month', NULL, date_trunc('month', ${today}) - interval '1 month', '00:00', '00:00', 2),
+      ('${id(5)}', 'This month', NULL, date_trunc('month', ${today}), '00:00', '00:00', 2),
+      ('${id(6)}', 'Any time', NULL, NULL, '00:00', '00:00', 2),
+      ('${id(7)}', 'Held before', ${today} + 1, NULL, '08:00', '09:00', 2);
+    CREATE TEMP TABLE outcome (label text, result text);
+    GRANT ALL ON outcome TO authenticated;
+    SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub', '${volunteer}', true);
+    ${attempt('yesterday', id(1))}
+    ${attempt('past-midnight', id(2))}
+    ${attempt('untimed-today', id(3))}
+    ${attempt('last-month', id(4))}
+    ${attempt('this-month', id(5))}
+    ${attempt('any-time', id(6))}
+    ${attempt('held', id(7))}
+    RESET ROLE;
+    UPDATE public.volunteer_roles SET event_date = ${today} - 1 WHERE id = '${id(7)}';
+    SET LOCAL ROLE authenticated;
+    SELECT 'held-again|' || (public.confirm_volunteer_signup('${id(7)}')->>'created');
+    RESET ROLE;
+    SELECT set_config('request.jwt.claim.sub', '', true);
+    INSERT INTO public.signups (role_id, volunteer_id, status) VALUES ('${id(1)}', '${helper}', 'confirmed');
+    SELECT 'recorded|' || count(*) FROM public.signups WHERE role_id = '${id(1)}';
+    SELECT label || '|' || result FROM outcome;
+    SELECT 'anon|' || has_function_privilege('anon', 'public.confirm_volunteer_signup(uuid,text,jsonb)', 'EXECUTE');
+    ROLLBACK;`]);
+  expect(results.status, results.stderr).toBe(0);
+  const lines = results.stdout.trim().split('\n');
+  for (const line of [
+    'yesterday|This shift has already happened', 'last-month|This shift has already happened',
+    'past-midnight|taken', 'untimed-today|taken', 'this-month|taken', 'any-time|taken', 'held|taken',
+    'held-again|false', 'recorded|1', 'anon|false',
+  ]) expect(lines).toContain(line);
+});
+
 test('a cancellation notice goes to the role leader with admin accounts blind-copied', () => {
   const results = sql('fresh', ['-qAtc', `
     BEGIN;

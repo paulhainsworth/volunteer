@@ -339,7 +339,8 @@ test('a guest with an immediate session signs the waiver before confirming the s
   await openSignup(page, backend, fixtureSession());
   await page.getByRole('button', { name: 'Email me the link' }).click();
   const confirm = page.getByRole('button', { name: 'Confirm Signup' });
-  await expect(confirm).toBeDisabled();
+  await confirm.click();
+  await expect(page.getByRole('checkbox', { name: /I have read and agree/ })).toBeFocused();
   expect(backend.calls('POST', confirmation)).toBe(0);
   await expect(page.getByLabel('Digital Signature (Full Name)')).toHaveValue('Test Volunteer');
   await page.getByRole('checkbox', { name: /I have read and agree/ }).check();
@@ -541,4 +542,47 @@ test('month-only shifts do not get a calendar date', async ({ page, backend }) =
   });
   await expect(page.getByRole('heading', { name: role.name, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add to Calendar' })).toHaveCount(0);
+});
+
+test('a failed cancellation says so in the dialog and can be retried', async ({ page, backend }) => {
+  await signInFixture(page, backend, 'volunteer', {
+    signups: [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }],
+  });
+  backend.reply('PATCH', '/rest/v1/signups', { message: 'raw database text' }, 500);
+  backend.reply('POST', '/functions/v1/send-email', { success: true });
+  await page.getByRole('button', { name: 'Cancel Signup', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Yes, Cancel Signup' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(`You’re still signed up for ${role.name}.`);
+  await expect(page.getByText('raw database text')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Upcoming (1)', includeHidden: true })).toHaveCount(1);
+  backend.reply('PATCH', '/rest/v1/signups', {});
+  await dialog.getByRole('button', { name: 'Yes, Cancel Signup' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: role.name })).toHaveCount(0);
+});
+
+test('My shifts can be loaded again after a failure', async ({ page, backend }) => {
+  await signInFixture(page, backend);
+  await expect(page.getByRole('heading', { name: 'No signups yet' })).toBeVisible();
+  backend.reply('GET', '/rest/v1/signups', { message: 'raw database text' }, 400);
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('Your shifts couldn’t be loaded.');
+  await expect(page.getByText('raw database text')).toHaveCount(0);
+  backend.reply('GET', '/rest/v1/signups', [{ id: 'fixture-signup', role_id: role.id, status: 'confirmed', role }]);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: role.name })).toBeVisible();
+});
+
+test('a refused signup shows its reason beside the button on a phone', async ({ page, backend }) => {
+  await signInFixture(page, backend);
+  await page.setViewportSize({ width: 390, height: 844 });
+  backend.reply('GET', '/rest/v1/volunteer_roles', { ...role, start_time: '08:00:00', end_time: '09:20:00' });
+  backend.reply('POST', confirmation, { message: 'This role is already full' }, 400);
+  await page.goto(`/#/signup/${role.id}`);
+  await expect(page.getByText('8:00 AM – 9:20 AM (1.33 hours)')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm Signup' }).click();
+  const message = page.getByRole('alert').filter({ hasText: 'This shift is already full' });
+  await expect(message).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Confirm Signup' })).toBeEnabled();
 });

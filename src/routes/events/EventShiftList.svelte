@@ -3,12 +3,13 @@
   import { supabase } from '../../lib/supabaseClient';
   import { supabasePublic } from '../../lib/supabasePublic';
   import { refreshSiteEventStatus, siteEvent } from '../../lib/siteEvent';
-  import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
+  import { formatRoleScheduleDate, formatTimeRange, hasShiftEnded } from '../../lib/utils/timeDisplay';
 
   // The home page of an event's own domain: the event's shifts and how many spots are open.
   // Berkeley Omnium keeps its own home page and shift list.
 
   let shifts = [];
+  let allOver = false;
   let loading = true;
   let loadError = '';
 
@@ -36,7 +37,10 @@
     // Signups are private, so the open spots come from the public count.
     const { data: counts } = await supabasePublic.rpc('get_confirmed_signup_counts', { role_ids: data.map((shift) => shift.id) });
     const filled = Object.fromEntries((counts ?? []).map((row) => [row.role_id, Number(row.cnt) || 0]));
-    shifts = data.map((shift) => ({ ...shift, open: Math.max(0, (shift.positions_total ?? 0) - (filled[shift.id] ?? 0)) }));
+    shifts = data
+      .filter((shift) => !hasShiftEnded(shift))
+      .map((shift) => ({ ...shift, open: Math.max(0, (shift.positions_total ?? 0) - (filled[shift.id] ?? 0)) }));
+    allOver = data.length > 0 && !shifts.length;
     loading = false;
   }
 </script>
@@ -50,7 +54,7 @@
     <p class="error" role="alert">{loadError}</p>
     <button type="button" class="btn" on:click={loadShifts}>Retry</button>
   {:else if shifts.length === 0}
-    <p>No shifts are open yet. Check back soon.</p>
+    <p>{allOver ? 'All the shifts are over.' : 'No shifts are open yet. Check back soon.'}</p>
   {:else}
     <ul class="shift-list">
       {#each shifts as shift (shift.id)}

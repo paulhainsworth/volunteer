@@ -44,6 +44,7 @@
   let loading = true;
   let error = '';
   let cancellingId = null;
+  let cancelError = '';
   let mySignups = [];
   let namePreferences = new Map();
   let showCancelModal = false;
@@ -93,6 +94,12 @@
       return;
     }
 
+    await loadShifts(user, profile);
+  });
+
+  async function loadShifts(user, profile) {
+    loading = true;
+    error = '';
     try {
       // Fetch signups with domain and leader info
       const { data, error: fetchError } = await supabase
@@ -165,11 +172,12 @@
         staffNeedsWaiver = await waiverStore.checkWaiverStatus().then((status) => status.needsToSign, () => false);
       }
     } catch (err) {
-      error = err.message;
+      console.error('My shifts did not load:', err);
+      error = 'Your shifts couldn’t be loaded. Check your connection and try again.';
     } finally {
       loading = false;
     }
-  });
+  }
 
   async function refreshPendingHandoffs() {
     try {
@@ -233,6 +241,7 @@
 
   function showCancelConfirmation(signup) {
     captureFocus();
+    cancelError = '';
     cancellingSignup = signup;
     showCancelModal = true;
   }
@@ -260,29 +269,36 @@
     const signup = contactLeaderSignup;
     showContactLeaderModal = false;
     contactLeaderSignup = null;
+    cancelError = '';
     cancellingSignup = signup;
     showCancelModal = true;
   }
 
   async function confirmCancel() {
-    if (!cancellingSignup) return;
+    // The dialog can be closed while this is under way, so keep hold of the signup.
+    const signup = cancellingSignup;
+    if (!signup) return;
 
-    cancellingId = cancellingSignup.id;
-    
+    cancellingId = signup.id;
+    cancelError = '';
+
     try {
-      await signupsStore.cancelSignup(cancellingSignup.id);
+      await signupsStore.cancelSignup(signup.id);
       
       // Send email notifications to leader and admins
-      await sendVolunteerNotification('cancellation', cancellingSignup.id).catch(() => {
+      await sendVolunteerNotification('cancellation', signup.id).catch(() => {
         console.error('Cancellation notification did not complete');
       });
       
       // Remove from local array
-      mySignups = mySignups.filter(s => s.id !== cancellingSignup.id);
-      
-      closeCancelModal();
+      mySignups = mySignups.filter(s => s.id !== signup.id);
+
+      if (cancellingSignup === signup) closeCancelModal();
     } catch (err) {
-      error = err.message;
+      console.error('Cancellation failed:', err);
+      const message = `You’re still signed up for ${signup.role.name}. The cancellation didn’t go through. Check your connection and try again.`;
+      if (cancellingSignup === signup) cancelError = message;
+      else notify(message, { tone: 'error' });
     } finally {
       cancellingId = null;
     }
@@ -364,7 +380,10 @@
       {#if loading}
         <div class="loading">Loading your signups...</div>
       {:else if error}
-        <div class="error">{error}</div>
+        <div class="error" role="alert">
+          <p>{error}</p>
+          <button type="button" class="btn btn-secondary" on:click={() => loadShifts($auth.user, $auth.profile)}>Try again</button>
+        </div>
       {:else if mySignups.length === 0}
         <div class="empty">
           <h2>No signups yet</h2>
@@ -616,6 +635,7 @@
         <p class="info-text">
           If you cancel, your volunteer leader and event coordinators will be notified automatically.
         </p>
+        {#if cancelError}<p class="handoff-error" role="alert">{cancelError}</p>{/if}
       </div>
 
       <div class="modal-actions">

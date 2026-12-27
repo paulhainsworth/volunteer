@@ -149,6 +149,12 @@ Adds `delete_draft_event(event)` for administrators. It deletes a draft event wi
 
 Adds `shift_check_ins`, one row per confirmed signup marked as arrived, with the time and who marked it. App roles can't read or write the table. `get_shift_check_ins(event, date)` and `set_shift_check_in(signup, here)` work for administrators, the event's owners, the shift's leader and its team's leader. Check-in opens on the day of the shift (Pacific time), marking someone twice keeps the first time, and deleting a signup deletes its check-in. It changes no existing data. Apply it before the frontend that shows the page.
 
+## Close finished shifts
+
+**File:** `20270105100000_close_finished_shifts.sql`
+
+Replaces `confirm_volunteer_signup` so a volunteer can't sign up for a shift that is over. The cutoff matches shift hand-offs: a timed shift closes at its end time, one with no times or that runs past midnight closes with its day (Pacific time), and a month-long job closes with its month. A seat already held is returned as before. Administrators, event owners and leaders can still add someone afterwards. It changes no existing data and keeps the function's grants. It works with the frontend before or after it.
+
 ## Event domains
 
 **File:** `20261211120000_add_event_domains.sql`

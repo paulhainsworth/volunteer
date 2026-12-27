@@ -20,7 +20,7 @@
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, isRoleScheduleInPast } from '../../lib/utils/timeDisplay';
+  import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
@@ -37,6 +37,9 @@
 
   let loading = true;
   let error = '';
+  /** Why the last try to confirm failed, shown beside the button. */
+  let submitError = '';
+  let submitErrorEl;
   let role = null;
   let publicNames = [];
   let leaderName = '';
@@ -160,6 +163,7 @@
     const token = ++shiftLoad;
     loading = true;
     error = '';
+    submitError = '';
     confirmedSignupId = null;
     publicNames = [];
     leaderName = '';
@@ -328,7 +332,7 @@
       const currentDay = current.event_date ? String(current.event_date).slice(0, 10) : '';
       otherShifts = others
         .map((shift) => ({ ...shift, positions_filled: counts[shift.id] ?? 0 }))
-        .filter((shift) => spotsOpen(shift) > 0 && !isRoleScheduleInPast(shift))
+        .filter((shift) => spotsOpen(shift) > 0 && !hasShiftEnded(shift))
         .toSorted(compareOtherShifts(currentDay))
         .slice(0, OTHER_SHIFT_LIMIT);
     } catch {
@@ -348,6 +352,7 @@
   $: meetAt = role && $siteEvent.isOmnium ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
   // When the shift is at the registration spot, "Check in" only needs to say registration.
   $: checkIn = meetingPointLabel(meetAt, role?.location);
+  $: isOver = !!role && hasShiftEnded(role);
   $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
 
   function firstGuestIssue() {
@@ -408,45 +413,53 @@
   }
 
   async function handleSubmit() {
+    submitError = '';
+    await submitSignup();
+    if (submitError) {
+      await tick();
+      submitErrorEl?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  async function submitSignup() {
     const { user, profile } = $auth;
-    error = '';
 
     if (!isAuthenticated || !user) {
-      error = 'Please sign in to sign up for this shift.';
+      submitError = 'Please sign in to sign up for this shift.';
       return;
     }
 
     if (!profile) {
-      error = "Your profile didn't load. Refresh the page and try again.";
+      submitError = "Your profile didn't load. Refresh the page and try again.";
       return;
     }
 
     if (needsEmergencyContact && (!emergencyName.trim() || !emergencyPhone.trim())) {
-      error = 'Enter an emergency contact name and phone';
+      submitError = 'Enter an emergency contact name and phone';
       return;
     }
 
     if ((needsWaiver || showWaiverForDemo) && !waiverAgreed) {
-      error = 'You must agree to the waiver to continue';
+      submitError = 'You must agree to the waiver to continue';
       return;
     }
 
     if ((needsWaiver || showWaiverForDemo) && !isMinor && !signatureName.trim()) {
-      error = 'Please enter your full name as your digital signature';
+      submitError = 'Please enter your full name as your digital signature';
       return;
     }
 
     if ((needsWaiver || showWaiverForDemo) && isMinor) {
       if (!parentGuardianName.trim()) {
-        error = 'Parent/guardian full name is required for volunteers under 18';
+        submitError = 'Parent/guardian full name is required for volunteers under 18';
         return;
       }
       if (!parentGuardianEmail.trim()) {
-        error = 'Parent/guardian email is required for volunteers under 18';
+        submitError = 'Parent/guardian email is required for volunteers under 18';
         return;
       }
       if (!parentSignatureName.trim()) {
-        error = 'Parent/guardian must sign (enter their full name) for volunteers under 18';
+        submitError = 'Parent/guardian must sign (enter their full name) for volunteers under 18';
         return;
       }
     }
@@ -502,7 +515,7 @@
       }
     } catch (err) {
       if (submittedShift !== shiftLoad) return;
-      error = err.message;
+      submitError = err.message;
       submitting = false;
     }
   }
@@ -535,19 +548,23 @@
   {:else if role}
     {@const duration = calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
-    {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${duration} hours)` : '')}
+    {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${duration} ${duration === 1 ? 'hour' : 'hours'})` : '')}
     {@const guide = jobGuide(role)}
 
     <div class="signup-container">
       <h1>Sign Up to Volunteer</h1>
 
       {#if error}
-        <div class="alert alert-error">
+        <div class="alert alert-error" role="alert">
           {error}
         </div>
       {/if}
 
-      {#if isFull && !alreadySignedUp}
+      {#if isOver}
+        <div class="alert alert-warning">
+          This shift is over{alreadySignedUp ? '. Thank you for volunteering!' : ', so signup is closed. Pick another open shift below.'}
+        </div>
+      {:else if isFull && !alreadySignedUp}
         <div class="alert alert-warning">
           This shift is full. Pick another open shift below, or try this one if a spot opens.
         </div>
@@ -573,7 +590,7 @@
           {/if}
           <div class="detail">
             <dt>Spots</dt>
-            <dd>{openSpots} of {role.positions_total} open</dd>
+            <dd>{isOver ? 'Signup closed' : `${openSpots} of ${role.positions_total} open`}</dd>
           </div>
           <div class="detail"><dt>Leader</dt><dd>{leaderName || 'Not assigned'}</dd></div>
         </dl>
@@ -599,7 +616,9 @@
         {/if}
       </div>
 
-      {#if !isAuthenticated}
+      {#if isOver}
+        <!-- The notice above says why there is no form. -->
+      {:else if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
           <SignupSteps />
@@ -790,6 +809,7 @@
                       id="parent-name"
                       bind:value={parentGuardianName}
                       placeholder="Full legal name"
+                      required
                       disabled={submitting}
                     />
                   </div>
@@ -800,6 +820,7 @@
                       id="parent-email"
                       bind:value={parentGuardianEmail}
                       placeholder="email@example.com"
+                      required
                       disabled={submitting}
                     />
                   </div>
@@ -823,6 +844,7 @@
                       id="parent-signature"
                       bind:value={parentSignatureName}
                       placeholder="Parent/guardian full name"
+                      required
                       disabled={submitting}
                     />
                   </div>
@@ -871,6 +893,10 @@
             </div>
           {/if}
 
+          {#if submitError}
+            <div class="alert alert-error" role="alert" bind:this={submitErrorEl}>{submitError}</div>
+          {/if}
+
           <div class="form-actions">
             <button
               type="button"
@@ -884,7 +910,7 @@
             <button
               type="submit"
               class="btn btn-primary"
-              disabled={submitting || (needsWaiver && (!waiverAgreed || (isMinor ? (!parentGuardianName.trim() || !parentGuardianEmail.trim() || !parentSignatureName.trim()) : !signatureName.trim())))}
+              disabled={submitting}
             >
               {submitting ? 'Signing up...' : 'Confirm Signup'}
             </button>
