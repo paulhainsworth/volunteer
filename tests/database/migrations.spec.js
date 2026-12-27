@@ -2152,6 +2152,103 @@ test('an administrator deletes only a draft event that nobody has signed up for'
   ]);
 });
 
+test('only the people running a shift check its volunteers in, from the day of the shift', () => {
+  const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
+  const [admin, owner, shiftLeader, teamLeader, stranger, vol, vol2, club, otherClub, team, today, later, undated, elsewhere, here, gone, early, flexible, other] =
+    ['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c11', 'c12', 'c13', 'c21', 'c22', 'c23', 'c24', 'c31', 'c32', 'c33', 'c34', 'c35'].map(id);
+  const as = (person) => `RESET ROLE; SET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub', '${person}', true);`;
+  const refused = (label, signup, hint = '') => `
+    DO $$ DECLARE h text; BEGIN
+      PERFORM public.set_shift_check_in('${signup}', true);
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN
+      GET STACKED DIAGNOSTICS h = PG_EXCEPTION_HINT;
+      IF h <> '${hint}' THEN RAISE EXCEPTION '${label} gave hint %', h; END IF;
+    END $$;
+    SELECT '${label}|refused';`;
+  const denied = (label, statement) => `
+    DO $$ BEGIN
+      ${statement};
+      RAISE EXCEPTION '${label} was allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END $$;
+    SELECT '${label}|denied';`;
+  const seen = (label, event = club) => `SELECT '${label}|' || count(*) FROM public.get_shift_check_ins('${event}', (now() AT TIME ZONE 'America/Los_Angeles')::date);`;
+  const results = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ${[admin, owner, shiftLeader, teamLeader, stranger, vol, vol2]
+      .map((person) => `('${person}', 'checkin-${person.slice(-3)}@example.invalid', '{}')`).join(', ')};
+    UPDATE public.profiles SET role = 'admin' WHERE id = '${admin}';
+    INSERT INTO public.events (id, slug, name, status) VALUES ('${club}', 'checkin-club', 'Club', 'live'), ('${otherClub}', 'checkin-other', 'Other', 'live');
+    INSERT INTO public.event_owners (event_id, profile_id) VALUES ('${club}', '${owner}');
+    INSERT INTO public.volunteer_leader_domains (id, name, event_id, leader_id) VALUES ('${team}', 'Course', '${club}', '${teamLeader}');
+    INSERT INTO public.volunteer_roles (id, name, event_date, start_time, end_time, positions_total, event_id, domain_id, leader_id) VALUES
+      ('${today}', 'marshal', (now() AT TIME ZONE 'America/Los_Angeles')::date, '08:00', '10:00', 5, '${club}', '${team}', '${shiftLeader}'),
+      ('${later}', 'marshal', (now() AT TIME ZONE 'America/Los_Angeles')::date + 1, '08:00', '10:00', 5, '${club}', '${team}', NULL),
+      ('${undated}', 'marshal', NULL, '00:00', '00:00', 5, '${club}', NULL, NULL),
+      ('${elsewhere}', 'marshal', (now() AT TIME ZONE 'America/Los_Angeles')::date, '08:00', '10:00', 5, '${otherClub}', NULL, NULL);
+    ALTER TABLE public.signups DISABLE TRIGGER USER;
+    INSERT INTO public.signups (id, volunteer_id, role_id, status) VALUES
+      ('${here}', '${vol}', '${today}', 'confirmed'), ('${gone}', '${vol2}', '${today}', 'cancelled'),
+      ('${early}', '${vol}', '${later}', 'confirmed'), ('${flexible}', '${vol}', '${undated}', 'confirmed'), ('${other}', '${vol}', '${elsewhere}', 'confirmed');
+    ALTER TABLE public.signups ENABLE TRIGGER USER;
+    CREATE TEMP TABLE signups_before AS SELECT md5(string_agg(s::text, '' ORDER BY id)) AS hash FROM public.signups s;
+    GRANT SELECT ON signups_before TO authenticated;
+
+    SET LOCAL ROLE anon;
+    ${denied('anon-set', `PERFORM public.set_shift_check_in('${here}', true)`)}
+    ${denied('anon-read', `PERFORM public.get_shift_check_ins('${club}', current_date)`)}
+    ${as(vol)}
+    ${refused('the-volunteer', here)}
+    ${denied('volunteer-insert', `INSERT INTO public.shift_check_ins (signup_id) VALUES ('${here}')`)}
+    ${denied('volunteer-select', 'PERFORM 1 FROM public.shift_check_ins')}
+    ${as(stranger)}
+    ${refused('stranger', here)}
+    ${refused('unknown-signup', id('fff'))}
+
+    ${as(shiftLeader)}
+    SELECT 'shift-leader|' || (public.set_shift_check_in('${here}', true) IS NOT NULL);
+    ${refused('shift-leader-other-shift', early)}
+    ${refused('cancelled', gone, 'not_confirmed')}
+    ${seen('shift-leader-sees')}
+    ${as(teamLeader)}
+    SELECT 'keeps-first-time|' || (public.set_shift_check_in('${here}', true) = (SELECT checked_in_at FROM public.get_shift_check_ins('${club}', (now() AT TIME ZONE 'America/Los_Angeles')::date)));
+    ${refused('tomorrow', early, 'not_today')}
+    SELECT 'undo|' || coalesce(public.set_shift_check_in('${here}', false)::text, 'cleared');
+    ${seen('after-undo')}
+    ${as(owner)}
+    SELECT 'owner|' || (public.set_shift_check_in('${here}', true) IS NOT NULL);
+    ${refused('undated', flexible, 'not_today')}
+    ${refused('owner-other-event', other)}
+    ${seen('owner-sees')}
+    ${as(admin)}
+    SELECT 'admin|' || (public.set_shift_check_in('${other}', true) IS NOT NULL);
+    ${seen('admin-sees-other', otherClub)}
+    ${as(owner)}
+    ${seen('owner-sees-other', otherClub)}
+    ${as(stranger)}
+    ${seen('stranger-sees')}
+    ${as(vol)}
+    ${seen('volunteer-sees')}
+    RESET ROLE;
+    SELECT 'marked-by|' || (checked_in_by = '${owner}') FROM public.shift_check_ins WHERE signup_id = '${here}';
+    SELECT 'signups-unchanged|' || (hash = (SELECT md5(string_agg(s::text, '' ORDER BY id)) FROM public.signups s)) FROM signups_before;
+    ALTER TABLE public.signups DISABLE TRIGGER USER;
+    UPDATE public.signups SET status = 'cancelled' WHERE id = '${here}';
+    ${as(owner)}
+    ${seen('cancelled-later')}
+    ROLLBACK;
+  `]);
+  expect(results.status, results.stderr).toBe(0);
+  expect(results.stdout.trim().split('\n').filter((line) => line.includes('|'))).toEqual([
+    'anon-set|denied', 'anon-read|denied', 'the-volunteer|refused', 'volunteer-insert|denied', 'volunteer-select|denied', 'stranger|refused', 'unknown-signup|refused',
+    'shift-leader|true', 'shift-leader-other-shift|refused', 'cancelled|refused', 'shift-leader-sees|1',
+    'keeps-first-time|true', 'tomorrow|refused', 'undo|cleared', 'after-undo|0',
+    'owner|true', 'undated|refused', 'owner-other-event|refused', 'owner-sees|1', 'admin|true', 'admin-sees-other|1',
+    'owner-sees-other|0', 'stranger-sees|0', 'volunteer-sees|0', 'marked-by|true', 'signups-unchanged|true', 'cancelled-later|0',
+  ]);
+});
+
 test('an event’s owners email only that event’s confirmed volunteers, at most 10 times a day', () => {
   const id = (suffix) => `00000000-0000-4000-8000-000000000${suffix}`;
   const omnium = 'b0000000-0000-4000-8000-000000000001';

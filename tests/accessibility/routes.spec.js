@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, profile, role, signInFixture, test, waiver } from '../helpers/browser.js';
+import { emergencyContacts, expect, profile, role, signInFixture, test, waiver } from '../helpers/browser.js';
 
 const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'));
 
@@ -26,6 +26,7 @@ const routes = [
   { path: '/volunteer/waiver', account: 'volunteer', ready: 'Liability Waiver' },
   { path: '/leader', account: 'volunteer_leader', ready: role.name },
   { path: '/leading', account: 'volunteer', ready: 'No one is confirmed yet.' },
+  { path: '/race-day', account: 'admin', ready: '1 of 1 here' },
   { path: '/admin', account: 'admin', ready: 'Fill these first' },
   { path: '/admin/roles', account: 'admin', ready: role.name },
   { path: '/admin/volunteers', account: 'admin', ready: 'Test Volunteer' },
@@ -83,6 +84,13 @@ for (const theme of ['light', 'dark']) {
           volunteer: { id: 'fixture-volunteer', first_name: 'Jamie', last_name: 'Rider', email: 'jamie@example.invalid', phone: '510-555-0100' } }] }]);
       }
 
+      if (path === '/race-day') {
+        backend.reply('POST', '/rest/v1/rpc/can_manage_event', true);
+        backend.reply('POST', '/rest/v1/rpc/get_shift_check_ins', [{ signup_id: 'fixture-signup', checked_in_at: '2020-04-18T15:02:00Z' }]);
+        backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, event_date: '2020-04-18', leader: { first_name: 'Lee', last_name: 'Lead', phone: '510-555-0101' }, team: { name: 'Course' }, signups: [{ id: 'fixture-signup', status: 'confirmed',
+          volunteer: { id: 'fixture-volunteer', first_name: 'Jamie', last_name: 'Rider', phone: '510-555-0100' } }] }]);
+      }
+
       if (account) {
         await signInFixture(page, backend, account);
         const landing = { admin: '/admin', volunteer_leader: '/leader' }[account] ?? '/my-signups';
@@ -90,6 +98,9 @@ for (const theme of ['light', 'dark']) {
         backend.handle('GET', '/rest/v1/profiles', (_request, url) => ({
           body: url.searchParams.has('id') ? [{ ...profile, role: account }] : [profile],
         }));
+        if (path === '/race-day') {
+          backend.handle('POST', emergencyContacts, () => ({ body: [{ profile_id: 'fixture-volunteer', emergency_contact_name: 'Cam Rider', emergency_contact_phone: '510-555-0199' }] }));
+        }
         if (path === '/volunteer/waiver') {
           backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', false);
         }
@@ -110,6 +121,10 @@ for (const theme of ['light', 'dark']) {
         await main.getByRole('region', { name: 'Day by day' }).getByRole('button').first().click();
         await main.getByRole('button', { name: 'Edit race-day meeting points' }).click();
         await expect(main.getByRole('form').first()).toBeVisible();
+      }
+      if (path === '/race-day') {
+        await main.getByLabel('Show emergency contacts').check();
+        await expect(main.getByText('Emergency: Cam Rider')).toBeVisible();
       }
       if (path === '/admin/volunteers') {
         await main.getByRole('button', { name: /^Test Volunteer/ }).click();

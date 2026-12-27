@@ -867,6 +867,7 @@ const shareTimers = {};
             {summary.filled} of {summary.total} filled across {summary.remaining} {summary.finished > 0 ? 'remaining ' : ''}shift{summary.remaining === 1 ? '' : 's'}.
           {/if}
         </p>
+        {#if myRoles.some((role) => role.event_date)}<p><a href="#/race-day">Race-day list and check-in</a></p>{/if}
       {/if}
     </div>
     {#if !loading && myRoles.length > 0 && totalVolunteers > 0}

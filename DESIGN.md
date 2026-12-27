@@ -270,6 +270,8 @@ Plain and pressable. A control looks like a control: solid primary, outlined sec
 
 **Person row** (`src/routes/admin/volunteers/VolunteerRow.svelte`). The Users page lists people in one bordered panel instead of a table. A row shows the name, team, next shift, and only the exceptions: a Leader or Admin label, or "Waiver needed" in the warning text color. Opening it shows shifts beside contact details.
 
+**Race-day list** (`src/routes/RaceDay.svelte`). Used standing up, on a phone, by someone talking to the person in front of them: the whole name is the tick target, at least 52px tall, with the phone number beside it. A failed save is fixed to the bottom of the window so it is seen wherever the person was tapping. The printed version is black on white with rules and tick boxes, whatever the theme.
+
 **Setup list** (`src/routes/events/EventStep.svelte`). Work done once a year is a checklist, not a page of forms: one bordered panel of numbered steps, each saying in a few words what's done or missing. The next step is filled Action Blue and starts open; a finished one gets a check in the success color. One step is open at a time.
 
 ### Icons

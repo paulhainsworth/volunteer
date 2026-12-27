@@ -212,7 +212,7 @@
         </div>
       </div>
       <div role="tabpanel" id="panel-volunteers" aria-labelledby="tab-volunteers" hidden={tab !== 'volunteers'}>
-        <EventRoster eventName={event.name} {shifts} on:change={loadSetup} />
+        <EventRoster eventId={event.id} eventName={event.name} {shifts} on:change={loadSetup} />
       </div>
       <div role="tabpanel" id="panel-email" aria-labelledby="tab-email" hidden={tab !== 'email'}>
         <EventEmail eventId={event.id} {shifts} />
