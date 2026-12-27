@@ -6,7 +6,7 @@
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { roles } from '../../lib/stores/roles';
@@ -770,28 +770,37 @@
   // Back closes an open dialog instead of leaving the list. The dialog gets its own history entry;
   // backEntry is that entry's address, or empty when there is none.
   let backEntry = '';
+  /** True while the entry of a closed dialog is being removed, which finishes with a popstate. */
+  let removingEntry = false;
   $: dialogOpen = showPiiModal || Boolean(selectedRole);
   $: syncBackEntry(dialogOpen);
 
   function syncBackEntry(open) {
+    if (removingEntry) return;
     if (open && !backEntry) {
       window.history.pushState(window.history.state, '');
       backEntry = window.location.href;
     } else if (!open && backEntry) {
-      const stillHere = backEntry === window.location.href;
+      removingEntry = backEntry === window.location.href;
       backEntry = '';
-      if (stillHere) window.history.back();
+      if (removingEntry) window.history.back();
     }
   }
 
-  async function onPopstate() {
+  function onPopstate() {
+    if (removingEntry) {
+      removingEntry = false;
+      // Another dialog may have opened in the meantime.
+      syncBackEntry(dialogOpen);
+      return;
+    }
     // Following a link also fires popstate, but at another address.
     if (!backEntry || window.location.href !== backEntry) return;
     backEntry = '';
-    if (showPiiModal) await dismissPiiModal();
+    // A dialog that stays, or asks first, needs its entry back at once: another Back must not leave.
+    if (showPiiModal && (hasPiiEdits || piiSubmitting || selectedRole)) syncBackEntry(true);
+    if (showPiiModal) void dismissPiiModal();
     else closeModal();
-    await tick();
-    if (onThisPage) syncBackEntry(dialogOpen);
   }
 </script>
 
