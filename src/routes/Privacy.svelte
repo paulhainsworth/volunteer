@@ -22,6 +22,7 @@
   <section aria-labelledby="privacy-collect">
     <h2 id="privacy-collect">We collect what it takes to staff a shift</h2>
     <ul>
+      <li>If you request an event site, we email your name, email address, event name, date and estimated staffing to Berkeley Bicycle Club for review.</li>
       <li>Your account: name, email, phone number and the team or club you ride with.</li>
       <li>An emergency contact: their name and phone number, and your relationship if you give it.</li>
       <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person's email address. On the day, whoever runs your shift can record when you arrived.</li>
@@ -52,9 +53,10 @@
   <section aria-labelledby="privacy-analytics">
     <h2 id="privacy-analytics">Google Analytics is optional and off until you allow it</h2>
     <p>
-      If you choose Allow analytics, Google Analytics counts visits to the home page and the shift list. It
+      If you choose Allow analytics, Google Analytics counts visits to the home page, shift list and organizer page.
+      We count clicks on Find a volunteer shift, signup starts, link requests, dashboard previews and setup inquiries without including form answers. Google
       records the page, your approximate location, and your device and browser, and it sets first-party
-      cookies named <code>_ga</code> to tell visits apart. It doesn't measure sign-in, signup, waiver, account
+      cookies named <code>_ga</code> to tell visits apart. It doesn't measure sign-in, private signup, waiver, account
       or staff pages, and we turn off Google Signals and ad personalization.
     </p>
     <p>

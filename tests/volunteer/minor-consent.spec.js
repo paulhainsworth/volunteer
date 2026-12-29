@@ -44,7 +44,7 @@ async function openForm(page, backend, path) {
   await page.getByLabel(/Emergency Contact Name/).fill('Fixture Contact');
   await page.getByLabel(/Emergency Contact Phone/).fill('5550100');
   await page.getByLabel(/Team \/ Club Affiliation/).selectOption('fixture-team');
-  return page.getByRole('button', { name: path === 'browse' ? 'Continue signup' : 'Email me the link' });
+  return page.getByRole('button', { name: path === 'browse' ? 'Email me my signup link' : 'Email me the link' });
 }
 
 function under18(page) {

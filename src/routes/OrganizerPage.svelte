@@ -1,6 +1,7 @@
 <script>
   // Public pages for people who organize events. The copy lives in src/lib/content so the
   // same text is written into each page's own HTML file at build time (vite.config.js).
+  import ClubSetup from '../lib/components/ClubSetup.svelte';
   import { location } from 'svelte-spa-router';
   import forClubs from '../lib/content/for-clubs.html?raw';
   import bikeRaceVolunteers from '../lib/content/bike-race-volunteers.html?raw';
@@ -8,6 +9,7 @@
   import shiftDescription from '../lib/content/volunteer-shift-description.html?raw';
   import reminderEmails from '../lib/content/volunteer-reminder-emails.html?raw';
 
+  const [clubIntro, clubGuide] = forClubs.split('<!-- organizer-preview -->');
   const pages = {
     '/for-clubs': forClubs,
     '/bike-race-volunteers': bikeRaceVolunteers,
@@ -20,7 +22,13 @@
 </script>
 
 <article class="organizer-page">
-  {@html content}
+  {#if $location === '/for-clubs'}
+    {@html clubIntro}
+    <ClubSetup />
+    {@html clubGuide}
+  {:else}
+    {@html content}
+  {/if}
 </article>
 
 <style>

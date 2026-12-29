@@ -1,0 +1,124 @@
+<script>
+  import { tick } from 'svelte';
+  import StaffingMeter from './StaffingMeter.svelte';
+  import { describeStaffing } from '../utils/staffing';
+  import { trackPublicAction } from '../analytics';
+  import { supabase } from '../supabaseClient';
+
+  const shifts = [
+    { name: 'Registration', positions_total: 8, positions_filled: 8 },
+    { name: 'Course marshals', positions_total: 40, positions_filled: 32 },
+    { name: 'Feed zone', positions_total: 10, positions_filled: 8 }
+  ];
+  const filled = shifts.reduce((total, shift) => total + shift.positions_filled, 0);
+  const capacity = shifts.reduce((total, shift) => total + shift.positions_total, 0);
+  let gapsOnly = false;
+  let preview = false;
+  let opened = false;
+  let busy = false;
+  let sent = false;
+  let error = '';
+  let nameField;
+  let requestId;
+  let previous;
+
+  async function start() {
+    if (!opened) trackPublicAction('inquiry_started');
+    opened = true;
+    await tick();
+    nameField?.focus();
+  }
+
+  async function submit(event) {
+    if (busy) return;
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const snapshot = JSON.stringify(values);
+    if (snapshot !== previous) requestId = crypto.randomUUID();
+    previous = snapshot;
+    busy = true;
+    error = '';
+    try {
+      const { data, error: failure } = await supabase.functions.invoke('request-event-setup', {
+        body: { ...values, requestId }, signal: AbortSignal.timeout(15000)
+      });
+      if (failure || !data?.accepted) throw new Error();
+      sent = true;
+      previous = null;
+      trackPublicAction('inquiry_sent');
+    } catch {
+      error = 'We couldn’t confirm delivery. Try again or email us directly.';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<div class="actions">
+  {#if !sent}<button class="btn btn-primary" on:click={start}>Request a free event setup</button>{/if}
+  <button class="btn btn-secondary" aria-expanded={preview} on:click={() => {
+    preview = !preview;
+    if (preview) trackPublicAction('preview_opened');
+  }}>{preview ? 'Hide dashboard preview' : 'Preview the organizer dashboard'}</button>
+</div>
+
+{#if preview}
+  <section aria-label="Sample organizer dashboard">
+    <strong>Saturday staffing · Sample data</strong>
+    <p>{filled} of {capacity} spots filled. Two crews still need help.</p>
+    <label class="check"><input type="checkbox" bind:checked={gapsOnly} /> Only crews with open spots</label>
+    {#each shifts.filter(s => !gapsOnly || s.positions_total > s.positions_filled) as shift}
+      <div class="crew"><span>{shift.name}</span><StaffingMeter staffing={describeStaffing(shift)} /></div>
+    {/each}
+    <details>
+      <summary>Preview a crew leader’s roster</summary>
+      <p>Registration · Saturday, 6:30–8:00 AM · Two sample entries</p>
+      <ul><li>Alex Example · Confirmed</li><li>Sam Sample · Confirmed</li></ul>
+      <p>Leaders can see their crew’s contact details. Organizers can download a CSV of the full roster.</p>
+    </details>
+  </section>
+{/if}
+
+{#if sent}
+  <p role="status">Your request is on its way to Berkeley Bicycle Club. We’ll review the event and reply by email.</p>
+{:else if opened}
+  <form on:submit|preventDefault={submit}>
+    <label>Your name<input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*" bind:this={nameField} /></label>
+    <label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254" /></label>
+    <label>Club or event name<input name="event" required maxlength="120" pattern=".*\S.*" /></label>
+    <label>Event date<input type="date" name="date" required /></label>
+    <label>Estimated volunteer spots<input type="number" name="spots" required min="1" max="99999" /></label>
+    <label class="honeypot" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off" /></label>
+    <p>We’ll email these details to Berkeley Bicycle Club to review your request. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
+    {#if error}<p role="alert">{error}</p>{/if}
+    <button class="btn btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send setup request'}</button>
+    <a href="mailto:berkeleyomnium@gmail.com">Email us directly</a>
+  </form>
+{/if}
+
+<style>
+  .actions, .crew { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  section, form { margin: 1.25rem 0; background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 1rem; border-radius: var(--radius-md); }
+  .crew { justify-content: space-between; padding: .85rem 0; border-bottom: 1px solid var(--border-color); }
+  form { display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr); }
+  form .honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  form label { display: grid; gap: .25rem; font-weight: 600; }
+  input:not([type=checkbox]) { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: .65rem; border: 1px solid var(--input-border); background: var(--bg-primary); color: inherit; border-radius: .4rem; }
+  summary, .check { cursor: pointer; padding: .65rem 0; }
+  button {
+    min-height: 46px;
+    padding: .7rem 1rem;
+    border: 1px solid var(--primary-button-bg);
+    border-radius: var(--radius-md);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+    cursor: pointer;
+    text-wrap: balance;
+  }
+  .btn-primary { background: var(--primary-button-bg); color: #fff; }
+  .btn-primary:disabled { cursor: wait; opacity: .75; }
+  .btn-secondary { color: var(--primary-color); background: var(--bg-primary); border-color: currentColor; }
+  button:hover:not(:disabled) { box-shadow: var(--shadow-md); }
+  @media (max-width: 700px) { .actions button { width: 100%; } }
+</style>

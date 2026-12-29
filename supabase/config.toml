@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.submit-kids-clinic-signup]
 verify_jwt = false
+
+[functions.request-event-setup]
+verify_jwt = false

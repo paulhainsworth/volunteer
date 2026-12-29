@@ -2,6 +2,10 @@
 
 Updated December 25, 2026. This is the delivery sequence for the volunteer hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
 
+## Volunteer and organizer pages · December 29, 2026
+
+The signup and organizer changes are local. Before release, deploy the [inquiry handler](docs/operations.md#organizer-inquiries), verify delivery with a controlled address and check the public analytics events after consent. No live delivery or conversion improvement has been verified.
+
 ## Remaining work · December 25, 2026
 
 The 2027 season is open. Club organizers have published the event year, roster year, race dates, kids’ clinic date and shifts. The table lists rollout status and remaining checks in priority order.

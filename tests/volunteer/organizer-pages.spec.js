@@ -3,7 +3,7 @@ import { expect, test } from '../helpers/browser.js';
 
 const site = 'https://volunteer.berkeleyomnium.com';
 const pages = [
-  { path: '/for-clubs', heading: 'Run your event’s volunteer sign-up on our hub', title: 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium', text: 'It’s free for other clubs.', link: '/bike-race-volunteers' },
+  { path: '/for-clubs', heading: 'Manage your bike race volunteers in one place', title: 'Volunteer Sign-Up for Cycling Club Events | Berkeley Omnium', text: 'It’s free for other clubs.', link: '/bike-race-volunteers' },
   { path: '/bike-race-volunteers', heading: 'How many volunteers does a bike race need?', title: 'How Many Volunteers Does a Bike Race Need? Our 2027 Plan', text: '290 volunteer spots across 89 shifts', link: '/for-clubs' },
   { path: '/bike-race-volunteer-timeline', heading: 'When to line up volunteers for a bike race', title: 'Bike Race Volunteer Timeline: What to Staff and When', text: 'the first volunteer job is on January 20', link: '/bike-race-volunteers' },
   { path: '/volunteer-shift-description', heading: 'How to write a volunteer shift description', title: 'How to Write a Volunteer Shift Description, With Examples', text: 'Answer five questions in about 100 words', link: '/bike-race-volunteers' },
@@ -29,7 +29,7 @@ for (const { path, heading, title, text, link } of pages) {
     await expect(page.getByRole('heading', { level: 1, name: heading })).toHaveCount(1);
     await expect(page).toHaveTitle(title);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${site}${path}`);
-    await expect(page.locator(`#main-content a[href="${link}"]`)).toBeVisible();
+    await expect(page.locator(`#main-content a[href="${link}"]`).first()).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'More from the club' }).getByRole('link', { name: 'For event organizers' }))
       .toHaveAttribute('href', '/for-clubs');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
@@ -46,3 +46,31 @@ for (const path of ['/bike-race-volunteers', '/bike-race-volunteer-timeline']) {
     expect(totals.map((_, column) => String(rows.reduce((sum, row) => sum + Number(row[column]), 0)))).toEqual(totals);
   });
 }
+
+test('organizer can check sample gaps and retry a failed setup request', async ({ page, backend }) => {
+  const submissions = [];
+  backend.handle('POST', '/functions/v1/request-event-setup', request => {
+    submissions.push(request.postDataJSON());
+    return submissions.length === 1 ? { status: 502, body: { accepted: false } } : { body: { accepted: true } };
+  });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/for-clubs.html');
+  await page.getByText('Preview the organizer dashboard').click();
+  await page.getByLabel('Only crews with open spots').check();
+  await expect(page.locator('.crew')).toHaveCount(2);
+  await page.getByText('Request a free event setup').click();
+  await page.getByLabel('Your name').fill('Test Organizer');
+  await page.getByLabel('Email address').fill('test@example.invalid');
+  await page.getByLabel('Club or event name').fill('Sample Race');
+  await page.getByLabel('Event date').fill('2027-04-17');
+  await page.getByLabel('Estimated volunteer spots').fill('30');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const send = page.getByText('Send setup request');
+  await send.click();
+  await expect(page.getByText(/couldn’t confirm delivery/)).toBeVisible();
+  await send.click();
+  await expect(page.getByText(/request is on its way/)).toBeVisible();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0].requestId).toBeTruthy();
+  expect(submissions[1]).toEqual(submissions[0]);
+});

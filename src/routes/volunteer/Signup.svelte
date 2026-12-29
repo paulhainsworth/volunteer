@@ -1,5 +1,7 @@
 <script>
-  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
+  import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
+  import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
+  import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
   import SignupSteps from '../../lib/components/SignupSteps.svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
@@ -534,8 +536,9 @@
     <div class="success-card" role="status">
       <h2>Check your email to finish signing up</h2>
       <SignupSteps current={2} />
+      <p>{role.name} · {formatRoleScheduleDate(role, 'long')} {formatTimeRange(role)}</p>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
-      <OpenMailButton email={guestForm.email} />
+      <SignupRecovery email={guestForm.email} roleId={role.id} edit={() => { awaitingVerification = false; guestError = ''; }} />
     </div>
   {:else if confirmedSignupId}
     <div class="success-card" role="status">
@@ -622,6 +625,7 @@
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up for {role.name}</h3>
           <SignupSteps />
+          <p>No password needed. Your spot is confirmed only after the waiver is signed.</p>
           <ReturningVolunteerLink {roleId} hasEdits={Object.values(guestForm).some(Boolean)} submitting={guestSubmitting} />
 
           {#if guestError && !guestInvalidField}
@@ -655,6 +659,7 @@
             <label for="guest-phone">Phone Number (optional)</label>
             <input id="guest-phone" type="tel" bind:value={guestForm.phone} placeholder="(555) 123-4567" disabled={guestSubmitting} />
           </div>
+          <EmergencyContactNotice />
           <div class="form-row">
             <div class="form-group">
               <label for="guest-emergency-name">Emergency Contact Name *</label>
@@ -674,10 +679,7 @@
           <div class="form-group">
             <label for="guest-affiliation">Team / Club Affiliation *</label>
             <select id="guest-affiliation" bind:value={guestForm.team_club_affiliation_id} disabled={guestSubmitting} required aria-invalid={guestInvalidField === 'guest-affiliation'} aria-describedby={guestInvalidField === 'guest-affiliation' ? 'guest-affiliation-error' : null}>
-              <option value="">-- Select team or club --</option>
-              {#each $affiliations as aff (aff.id)}
-                <option value={aff.id}>{aff.name}</option>
-              {/each}
+              <SignupAffiliations />
             </select>
             {#if guestInvalidField === 'guest-affiliation'}
               <p id="guest-affiliation-error" class="field-error" role="alert">{guestError}</p>

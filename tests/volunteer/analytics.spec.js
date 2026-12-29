@@ -20,7 +20,7 @@ const analyticsTest = test.extend({
     await page.routeWebSocket(/.*/, (socket) => socket.close());
     await page.route(`${origin}/**`, async (route) => {
       const url = new URL(route.request().url());
-      const pathname = url.pathname === '/kids' ? '/kids.html' : url.pathname;
+      const pathname = ['/kids', '/for-clubs'].includes(url.pathname) ? url.pathname + '.html' : url.pathname;
       await route.fulfill({
         response: await route.fetch({ url: `${baseURL}${pathname}${url.search}` }),
       });
@@ -153,3 +153,30 @@ for (const theme of ['light', 'dark']) {
     expect(analytics.scriptRequests).toEqual([]);
   });
 }
+
+analyticsTest('public actions require consent and exclude volunteer and shift data', async ({ page, analytics }) => {
+  await page.goto(origin);
+  const find = page.getByRole('button', { name: 'Find a volunteer shift' });
+  await expect(page.locator('#homepage-volunteer-shifts')).toBeVisible();
+  await find.click();
+  expect(await analytics.queue()).toEqual([]);
+  await page.getByText('Allow analytics', { exact: true }).click();
+  await find.click();
+  const actions = (await analytics.queue()).filter(command => command[1] === 'find_shifts');
+  expect(actions).toHaveLength(1);
+  expect(actions[0][2]).toEqual({ page_location: origin + '/', page_title: 'Volunteer Hub', page_referrer: '', send_to: 'G-ZYDWGPB1SB' });
+});
+
+analyticsTest('organizer analytics send only fixed actions after consent', async ({ page, analytics }) => {
+  await page.goto(origin + '/for-clubs');
+  await page.getByText('Preview the organizer dashboard').click();
+  expect(await analytics.queue()).toEqual([]);
+  await page.getByText('Allow analytics', { exact: true }).click();
+  await page.getByText('Request a free event setup').click();
+  await page.getByLabel('Your name').fill('Synthetic Visitor');
+  const events = (await analytics.queue()).filter(([type]) => type === 'event');
+  expect(events.map(([, name]) => name)).toEqual(['page_view', 'inquiry_started']);
+  for (const [, , data] of events) {
+    expect(data).toEqual({ page_location: origin + '/for-clubs', page_title: 'For organizers', page_referrer: '', send_to: 'G-ZYDWGPB1SB' });
+  }
+});

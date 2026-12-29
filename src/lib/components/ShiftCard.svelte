@@ -1,4 +1,5 @@
 <script>
+  import { firstTimeJob } from '../jobGuides';
   import Icon from './Icon.svelte';
   import MeetingPointText from './MeetingPointText.svelte';
   import CourseMarshalPlace from './CourseMarshalPlace.svelte';
@@ -48,6 +49,7 @@
     {/if}
   </div>
 
+  {#if firstTimeJob(role)}<span class="first-time">First-time volunteers welcome</span>{/if}
   <div class="role-details-compact">
     {#if raceLabel}
       <div class="detail-inline race-line"><Icon name="race" /><span>{raceLabel}</span></div>
@@ -104,6 +106,9 @@
 </article>
 
 <style>
+  .first-time { color: var(--primary-color); font-size: .875rem; font-weight: 600; }
+  .role-actions-compact .btn-secondary { background: transparent; border-color: transparent; }
+  .role-actions-compact .btn-primary { flex-grow: 2; }
   .role-card {
     display: flex;
     flex-direction: column;

@@ -224,6 +224,9 @@
           </div>
         {:else}
           <a href={navHref('/auth/login')} class="nav-link" aria-current={$location === '/auth/login' ? 'page' : undefined} on:click={handleNavClick}>Sign In</a>
+          {#if $siteEvent.isOmnium}
+            <a class="nav-link" href="/for-clubs" on:click={handleNavClick}>For organizers</a>
+          {/if}
           
           <button class="theme-toggle" on:click={() => theme.toggle()} aria-label={themeLabel} aria-pressed={$theme === 'dark'} title={themeLabel}>
             {#if $theme === 'light'}

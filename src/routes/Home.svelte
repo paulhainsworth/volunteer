@@ -1,4 +1,6 @@
 <script>
+  import { raceDatesByYear } from '../lib/raceDays';
+  import { trackPublicAction } from '../lib/analytics';
   import { auth } from '../lib/stores/auth';
   import { push } from 'svelte-spa-router';
   import { onMount } from 'svelte';
@@ -17,6 +19,16 @@
   ];
 
   let websiteMessages;
+  $: dates = raceDatesByYear[websiteMessages?.event_year];
+  const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+  function findShifts() {
+    trackPublicAction('find_shifts');
+    const heading = document.getElementById('homepage-volunteer-shifts');
+    if (!heading) return push('/volunteer');
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }
   // The shift list waits for auth so signed-in visitors are redirected before it loads.
   let showShifts = false;
 
@@ -52,8 +64,15 @@
 
 <div class="home">
   <header class="hero">
-    <h1>Help grow East Bay youth cycling</h1>
-    <p class="tagline">Take a shift at the Berkeley Omnium and help six East Bay high school mountain bike teams. <span class="more-detail">Volunteers make race day happen, and the proceeds go to the teams.</span></p>
+    <h1>Volunteer at the Berkeley Omnium</h1>
+    <p class="race-date">{#if dates}{dateFormat.formatRange(new Date(dates.bhrr), new Date(dates.bsc))} · {/if}Orinda &amp; Berkeley, CA</p>
+    <p class="tagline">Take a shift with Berkeley Bicycle Club and help six East Bay high school mountain bike teams. <span class="more-detail">Check riders in, hand out water or help on the course.</span></p>
+    {#if !$auth.user}
+      <div class="cta-buttons">
+        <button class="btn btn-primary" on:click={findShifts}>Find a volunteer shift</button>
+        <a class="friend-shifts-link" aria-label="My shifts (sign in)" href="#/auth/login">My shifts</a>
+      </div>
+    {/if}
     {#if $auth.user}
       <div class="cta-buttons">
         {#if $auth.isAdmin}
@@ -99,9 +118,24 @@
       <p class="support homepage-thanks">{formatWebsiteMessage(websiteMessages.homepage_thanks, websiteMessages.event_year)}</p>
     {/if}
   {/if}
+  <section class="questions">
+    <h2>Before you sign up</h2>
+    <details><summary>Can I help without joining a club?</summary><p>Yes. Choose “I’m volunteering independently” when you sign up. The first-time filter shows jobs the club recommends for new volunteers.</p></details>
+    <details><summary>What should I bring?</summary><p>Check the meeting point and job guide on your shift. Look for driving and equipment requirements before you commit.</p></details>
+    <details><summary>What if my plans change?</summary><p>Sign in and open My shifts to cancel or offer your shift to someone else. They’ll need to accept and sign the waiver.</p></details>
+    <h2>Organizing your own bike race?</h2>
+    <p>Start with our race weekend schedule, collect waivers and see which crews need help.</p>
+    <a href="/for-clubs">Explore the free tools for organizers</a>
+  </section>
 </div>
 
 <style>
+  .questions { margin: 2rem 0; max-width: 68ch; }
+  .questions summary { cursor: pointer; padding: 0.8rem 0; font-weight: 600; }
+  .questions details { border-bottom: 1px solid var(--border-color); }
+  .questions h2 { margin: 2rem 0 0.65rem; }
+  .race-date { font-weight: 650; margin: 0.4rem 0; }
+  .cta-buttons { align-items: center; margin: 0.85rem 0 0.35rem; }
   .home {
     max-width: 1000px;
     margin: 0 auto;
@@ -176,6 +210,7 @@
   }
 
   .btn {
+    min-height: 44px;
     padding: 0.75rem 1.5rem;
     font-size: 0.9375rem;
     font-weight: 600;

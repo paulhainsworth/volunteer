@@ -6,12 +6,17 @@ export const preferenceKey = 'volunteer-analytics';
 export function analyticsEnabled() {
   return import.meta.env.VITE_VOLUNTEER_ANALYTICS === 'true'
     && window.location.origin === origin
-    && window.location.pathname === '/';
+    && ['/', '/for-clubs', '/for-clubs/'].includes(window.location.pathname);
 }
 
 export function publicAnalyticsPage() {
   const { search, hash } = window.location;
   if (search) return null;
+  if (window.location.pathname !== '/') {
+    return !hash || hash === '#/for-clubs'
+      ? { page_location: origin + '/for-clubs', page_title: 'For organizers', page_referrer: '' }
+      : null;
+  }
   if (!hash || hash === '#/') {
     return { page_location: `${origin}/`, page_title: 'Volunteer Hub', page_referrer: '' };
   }
@@ -98,4 +103,17 @@ export function createAnalytics() {
 
     tag('event', 'page_view', { ...page, send_to: measurementId });
   };
+}
+
+// Only fixed action names on the same consented guest pages as page views.
+const actions = new Set(['find_shifts', 'signup_started', 'signup_link_requested',
+  'preview_opened', 'inquiry_started', 'inquiry_sent']);
+
+export function trackPublicAction(action) {
+  if (!actions.has(action) || !analyticsEnabled() || window[disableKey] !== false
+    || navigator.globalPrivacyControl || readAnalyticsPreference() !== 'granted') return;
+  const page = publicAnalyticsPage();
+  if (!page) return;
+  function tag() { window.dataLayer.push(arguments); }
+  tag('event', action, { ...page, send_to: measurementId });
 }

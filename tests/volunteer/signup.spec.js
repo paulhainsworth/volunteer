@@ -268,7 +268,7 @@ for (const entry of ['dialog', 'page']) {
     const pending = new Promise((resolve) => { finish = resolve; });
     backend.handle('POST', '/auth/v1/signup', () => pending);
     const signIn = page.getByText('Sign in to use your saved details', { exact: true });
-    await page.getByRole('button', { name: entry === 'dialog' ? 'Continue signup' : 'Email me the link' }).click();
+    await page.getByRole('button', { name: entry === 'dialog' ? 'Email me my signup link' : 'Email me the link' }).click();
     try {
       await expect(signIn).toHaveAttribute('aria-disabled', 'true');
       await expect(signIn).not.toHaveAttribute('href', /.+/);
@@ -585,4 +585,19 @@ test('a refused signup shows its reason beside the button on a phone', async ({ 
   const message = page.getByRole('alert').filter({ hasText: 'This shift is already full' });
   await expect(message).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Confirm Signup' })).toBeEnabled();
+});
+
+test('resend keeps the shift and changing email preserves signup details', async ({ page, backend }) => {
+  await openSignup(page, backend);
+  backend.handle('POST', '/auth/v1/resend', (request, url) => {
+    expect(request.postDataJSON().type).toBe('signup');
+    expect(new URL(url.searchParams.get('redirect_to')).searchParams.get('signup_role')).toBe(role.id);
+    return { body: {} };
+  });
+  await page.getByRole('button', { name: 'Email me the link' }).click();
+  await page.getByText('Resend link').click();
+  await expect(page.getByText(/inbox for the new link/)).toBeVisible();
+  await page.getByText('Change email address').click();
+  await expect(page.getByLabel('First Name')).toHaveValue('Test');
+  expect(backend.calls('POST', '/auth/v1/signup')).toBe(1);
 });

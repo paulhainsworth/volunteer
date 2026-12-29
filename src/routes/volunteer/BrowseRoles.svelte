@@ -1,5 +1,7 @@
 <script>
-  import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
+  import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
+  import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
+  import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
   import SignupSteps from '../../lib/components/SignupSteps.svelte';
   import { confirmDiscard } from '../../lib/stores/notifications';
   import VolunteerStories from '../../lib/components/VolunteerStories.svelte';
@@ -16,7 +18,8 @@
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
-  import { jobGuide } from '../../lib/jobGuides';
+  import { trackPublicAction } from '../../lib/analytics';
+  import { jobGuide, firstTimeJob } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
@@ -60,8 +63,8 @@
   // The big race buttons set the same filter as the Event day menu, which also has pre- and post-race.
   const raceSwitchOptions = [
     { value: 'all', name: 'All shifts', day: 'Both races' },
-    { value: 'bhrr', name: 'BHRR', day: 'Sat · Road race' },
-    { value: 'bsc', name: 'BSC', day: 'Sun · Criterium' },
+    { value: 'bhrr', name: 'Saturday', day: 'Road race' },
+    { value: 'bsc', name: 'Sunday', day: 'Criterium' },
   ];
   let raceSwitchAnchor;
 
@@ -76,13 +79,16 @@
   let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
   // One-tap shortcuts for the most common choices. They set the same filters as the menus below.
+  let firstTime = false;
   $: quickPicks = [
+    { id: 'new', label: 'First time', pressed: firstTime },
     { id: 'open', label: 'Open spots', pressed: filterStatus === 'available' },
     { id: 'urgent', label: 'Most needed', pressed: filterStatus === 'urgent' },
     { id: 'short', label: '1 hr or less', pressed: filterDuration === '1-or-less' },
   ];
 
   function toggleQuickPick(id) {
+    if (id === 'new') firstTime = !firstTime;
     if (id === 'open') filterStatus = filterStatus === 'available' ? 'all' : 'available';
     if (id === 'urgent') filterStatus = filterStatus === 'urgent' ? 'all' : 'urgent';
     if (id === 'short') filterDuration = filterDuration === '1-or-less' ? 'all' : '1-or-less';
@@ -92,7 +98,7 @@
   // The homepage shows a few shifts per race until the visitor searches, filters or asks for more.
   const homePreviewCount = 4;
   let expandedRaceGroups = new Set();
-  $: homePreview = embedded && !searchQuery.trim() && filterStatus === 'all' && filterDuration === 'all';
+  $: homePreview = embedded && !firstTime && !searchQuery.trim() && filterStatus === 'all' && filterDuration === 'all';
   function showWholeRaceGroup(id) {
     expandedRaceGroups = new Set(expandedRaceGroups).add(id);
   }
@@ -442,6 +448,7 @@
   }
 
   function clearFilters() {
+    firstTime = false;
     searchQuery = '';
     filterStatus = 'all';
     sortBy = 'date';
@@ -454,11 +461,10 @@
   $: derivedRaceDates = deriveRaceDatesByYear($roles);
   $: isProspectiveVolunteer = !$auth.user;
 
-  $: isProspectiveVolunteer = !$auth.user;
-
   $: upcomingRoles = $roles.filter((role) => !hasShiftEnded(role));
   $: filteredRoles = upcomingRoles
     .filter(role => {
+      if (firstTime && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
       // Search filter
       const query = searchQuery.trim().toLowerCase();
       if (query) {
@@ -502,6 +508,13 @@
       }
       return 0;
     });
+
+  // Keep the visitor's day, duration, availability and search choices.
+  $: suggestions = isProspectiveVolunteer && (firstTime || (embedded && homePreview))
+    ? filteredRoles.filter(role => firstTimeJob(role) && getRemainingSpots(role) > 0)
+      .sort((a, b) => (getRoleDurationHours(a) ?? Infinity) - (getRoleDurationHours(b) ?? Infinity))
+      .slice(0, 3)
+    : [];
 
   $: groupedDomains = (() => {
     const map = new Map();
@@ -612,6 +625,7 @@
     const role = typeof roleOrId === 'object' ? roleOrId : $roles.find((r) => r.id === roleOrId);
     if (!$auth.user) {
       if (!showPiiModal && !selectedRole) captureFocus();
+      trackPublicAction('signup_started');
       piiRole = role;
       piiForm = { ...emptyPiiForm };
       piiError = '';
@@ -659,10 +673,14 @@
       piiError = 'No shift selected.';
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) {
+      piiError = 'Enter an email address like name@example.com.';
+      document.getElementById('pii-email')?.focus();
+      return;
+    }
     const signupRoleId = piiRole.id;
     piiSubmitting = true;
     piiError = '';
-    awaitingVerification = false;
 
     try {
       const result = await createVolunteerAccount(
@@ -679,6 +697,7 @@
       );
 
       if (result.pendingVerification) {
+        trackPublicAction('signup_link_requested');
         awaitingVerification = true;
         return;
       }
@@ -841,7 +860,7 @@
   <div bind:this={raceSwitchAnchor}></div>
   <div class="race-switch" role="group" aria-label="Show shifts for">
     {#each raceSwitchOptions as option (option.value)}
-      <button type="button" class:selected={raceDayFilter === option.value} aria-pressed={raceDayFilter === option.value}
+      <button type="button" aria-label={option.value === 'all' ? undefined : option.name + ' ' + option.day + ' (' + option.value.toUpperCase() + ')'} class:selected={raceDayFilter === option.value} aria-pressed={raceDayFilter === option.value}
         on:click={() => chooseRace(option.value)}>
         <span class="race-switch-name">{option.name}</span>
         <span class="race-switch-day">{option.day}</span>
@@ -921,6 +940,7 @@
   {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
     <div class="empty">
       <p>No shifts match these filters.</p>
+      {#if firstTime}<p>Try another race day or check the job guide for other ways to help.</p>{/if}
       <button type="button" class="btn btn-secondary" on:click={clearFilters}>Clear filters</button>
     </div>
   {:else}
@@ -929,6 +949,17 @@
       <span>{totalOpenSpots} total open spot{totalOpenSpots === 1 ? '' : 's'}</span>
     </div>
 
+    {#if suggestions.length && (firstTime || filteredRoles.length > 1)}
+      <details class="starter" open={firstTime}>
+        <summary>First time volunteering? See suggested shifts</summary>
+        <p>These jobs welcome first-timers. The shortest shifts come first. Check the duties before you sign up.</p>
+        {#each suggestions as shift (shift.id)}
+          <button type="button" on:click={() => showMoreInfo(shift)}>
+            {shift.name} · {formatDateCompact(shift)} {cardTimeLabel(shift)} →
+          </button>
+        {/each}
+      </details>
+    {/if}
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0}
       <section class="critical-spotlight" aria-labelledby="critical-shifts-title">
         <h2 id="critical-shifts-title" class="domains-section-heading">Shifts that need people</h2>
@@ -964,7 +995,7 @@
       <p class="browse-every-shift"><a href="#/volunteer">Browse every shift by team</a></p>
     {:else}
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0 && groupedDomainsDisplay.length > 0}
-      <h2 class="domains-section-heading">Browse by team</h2>
+      <h2 class="domains-section-heading">Browse by volunteer job</h2>
     {/if}
 
     <div class="domains-list">
@@ -1197,12 +1228,14 @@
       {#if awaitingVerification}
         <div class="modal-body" role="status">
           <SignupSteps current={2} />
+          <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}</p>
           <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
-          <OpenMailButton email={piiForm.email} />
+          <SignupRecovery email={piiForm.email} roleId={piiRole.id} edit={() => { awaitingVerification = false; piiError = ''; }} />
         </div>
       {:else}
       <div class="modal-body">
         <SignupSteps />
+          <p>No password needed. Your spot is confirmed only after the waiver is signed.</p>
         <ReturningVolunteerLink roleId={piiRole.id} hasEdits={hasPiiEdits} submitting={piiSubmitting} />
         <div class="form-row">
           <div class="form-group">
@@ -1222,6 +1255,7 @@
           <label for="pii-phone">Phone Number (optional)</label>
           <input id="pii-phone" type="tel" bind:value={piiForm.phone} placeholder="(555) 123-4567" disabled={piiSubmitting} />
         </div>
+        <EmergencyContactNotice />
         <div class="form-row">
           <div class="form-group">
             <label for="pii-emergency-name">Emergency Contact Name *</label>
@@ -1235,10 +1269,7 @@
         <div class="form-group">
           <label for="pii-affiliation">Team / Club Affiliation *</label>
           <select id="pii-affiliation" bind:value={piiForm.team_club_affiliation_id} disabled={piiSubmitting} required>
-            <option value="">-- Select team or club --</option>
-            {#each $affiliations as aff (aff.id)}
-              <option value={aff.id}>{aff.name}</option>
-            {/each}
+            <SignupAffiliations />
           </select>
         </div>
 
@@ -1249,7 +1280,7 @@
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" on:click={dismissPiiModal} disabled={piiSubmitting}>Cancel</button>
         <button type="button" class="btn btn-primary" on:click={submitPiiModal} disabled={piiSubmitting}>
-          {piiSubmitting ? 'Continuing…' : 'Continue signup'}
+          {piiSubmitting ? 'Continuing…' : 'Email me my signup link'}
         </button>
       </div>
       {/if}
@@ -1257,6 +1288,10 @@
 {/if}
 
 <style>
+  .starter { margin: .5rem 0 1rem; padding: .75rem 1rem; background: var(--bg-secondary); border-radius: var(--radius-md); }
+  .starter summary { font-weight: 600; cursor: pointer; }
+  .starter button { display: block; min-height: 44px; text-align: left; font: inherit; color: var(--primary-color); border: 0; background: none; cursor: pointer; }
+  .starter button:hover { text-decoration: underline; }
   .browse-roles {
     overflow-wrap: anywhere;
     container-type: inline-size;
@@ -1396,9 +1431,10 @@
     color: var(--text-muted);
   }
 
-  /* One row on phones so the shift list doesn't move further down; it scrolls sideways if it must. */
+  /* Keep short shifts visible without horizontal scrolling on phones. */
   .quick-picks {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     margin-bottom: 0.75rem;
     overflow-x: auto;
@@ -1406,7 +1442,7 @@
   }
 
   .quick-picks button {
-    flex: none;
+    flex: 0 0 auto;
     min-height: 40px;
     padding: 0.375rem 0.75rem;
     white-space: nowrap;
@@ -1418,6 +1454,10 @@
     font-size: 0.875rem;
     cursor: pointer;
     transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  @media (max-width: 480px) {
+    .quick-picks button { flex: 1 1 42%; min-height: 44px; white-space: normal; }
   }
 
   .quick-picks button[aria-pressed='true'] {
