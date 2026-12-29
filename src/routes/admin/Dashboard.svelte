@@ -11,6 +11,7 @@
   import { volunteers } from '../../lib/stores/volunteers';
   import { waiver } from '../../lib/stores/waiver';
   import { volunteersNeedingWaiver } from '../../lib/waiverReminders';
+  import { compareMarshalNeed, needsMarshals } from '../../lib/courseMarshalPlace';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { describeStaffing } from '../../lib/utils/staffing';
   import {
@@ -84,13 +85,13 @@
   }
 
   function isUrgent({ role, staffing, critical }) {
-    if (critical > 0) return true;
+    if (critical > 0 || needsMarshals(role)) return true;
     return staffing.needsPeople && staffing.filled / staffing.total < 0.5 && getApproxDaysUntilScheduleEnd(role) <= SOON_DAYS;
   }
 
-  /** Critical gaps first, then the soonest. */
+  /** Race course marshals first, then critical gaps, then the soonest. */
   function compareUrgency(a, b) {
-    return Number(b.critical > 0) - Number(a.critical > 0) || compareSchedule(a, b);
+    return compareMarshalNeed(a.role, b.role) || Number(b.critical > 0) - Number(a.critical > 0) || compareSchedule(a, b);
   }
 
   function compareSchedule(a, b) {
@@ -183,7 +184,7 @@
       <section aria-labelledby="urgent-title">
         <div class="section-header">
           <h2 id="urgent-title">Fill these first</h2>
-          {#if urgent.length > 0}<p>Critical spots, then shifts less than half full in the next two weeks</p>{/if}
+          {#if urgent.length > 0}<p>Course marshals, critical spots, then shifts less than half full in the next two weeks</p>{/if}
         </div>
         {#if urgent.length === 0}
           <div class="panel message">

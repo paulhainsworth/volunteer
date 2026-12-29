@@ -839,7 +839,7 @@ test('a shift card shows one length', async ({ page, backend }) => {
 
 
 test('each team shows a photo of its job, and shift info describes it', async ({ page, backend }) => {
-  const feedZone = { ...role, domain_id: 'fixture-feed', domain: { id: 'fixture-feed', name: 'BHRR Feed Zone' } };
+  const feedZone = { ...role, name: 'Feed zone helper', domain_id: 'fixture-feed', domain: { id: 'fixture-feed', name: 'BHRR Feed Zone' } };
   const lunch = { ...role, id: '00000000-0000-4000-8000-000000000031', name: 'Lunch', domain_id: 'fixture-lunch',
     domain: { id: 'fixture-lunch', name: 'BHRR Lunch' } };
   const committee = { ...role, id: '00000000-0000-4000-8000-000000000032', name: 'Chief ref main POC', domain_id: 'fixture-committee',
@@ -863,7 +863,7 @@ test('each team shows a photo of its job, and shift info describes it', async ({
 
   const feedCard = page.locator('.role-card', { has: page.getByRole('heading', { name: feedZone.name, exact: true }) });
   await feedCard.getByRole('button', { name: 'Details' }).click();
-  const details = page.getByRole('dialog', { name: role.name, exact: true });
+  const details = page.getByRole('dialog', { name: feedZone.name, exact: true });
   const infoPhoto = details.getByRole('img', { name: 'A smiling volunteer handing up water bottles at a feed zone' });
   await expect(infoPhoto).toBeVisible();
   await expect.poll(() => infoPhoto.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
@@ -988,6 +988,42 @@ test('most needed is course marshal, follow car, and follow leadout car', async 
   for (const name of ['BSC Course Marshal', 'Signage for follow cars', 'Sag vehicle', 'Corner marshal', 'Water table']) {
     await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
   }
+});
+
+function marshalShifts(backend) {
+  const shift = (n, name, day, start, extra = {}) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000009${n}`, name, event_date: `2099-04-${day}`, start_time: `${start}:00`,
+    end_time: '16:00:00', location: 'Start line', description: 'Help out.', positions_total: 4, critical_positions_required: 1,
+    domain_id: `team-${n}`, domain: { id: `team-${n}`, name: `Team ${n}` }, ...extra,
+  });
+  const early = (day, first) => [0, 1, 2, 3].map((i) => shift(first + i, `Setup ${day}-${i}`, day, '05:00'));
+  const hills = shift(30, 'BHRR Course Marshal', 17, '07:00', { positions_total: 38, critical_positions_required: 25 });
+  // One signup already covers the only critical spot; most spots are still open.
+  const streets = shift(31, 'Course marshal - early morning', 18, '07:15', { positions_total: 11, domain: { id: 'team-31', name: 'BSC Course Marshals' } });
+  const full = shift(32, 'Course marshal - late afternoon', 18, '14:15', { domain: { id: 'team-32', name: 'BSC Course Marshals' } });
+  const list = [shift(33, 'Post flyers', 10, '09:00'), shift(34, 'Follow car - leadout', 17, '06:00'), ...early(17, 10), ...early(18, 20), hills, streets, full];
+  backend.reply('GET', '/rest/v1/volunteer_roles', list);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: streets.id, cnt: 1 }, { role_id: full.id, cnt: 4 }]);
+}
+
+test('race course marshals lead the homepage until they are full', async ({ page, backend }) => {
+  marshalShifts(backend);
+  await page.goto('/');
+
+  const firstIn = (race) => page.getByRole('region', { name: race }).getByRole('heading', { level: 4 }).first();
+  await expect(firstIn('BHRR · Hills Road Race')).toHaveText('BHRR Course Marshal');
+  await expect(firstIn('BSC · Streets Criterium')).toHaveText('Course marshal - early morning');
+  await expect(page.locator('.opening')).toContainText('BHRR Course Marshal');
+  await expect(page.getByRole('heading', { name: 'Course marshal - late afternoon' })).toHaveCount(0);
+});
+
+test('most needed lists race course marshals first when signed in', async ({ page, backend }) => {
+  marshalShifts(backend);
+  await signInFixture(page, backend);
+  await page.goto('/#/volunteer');
+  await page.getByRole('button', { name: 'Most needed' }).click();
+  await expect(page.locator('.role-card').getByRole('heading', { level: 3 }))
+    .toHaveText(['BHRR Course Marshal', 'Course marshal - early morning', 'Follow car - leadout']);
 });
 
 test('the shift leader and roster stay on the card for a visitor', async ({ page, backend }) => {

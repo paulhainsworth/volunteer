@@ -49,3 +49,12 @@ test('a volunteer with an upcoming shift gets no suggestions', async ({ page, ba
   await expect(page.getByRole('heading', { name: 'Upcoming (1)' })).toBeVisible();
   await expect(page.getByRole('region', { name: /Shifts that need you|Back for another year/ })).toHaveCount(0);
 });
+
+test('race course marshals are suggested before other critical shifts', async ({ page, backend }) => {
+  const marshal = shift('07', { name: 'BHRR Course Marshal', positions_total: 6 });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [critical, quiet, marshal]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: marshal.id, cnt: 5 }]);
+  await signInFixture(page, backend);
+  await expect(page.getByRole('region', { name: 'Shifts that need you' }).getByRole('heading', { level: 3 }))
+    .toHaveText(['BHRR Course Marshal', 'Finish Line', 'Water Station']);
+});

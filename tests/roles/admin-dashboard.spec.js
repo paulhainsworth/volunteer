@@ -61,6 +61,18 @@ test('the first load shows what to fill first and the right dates, without listi
   await expect(days.getByRole('link', { name: /Soon and half full/ })).toHaveAttribute('href', '#/admin/roles?roster=soon-half');
 });
 
+test('race course marshals are listed before critical spots until they are full', async ({ page, backend }) => {
+  replyRoles(backend, [
+    makeRole('critical', 'Critical shift', 3, { critical_positions_required: 3 }),
+    makeRole('bsc', 'BSC Course Marshal', 41, { positions_total: 4 }),
+    makeRole('bhrr', 'BHRR Course Marshal', 40, { positions_total: 4 }),
+    makeRole('full', 'BSC Course Marshal - late', 41, { positions_total: 1 }),
+  ], { bsc: 3, full: 1 });
+  await signInFixture(page, backend, 'admin');
+  const names = page.getByRole('region', { name: 'Fill these first' }).locator('.role-name');
+  await expect(names).toHaveText(['BHRR Course Marshal', 'BSC Course Marshal', 'Critical shift']);
+});
+
 test('long lists stay short until opened', async ({ page, backend }) => {
   replyRoles(backend, Array.from({ length: 8 }, (_, index) => makeRole(`short-${index}`, `Short role ${index}`, index + 1)));
   await signInFixture(page, backend, 'admin');
