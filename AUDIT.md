@@ -4,16 +4,16 @@ Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.
 
 ## Production conversion review · December 29, 2026
 
-The local changes address all 12 recommendations from the six findings below. Production verification is still open. The review measured page behavior. It did not establish abandonment rates or conversion lift.
+Release `95c4981` addressed all 12 recommendations from the six findings below. The [production checks](docs/operations.md#shift-guidance-and-outcomes) passed on December 29. No live shift had beginner approval during verification. The review measured page behavior. It did not establish abandonment rates or conversion lift.
 
-### What changed locally
+### What changed in production
 
 - Signup and consent (1, 2, 11). Both guest paths focus the first invalid field and preserve entries. The shorter signup header keeps the schedule and guardian instructions visible. The analytics prompt sits in the footer and leaves page actions clear.
 - Choosing a shift (3, 4, 5, 6, 9). Organizers can set a public title, describe requirements and confirm suitability. The editor lists missing details. The homepage shows a reviewed beginner option above the filters when available. The finder matches up to three shifts by day, start time, length and interest. Cards show hours and minutes. The club message follows the urgent shifts.
 - Club setup (7, 8, 12). Both buttons open the same form. Organizers can omit their date and staffing estimate or enter a range. The sample dashboard covers staffing, rosters, waivers, email and CSV export. The guide explains support and access.
 - Outcomes (10). An admin report counts assignments, critical gaps, cancellations, returning volunteers, accepted setup emails and published events. It keeps operational records separate from optional analytics.
 
-Local verification passed all 458 browser and database tests, 114 Edge Function tests and 338 release checks. The [test plan](TEST_PLAN.md#conversion-review) covers these changes. A separate phone check confirmed that the sample roster downloads, a reversed range stays on the form and an ordered range reaches the stubbed handler. Follow the [rollout order](docs/operations.md#shift-guidance-and-outcomes) before checking production. Existing shifts still need organizer review.
+Local verification passed all 458 browser and database tests, 114 Edge Function tests and 338 release checks. The [test plan](TEST_PLAN.md#conversion-review) covers these changes. A separate phone check confirmed that the sample roster downloads, a reversed range stays on the form and an ordered range reaches the stubbed handler. The live inquiry reached the club inbox. Existing shifts still need organizer review.
 
 I checked the [volunteer homepage](https://volunteer.berkeleyomnium.com/) and [organizer page](https://volunteer.berkeleyomnium.com/for-clubs) in Chromium at phone and desktop sizes. I used synthetic details for incomplete submissions and sent no email. Live shift counts and ordering can change.
 

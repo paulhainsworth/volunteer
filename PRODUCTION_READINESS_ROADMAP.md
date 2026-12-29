@@ -6,9 +6,9 @@ Updated December 29, 2026. This is the delivery sequence for the volunteer hub. 
 
 Deployed the volunteer and organizer pages and [inquiry handler](docs/operations.md#organizer-inquiries) on December 29. The live form accepted one test inquiry and Resend reported delivery. We verified the public signup screen, independent affiliation and organizer preview on production. The standard release checks now exercise club domains with synthetic hostnames. All 23 checks in the two affected files passed against the production build. Conversion impact and inbox placement remain unverified.
 
-### Conversion follow-up awaiting deployment
+### Conversion follow-up deployed December 29, 2026
 
-The [second conversion review](AUDIT.md#production-conversion-review--december-29-2026) led to local signup, shift selection, organizer inquiry and reporting changes. Apply the [rollout steps](docs/operations.md#shift-guidance-and-outcomes) before publishing the frontend. An organizer must review each shift before it can appear as a beginner suggestion. No production conversion lift has been measured.
+The [second conversion review](AUDIT.md#production-conversion-review--december-29-2026) led to release `95c4981`. The [production checks](docs/operations.md#shift-guidance-and-outcomes) passed, including inbox delivery. An organizer must review each shift before it can appear as a beginner suggestion. No production conversion lift has been measured.
 
 ## Remaining work · December 25, 2026
 

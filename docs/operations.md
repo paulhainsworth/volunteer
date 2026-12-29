@@ -128,6 +128,10 @@ Use `deno test tests/edge/request-event-setup.test.ts` for isolated delivery che
 
 ## Shift guidance and outcomes
 
+On December 29, 2026, we deployed [release 95c4981](https://github.com/paulhainsworth/volunteer/commit/95c49811f051c7ac361f78bcd68df585a13f0872) to Vercel deployment `dpl_DVqUHfs9W2WuVpwnQowKqHYUfALY`. The previous frontend was `dpl_96EDQQSNJzv5ib4QmKwkX1mPVuuP`. Staging and production passed the migration, report access and inquiry validation checks. Production kept all 167 shifts and 255 signup records.
+
+The public site passed desktop navigation, mobile form validation, independent affiliation, finder fallback and dashboard preview checks. No shift had beginner approval. The live inquiry used a blank date and a staffing range. The production function (version 5) recorded one receipt and the club inbox received the matching email. That test counts as one inquiry in the report. We stopped before creating a volunteer signup or signing a waiver.
+
 Roll out the [database migration](../supabase/migrations/20270106100000_shift_guidance_and_outcomes.sql) first, then the updated `request-event-setup` function, then the frontend. Verify the target project at each step. Test on staging first. To roll back, restore the previous frontend before the function. Leave the additional columns and table in place.
 
 1. In the shift editor, check the public title, duties, meeting point, date, hours, capacity and leader. Describe equipment, training, driving, age limits and physical demands. Enter “None” only if there are no requirements. Confirm suitability only when a first-time volunteer can do the work. A copied shift needs a fresh review.
