@@ -107,7 +107,7 @@
       supabase.from('volunteer_leader_domains').select('id, name, description, leader:profiles!leader_id(id, first_name, last_name, email)').eq('event_id', params.id).order('name'),
       supabase
         .from('volunteer_roles')
-        .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total, domain_id, leader:profiles!leader_id(id, first_name, last_name, email), signups(id, status, volunteer:profiles!volunteer_id(id, first_name, last_name, email, phone))')
+        .select('id, name, public_title, requirements, first_time_friendly, description, event_date, completion_month, start_time, end_time, location, positions_total, domain_id, leader:profiles!leader_id(id, first_name, last_name, email), signups(id, status, volunteer:profiles!volunteer_id(id, first_name, last_name, email, phone))')
         .eq('event_id', params.id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false })

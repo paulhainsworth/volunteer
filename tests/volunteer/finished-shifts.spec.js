@@ -17,7 +17,7 @@ test('Find a shift leaves out finished shifts and keeps one still under way', as
   await page.goto('/#/volunteer');
   await expect(page.getByRole('heading', { name: underWay.name })).toBeVisible();
   await expect(page.getByRole('heading', { name: overnight.name })).toBeVisible();
-  await expect(page.getByText('10:00 PM – 2:00 AM (~4h)')).toBeVisible();
+  await expect(page.getByText('10:00 PM – 2:00 AM (~4 hours)')).toBeVisible();
   await expect(page.getByText('6 total open spots')).toBeVisible();
   for (const over of [yesterday, thisMorning]) await expect(page.getByText(over.name)).toHaveCount(0);
 

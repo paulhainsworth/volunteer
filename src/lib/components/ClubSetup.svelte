@@ -16,22 +16,28 @@
   let preview = false;
   let opened = false;
   let busy = false;
-  let sent = false;
   let error = '';
   let nameField;
   let requestId;
   let previous;
 
-  async function start() {
+  export let sentRequest = false;
+  export async function start() {
     if (!opened) trackPublicAction('inquiry_started');
     opened = true;
     await tick();
-    nameField?.focus();
+    nameField?.focus({ preventScroll: true });
+    nameField?.scrollIntoView({ block: 'center' });
   }
 
   async function submit(event) {
     if (busy) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
+    const [low, high] = values.spots.split('-').map(Number);
+    if (high < low) {
+      error = 'Enter the smaller number first, for example 20-40.';
+      return;
+    }
     const snapshot = JSON.stringify(values);
     if (snapshot !== previous) requestId = crypto.randomUUID();
     previous = snapshot;
@@ -42,7 +48,7 @@
         body: { ...values, requestId }, signal: AbortSignal.timeout(15000)
       });
       if (failure || !data?.accepted) throw new Error();
-      sent = true;
+      sentRequest = true;
       previous = null;
       trackPublicAction('inquiry_sent');
     } catch {
@@ -54,7 +60,7 @@
 </script>
 
 <div class="actions">
-  {#if !sent}<button class="btn btn-primary" on:click={start}>Request a free event setup</button>{/if}
+  {#if !sentRequest}<button class="btn btn-primary" on:click={start}>Request a free event setup</button>{/if}
   <button class="btn btn-secondary" aria-expanded={preview} on:click={() => {
     preview = !preview;
     if (preview) trackPublicAction('preview_opened');
@@ -75,18 +81,25 @@
       <ul><li>Alex Example · Confirmed</li><li>Sam Sample · Confirmed</li></ul>
       <p>Leaders can see their crew’s contact details. Organizers can download a CSV of the full roster.</p>
     </details>
+    <details>
+      <summary>Preview waivers, email and exports</summary>
+      <p>Registration · 8 confirmed spots. Each volunteer signed the event waiver before confirmation.</p>
+      <p>Sample email to the registration crew · “Meet at the check-in tent at 6:30 AM. Bring a warm layer.”</p>
+      <a download="sample-roster.csv" href="data:text/csv;charset=utf-8,Shift%2CVolunteer%2CStatus%0ARegistration%2CAlex%20Example%2CConfirmed%0ARegistration%2CSam%20Sample%2CConfirmed">Download two sample roster rows (CSV)</a>
+    </details>
   </section>
 {/if}
 
-{#if sent}
+{#if sentRequest}
   <p role="status">Your request is on its way to Berkeley Bicycle Club. We’ll review the event and reply by email.</p>
 {:else if opened}
   <form on:submit|preventDefault={submit}>
     <label>Your name<input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*" bind:this={nameField} /></label>
-    <label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254" /></label>
+    <label>Email address<input type="email" pattern={'[^\\s@]+@[^\\s@]+\\.[^\\s@]+'} title="Enter an address like name@example.org" name="email" autocomplete="email" required maxlength="254" /></label>
     <label>Club or event name<input name="event" required maxlength="120" pattern=".*\S.*" /></label>
-    <label>Event date<input type="date" name="date" required /></label>
-    <label>Estimated volunteer spots<input type="number" name="spots" required min="1" max="99999" /></label>
+    <p>Still planning? Leave the date or estimate blank. A shift that needs four people counts as four spots.</p>
+    <label>Event date (optional)<input type="date" name="date" /></label>
+    <label>Estimated volunteer spots (optional)<input type="text" name="spots" placeholder="30 or 20-40" maxlength="11" pattern={'[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?'} title="Enter a number or range, such as 20-40" /></label>
     <label class="honeypot" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off" /></label>
     <p>We’ll email these details to Berkeley Bicycle Club to review your request. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
     {#if error}<p role="alert">{error}</p>{/if}

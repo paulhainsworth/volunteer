@@ -1,4 +1,5 @@
 <script>
+  import ShiftSuitability from '../../lib/components/ShiftSuitability.svelte';
   import { createEventDispatcher, tick } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { confirmDiscard } from '../../lib/stores/notifications';
@@ -44,7 +45,7 @@
   $: restoreFocus(shifts);
 
   function emptyForm() {
-    return { id: null, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
+    return { id: null, public_title: '', requirements: '', first_time_friendly: false, name: '', event_date: '', start_time: '', end_time: '', location: '', positions_total: 1, domain_id: '', description: '' };
   }
 
   /** Moves the dates in the open form and the kept draft after the race day moved every saved shift. */
@@ -97,6 +98,10 @@
     form = {
       id: shift.id,
       name: shift.name,
+      public_title: shift.public_title || '',
+      requirements: shift.requirements || '',
+      first_time_friendly: shift.first_time_friendly === true,
+      leader: shift.leader,
       event_date: shift.event_date ?? '',
       start_time: shift.start_time?.slice(0, 5) ?? '',
       end_time: shift.end_time?.slice(0, 5) ?? '',
@@ -167,6 +172,10 @@
       domain_id: form.domain_id || null,
       description: form.description.trim() || null,
     };
+    const initial = form.id ? JSON.parse(original) : {};
+    for (const key of ['public_title', 'requirements', 'first_time_friendly']) {
+      if (form[key] || initial[key]) values[key] = form[key];
+    }
     // An unchanged date isn't sent, because the race day may have moved the shift since the form opened.
     if (form.id && form.event_date === JSON.parse(original).event_date) delete values.event_date;
     saving = true;
@@ -265,6 +274,7 @@
         <option value="">No team</option>
         {#each teams as team (team.id)}<option value={team.id}>{team.name}</option>{/each}
       </select>
+      <ShiftSuitability bind:form {teams} disabled={saving} />
       <label for="shift-description">Description (optional)</label>
       <textarea id="shift-description" rows="4" maxlength="5000" bind:value={form.description}></textarea>
       <button class="btn" type="submit">{saving ? 'Saving…' : form.id ? 'Save shift' : 'Add shift'}</button>

@@ -8,6 +8,8 @@ The [admin management retirement migration](20261118001300_retire_admin_affiliat
 
 **Populated clinic tables require two steps.** Apply [the clinic year column](20261218000000_add_clinic_year.sql) first. Follow the [clinic rollout](../../docs/operations.md#roll-out-clinic-registration-by-year) to verify existing years before applying [the reservation change](20261218000100_scope_clinic_registrations_by_year.sql). Empty tables need no intervention.
 
+[Shift guidance and outcomes](20270106100000_shift_guidance_and_outcomes.sql) adds public shift guidance, clears copied endorsements, restricts setup receipts and adds an admin report. Apply it before deploying the updated inquiry function or frontend. See the [rollout checks](../../docs/operations.md#shift-guidance-and-outcomes).
+
 ## Option A: Supabase Dashboard (SQL Editor)
 
 1. Open your project in [Supabase Dashboard](https://supabase.com/dashboard) → **SQL Editor**.

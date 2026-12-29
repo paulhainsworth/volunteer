@@ -534,10 +534,14 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
   await page.getByLabel('Event date').fill('2099-04-18');
   await page.getByLabel('Start time').fill('08:00');
   await page.getByLabel('End time').fill('09:30');
+  await page.getByLabel('Public title (optional)').fill('Welcome riders');
+  await page.getByLabel('Requirements', { exact: true }).fill('Bring a warm layer');
+  await page.getByLabel(/I confirm a first-time volunteer/).check();
+  await expect(page.getByText(/To recommend this shift/)).toContainText('meeting point');
   await page.getByLabel('Admin note').fill('Worked with the fixture engineer.');
   await page.getByRole('button', { name: /create shift/i }).click();
   await expect(page).toHaveURL(/#\/admin\/roles$/);
-  expect(records.get(role.id)).toMatchObject({ name: 'Fixture New Shift', positions_total: 4 });
+  expect(records.get(role.id)).toMatchObject({ name: 'Fixture New Shift', positions_total: 4, public_title: 'Welcome riders', requirements: 'Bring a warm layer', first_time_friendly: true });
   expect(records.get(role.id)).not.toHaveProperty('admin_note');
   expect(note).toMatchObject({ role_id: role.id, note: 'Worked with the fixture engineer.' });
 
@@ -554,6 +558,7 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
   await page.goto(`/#/admin/roles/${role.id}`);
   await page.getByRole('button', { name: 'Duplicate shift', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${duplicateId}$`));
+  expect(records.get(duplicateId).first_time_friendly).toBeFalsy();
   expect(records.get(duplicateId).name).toBe('Fixture Updated Shift');
   await page.getByRole('button', { name: 'Delete shift', exact: true }).click();
   await page.getByRole('dialog', { name: 'Delete this shift?' }).getByRole('button', { name: 'Delete shift' }).click();

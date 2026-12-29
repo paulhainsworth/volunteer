@@ -3,7 +3,7 @@ import { parseEventDate } from './utils/timeDisplay.js';
 
 const DAY_MS = 86400000;
 // Database-managed and per-season fields that a copied shift must not inherit.
-const NOT_COPIED = ['id', 'created_at', 'updated_at', 'created_by', 'signups', 'positions_filled'];
+const NOT_COPIED = ['id', 'reviewed_shift_id', 'first_time_friendly', 'created_at', 'updated_at', 'created_by', 'signups', 'positions_filled'];
 
 function toDateString(date) {
   return date.toISOString().slice(0, 10);

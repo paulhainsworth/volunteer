@@ -22,7 +22,7 @@
   <section aria-labelledby="privacy-collect">
     <h2 id="privacy-collect">We collect what it takes to staff a shift</h2>
     <ul>
-      <li>If you request an event site, we email your name, email address, event name, date and estimated staffing to Berkeley Bicycle Club for review.</li>
+      <li>If you request an event site, we email your name, email address, event name and any date or staffing estimate you provide to Berkeley Bicycle Club. When the mail provider accepts it, we record a random request number and the time to count inquiries and avoid counting retries twice.</li>
       <li>Your account: name, email, phone number and the team or club you ride with.</li>
       <li>An emergency contact: their name and phone number, and your relationship if you give it.</li>
       <li>Your shifts: the shifts you sign up for, cancel or hand to someone else. To hand off a shift, you give us the other person's email address. On the day, whoever runs your shift can record when you arrived.</li>

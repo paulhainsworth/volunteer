@@ -1,4 +1,5 @@
 <script>
+  import Outcomes from '../../lib/components/Outcomes.svelte';
   import Icon from '../../lib/components/Icon.svelte';
   import MeetingPointsEditor from '../../lib/components/MeetingPointsEditor.svelte';
   import StaffingMeter from '../../lib/components/StaffingMeter.svelte';
@@ -297,6 +298,7 @@
         </div>
       </section>
     </div>
+    <Outcomes />
   {/if}
 </div>
 

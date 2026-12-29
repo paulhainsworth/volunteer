@@ -819,21 +819,21 @@ test('a shift card shows one length', async ({ page, backend }) => {
   await page.goto('/#/volunteer');
 
   const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
-  await expect(card('Course marshal - early morning')).toContainText('Est. 3.5h');
-  await expect(card('Course marshal - early morning')).not.toContainText('(~3.75h)');
-  await expect(card('Course setup')).toContainText('(~2h)');
+  await expect(card('Course marshal - early morning')).toContainText('Est. 3 hours 30 min');
+  await expect(card('Course marshal - early morning')).not.toContainText('(~3 hours 45 min)');
+  await expect(card('Course setup')).toContainText('(~2 hours)');
   await expect(card('Course setup')).not.toContainText('Est.');
 
   await card('Course marshal - early morning').getByRole('button', { name: 'Details' }).click();
   const details = page.getByRole('dialog', { name: 'Course marshal - early morning' });
   await expect(details.getByText('Est. duration')).toBeVisible();
-  await expect(details.getByText('3.5h')).toBeVisible();
-  await expect(details.getByText('(3.75h)')).toHaveCount(0);
+  await expect(details.getByText('3 hours 30 min')).toBeVisible();
+  await expect(details.getByText('(3 hours 45 min)')).toHaveCount(0);
   await details.getByRole('button', { name: 'Close' }).click();
 
   await card('Course setup').getByRole('button', { name: 'Details' }).click();
   const setup = page.getByRole('dialog', { name: 'Course setup' });
-  await expect(setup.getByText('(2h)')).toBeVisible();
+  await expect(setup.getByText('(2 hours)')).toBeVisible();
   await expect(setup.getByText('Est. duration')).toHaveCount(0);
 });
 
@@ -1139,7 +1139,10 @@ test('Back closes the signup and details dialogs instead of leaving the shift li
 
 test('a new volunteer can jump to beginner shifts and choose independent signup', async ({ page, backend }) => {
   backend.reply('GET', '/rest/v1/volunteer_roles', [
-    { ...role, name: 'Registration table' }, { ...role, id: 'driver', name: 'Setup truck driver' }
+    { ...role, name: 'Registration table', first_time_friendly: true, requirements: 'None', location: 'Tent', leader_id: 'staff' },
+    { ...role, id: 'driver', name: 'Setup truck driver' },
+    { ...role, id: 'lead', name: 'Kids race', location: 'Start', requirements: 'Lead the race', leader_id: 'staff' },
+    { ...role, id: 'incomplete', name: 'Sign pickup', first_time_friendly: true }
   ]);
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
   backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'solo', name: 'N/A' }]);
@@ -1150,10 +1153,51 @@ test('a new volunteer can jump to beginner shifts and choose independent signup'
   await expect(page.locator('#homepage-volunteer-shifts')).toBeVisible();
   await find.click();
   await expect(page.locator('#homepage-volunteer-shifts')).toBeFocused();
+  await expect(page.locator('.starter button')).toBeInViewport();
+  await expect(page.locator('.starter')).toContainText('Tent');
   await page.getByRole('button', { name: 'First time', exact: true }).click();
   await expect(page.locator('.role-card')).toHaveCount(1);
   await expect(page.locator('.starter button')).toContainText('Registration table');
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await page.locator('#pii-affiliation').selectOption({ label: 'I’m volunteering independently' });
   await expect(page.locator('#pii-affiliation')).toHaveValue('solo');
+});
+
+for (const [width, height] of [[320,720], [390,844], [1440,900]]) {
+  test(`signup errors stay beside the first missing field at ${width}px`, async ({ page, backend }) => {
+    backend.reply('GET', '/rest/v1/volunteer_roles', [role]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+    await page.setViewportSize({width, height});
+    await page.goto('/#/volunteer');
+    await page.getByRole('button', {name: 'Sign Up', exact: true}).click();
+    const submit = page.getByRole('button', { name: 'Email me my signup link' });
+    await submit.click();
+    await expect(page.locator('#pii-first')).toBeFocused();
+    await expect(page.locator('#pii-issue')).toBeInViewport({ratio: 1});
+    await page.locator('#pii-first').fill('Alex');
+    await page.locator('#pii-last').fill('Example');
+    await page.locator('#pii-email').fill('alex@example.invalid');
+    await submit.click();
+    await expect(page.locator('#pii-emergency-name')).toBeFocused();
+    await expect(page.locator('#pii-issue')).toBeInViewport({ratio: 1});
+    await expect(page.locator('#pii-first')).toHaveValue('Alex');
+  });
+}
+
+test('the finder ranks three complete shifts and respects interests and time', async ({ page, backend }) => {
+  const shifts = [1,2,3,4].map(i => ({ ...role, id: String(i), leader_id: 'leader', requirements: 'None',
+    name: 'Internal ' + i, public_title: 'Registration ' + i, location: 'Tent', critical_positions_required: i === 4 ? 2 : 0,
+    estimate_duration_hours: .25 }));
+  backend.reply('GET', '/rest/v1/volunteer_roles', shifts);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  await page.getByText('Help me choose a shift').click();
+  await expect(page.locator('.starter button')).toHaveCount(3);
+  await expect(page.locator('.starter button').first()).toContainText('Registration 4');
+  await expect(page.locator('.role-card').first()).toContainText('15 min');
+  await page.getByLabel('Interest', {exact:true}).fill('Registration 2');
+  await expect(page.locator('.starter button')).toHaveCount(1);
+  await page.getByRole('combobox', {name:'Start time', exact:true}).selectOption('evening');
+  await expect(page.getByText(/No reviewed shifts/)).toBeVisible();
 });

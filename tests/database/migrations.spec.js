@@ -2943,3 +2943,35 @@ test('a signed-in volunteer sees shifts of live events only', { timeout: 180000 
   }
   expect(released.status, released.stderr).toBe(0);
 });
+
+test('only administrators get aggregate outcomes and copied shifts lose endorsements', () => {
+  const admin = randomUUID(), person = randomUUID(), shift = randomUUID();
+  const result = sql('fresh', ['-qAtc', `
+    BEGIN;
+    INSERT INTO auth.users(id,email) VALUES ('${admin}','outcomes-admin@example.invalid'), ('${person}','outcomes-test@example.invalid');
+    UPDATE profiles SET role='admin' WHERE id='${admin}';
+    INSERT INTO volunteer_roles(id,name,event_date,start_time,end_time,positions_total,critical_positions_required,first_time_friendly)
+      VALUES ('${shift}','Example','2085-06-22','08:00','10:00',4,3,true);
+    INSERT INTO volunteer_roles(name,event_date,start_time,end_time,positions_total,reviewed_shift_id,first_time_friendly)
+      VALUES ('Copied','2084-06-22','08:00','10:00',4,'${shift}',true);
+    SELECT first_time_friendly FROM volunteer_roles WHERE name='Copied' AND event_date='2084-06-22';
+    INSERT INTO signups(role_id,volunteer_id) SELECT id,'${person}' FROM volunteer_roles WHERE id='${shift}' OR (name='Copied' AND event_date='2084-06-22');
+    INSERT INTO setup_receipts VALUES (gen_random_uuid(),'2085-06-22 12:00+00');
+    SELECT has_function_privilege('anon','public.volunteer_outcomes(date,date)','EXECUTE'),
+      has_table_privilege('authenticated','public.setup_receipts','SELECT');
+    SET LOCAL ROLE authenticated;
+    SET LOCAL request.jwt.claim.sub = '${person}';
+    DO $$ BEGIN
+      PERFORM volunteer_outcomes('2085-06-22','2085-06-22');
+      RAISE EXCEPTION 'unexpected access';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+    SET LOCAL request.jwt.claim.sub = '${admin}';
+    SELECT volunteer_outcomes('2085-06-22','2085-06-22');
+    ROLLBACK;
+  `]);
+  expect(result.status, result.stderr).toBe(0);
+  const lines = result.stdout.trim().split('\n');
+  expect(lines.slice(0,2)).toEqual(['f','f|f']);
+  expect(JSON.parse(lines[2])).toMatchObject({spots:4,confirmed:1,critical:2,required:3,people:1,returning:1,inquiries:1});
+  expect(lines[2]).not.toContain(person);
+});

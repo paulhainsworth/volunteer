@@ -8,7 +8,8 @@
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { fetchPublicShiftLeaders, fetchStaffShiftRoster, isShiftStaff } from '../../lib/shiftRoster';
-  import { onDestroy, onMount } from 'svelte';
+  import { firstGuestIssue, focusIssue } from '../../lib/utils/guestSignup';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { modalDialog } from '../../lib/actions/modalDialog';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../../lib/websiteMessages';
   import { roles } from '../../lib/stores/roles';
@@ -19,7 +20,8 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { trackPublicAction } from '../../lib/analytics';
-  import { jobGuide, firstTimeJob } from '../../lib/jobGuides';
+  import { firstTimeJob, publicTitle, missingDetails } from '../../lib/shiftReadiness';
+  import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
@@ -79,6 +81,9 @@
   let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
   // One-tap shortcuts for the most common choices. They set the same filters as the menus below.
+  let finderOpen = false;
+  let period = 'all';
+  let interest = '';
   let firstTime = false;
   $: quickPicks = [
     { id: 'new', label: 'First time', pressed: firstTime },
@@ -164,6 +169,7 @@
   };
   let piiForm = { ...emptyPiiForm };
   let piiSubmitting = false;
+  let piiInvalid = '';
   let piiError = '';
   let awaitingVerification = false;
 
@@ -384,7 +390,7 @@
 
   function cardTimeLabel(role) {
     const duration = calculateDuration(role.start_time, role.end_time);
-    return formatTimeRange(role) + (!cardEstimateLabel(role) && duration != null ? ` (~${duration}h)` : '');
+    return formatTimeRange(role) + (!cardEstimateLabel(role) && duration != null ? ` (~${formatEstimateDuration(duration)})` : '');
   }
 
   function getRemainingSpots(role) {
@@ -448,6 +454,8 @@
   }
 
   function clearFilters() {
+    period = 'all';
+    interest = '';
     firstTime = false;
     searchQuery = '';
     filterStatus = 'all';
@@ -468,7 +476,7 @@
       // Search filter
       const query = searchQuery.trim().toLowerCase();
       if (query) {
-        const matchesName = role.name.toLowerCase().includes(query);
+        const matchesName = publicTitle(role).toLowerCase().includes(query) || role.name.toLowerCase().includes(query);
         const matchesDescription = role.description?.toLowerCase().includes(query);
         const matchesLocation = role.location?.toLowerCase().includes(query);
         const matchesVolunteer = publicNames.get(role.id)?.some((name) => name.toLowerCase().includes(query));
@@ -509,12 +517,25 @@
       return 0;
     });
 
-  // Keep the visitor's day, duration, availability and search choices.
-  $: suggestions = isProspectiveVolunteer && (firstTime || (embedded && homePreview))
-    ? filteredRoles.filter(role => firstTimeJob(role) && getRemainingSpots(role) > 0)
-      .sort((a, b) => (getRoleDurationHours(a) ?? Infinity) - (getRoleDurationHours(b) ?? Infinity))
-      .slice(0, 3)
-    : [];
+  function rankMatches(list, dates, time, text, beginner) {
+    const words = text.trim().toLowerCase().split(/\s+/);
+    const weekend = role => ['bhrr', 'bsc'].includes(eventDayForRole(role, dates));
+    return list.filter(role => {
+      if (getRemainingSpots(role) <= 0 || missingDetails(role).length || (beginner && !firstTimeJob(role))) return false;
+      const hour = Number(role.start_time.slice(0, 2));
+      if (time !== 'all' && time !== (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening')) return false;
+      const duties = [publicTitle(role), role.description, role.domain?.name].join(' ').toLowerCase();
+      return words.every(word => duties.includes(word));
+    }).sort((a,b) => weekend(b) - weekend(a) || firstTimeJob(b) - firstTimeJob(a)
+      || getCriticalOpenSpots(b) - getCriticalOpenSpots(a)
+      || getRoleDurationHours(a) - getRoleDurationHours(b)).slice(0, 3);
+  }
+  // Before a shift has been reviewed, let visitors inspect the first opening without endorsing it.
+  $: firstOpening = embedded && homePreview && !finderOpen
+    ? filteredRoles.find(role => getRemainingSpots(role) > 0 && role.event_date && role.location && role.description)
+    : null;
+  $: suggestions = rankMatches(filteredRoles, derivedRaceDates, finderOpen ? period : 'all',
+    finderOpen ? interest : '', firstTime || !finderOpen);
 
   $: groupedDomains = (() => {
     const map = new Map();
@@ -627,6 +648,7 @@
       if (!showPiiModal && !selectedRole) captureFocus();
       trackPublicAction('signup_started');
       piiRole = role;
+      piiInvalid = '';
       piiForm = { ...emptyPiiForm };
       piiError = '';
       awaitingVerification = false;
@@ -657,27 +679,15 @@
 
   async function submitPiiModal() {
     const f = piiForm;
-    if (!f.first_name?.trim() || !f.last_name?.trim() || !f.email?.trim()) {
-      piiError = 'First name, last name, and email are required.';
+    const issue = firstGuestIssue(f);
+    piiInvalid = issue ? 'pii-' + issue[0] : '';
+    if (issue) {
+      piiError = issue[1];
+      await tick();
+      focusIssue(piiInvalid);
       return;
     }
-    if (!f.team_club_affiliation_id?.trim()) {
-      piiError = 'Please select a team or club affiliation.';
-      return;
-    }
-    if (!f.emergency_contact_name?.trim() || !f.emergency_contact_phone?.trim()) {
-      piiError = 'Add an emergency contact name and phone. We use them on race day.';
-      return;
-    }
-    if (!piiRole) {
-      piiError = 'No shift selected.';
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) {
-      piiError = 'Enter an email address like name@example.com.';
-      document.getElementById('pii-email')?.focus();
-      return;
-    }
+    if (!piiRole) return;
     const signupRoleId = piiRole.id;
     piiSubmitting = true;
     piiError = '';
@@ -717,8 +727,8 @@
     
     if (navigator.share) {
       navigator.share({
-        title: role.name,
-        text: `Sign up to volunteer: ${role.name}`,
+        title: publicTitle(role),
+        text: `Sign up to volunteer: ${publicTitle(role)}`,
         url: url
       }).catch(() => {});
     } else {
@@ -857,6 +867,56 @@
     </section>
   {/if}
 
+  {#if isProspectiveVolunteer && !loading && !error && upcomingRoles.length}
+    <div class="finder">
+      <button type="button" class="finder-toggle" aria-expanded={finderOpen} on:click={() => finderOpen = !finderOpen}>
+        {finderOpen ? 'Close shift finder' : 'Help me choose a shift'}
+      </button>
+      {#if finderOpen}
+        <div class="preferences">
+          <label>Preferred day<select bind:value={raceDayFilter}>
+            <option value="all">Any day</option><option value="bhrr">{raceLabels.bhrr}</option><option value="bsc">{raceLabels.bsc}</option>
+            <option value="pre-race">Before race weekend</option><option value="post-race">After race weekend</option>
+          </select></label>
+          <label>Start time<select bind:value={period}>
+            <option value="all">Any time</option><option value="morning">Before noon</option><option value="afternoon">Noon to 5 PM</option><option value="evening">5 PM or later</option>
+          </select></label>
+          <label>Time available<select bind:value={filterDuration}>
+            <option value="all">Any length</option><option value="1-or-less">Up to 1 hour</option>
+            <option value="2-3">Over 1 to 3 hours</option><option value="4-5">Over 3 to 5 hours</option>
+            <option value="6-8">Over 5 to 8 hours</option><option value="full-day">Over 8 hours</option>
+          </select></label>
+          <label>Interest<input bind:value={interest} placeholder="Try registration" /></label>
+          <label><input type="checkbox" bind:checked={firstTime} /> First-time shifts only</label>
+        </div>
+      {/if}
+      {#if suggestions.length && (embedded || firstTime || finderOpen)}
+        <section class="starter" aria-label="Suggested shifts">
+          {#each suggestions.slice(0, finderOpen || firstTime ? 3 : 1) as shift (shift.id)}
+            <div>
+              <span class="fit">{firstTimeJob(shift) ? 'First-time volunteers welcome' : 'Open shift'}</span>
+              <strong>{publicTitle(shift)}</strong>
+              <div>{raceCardLabels[eventDayForRole(shift, derivedRaceDates)] || 'Other dates'} · {formatDateCompact(shift)}</div>
+              <div>{cardTimeLabel(shift)}{#if cardEstimateLabel(shift)} · Est. {cardEstimateLabel(shift)}{/if}</div>
+              <div>Meet at {shift.location}</div>
+              <button type="button" on:click={() => handleSignup(shift)}>Sign up<span class="visually-hidden"> for {publicTitle(shift)}</span></button>
+              <p>{shift.description}</p>
+              <p>Requirements · {shift.requirements}</p>
+            </div>
+          {/each}
+        </section>
+      {:else if firstOpening}
+        <div class="opening">
+          <strong>Open shift · {publicTitle(firstOpening)}</strong>
+          <div>{formatDateCompact(firstOpening)} · {cardTimeLabel(firstOpening)}</div>
+          <button type="button" class="finder-toggle" on:click={() => showMoreInfo(firstOpening)}>View details and sign up</button>
+        </div>
+      {:else if finderOpen || firstTime}
+        <p role="status">No reviewed shifts match. Try another time or <button type="button" class="finder-toggle" on:click={() => { clearFilters(); finderOpen = false; }}>Browse all shifts</button></p>
+      {/if}
+    </div>
+  {/if}
+
   <div bind:this={raceSwitchAnchor}></div>
   <div class="race-switch" role="group" aria-label="Show shifts for">
     {#each raceSwitchOptions as option (option.value)}
@@ -949,23 +1009,9 @@
       <span>{totalOpenSpots} total open spot{totalOpenSpots === 1 ? '' : 's'}</span>
     </div>
 
-    {#if suggestions.length && (firstTime || filteredRoles.length > 1)}
-      <details class="starter" open={firstTime}>
-        <summary>First time volunteering? See suggested shifts</summary>
-        <p>These jobs welcome first-timers. The shortest shifts come first. Check the duties before you sign up.</p>
-        {#each suggestions as shift (shift.id)}
-          <button type="button" on:click={() => showMoreInfo(shift)}>
-            {shift.name} · {formatDateCompact(shift)} {cardTimeLabel(shift)} →
-          </button>
-        {/each}
-      </details>
-    {/if}
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0}
       <section class="critical-spotlight" aria-labelledby="critical-shifts-title">
         <h2 id="critical-shifts-title" class="domains-section-heading">Shifts that need people</h2>
-        {#if websiteMessages?.opportunities_message}
-          <p class="critical-spotlight-intro">{formatWebsiteMessage(websiteMessages.opportunities_message, websiteMessages.event_year)}</p>
-        {/if}
         {#each criticalDayGroups as group (group.id)}
           <section class="critical-day-group" aria-labelledby={group.headingId}>
             <h3 id={group.headingId} class="critical-day-heading">
@@ -988,6 +1034,9 @@
             {/if}
           </section>
         {/each}
+        {#if websiteMessages?.opportunities_message}
+          <p class="critical-spotlight-intro">{formatWebsiteMessage(websiteMessages.opportunities_message, websiteMessages.event_year)}</p>
+        {/if}
       </section>
     {/if}
 
@@ -1071,7 +1120,7 @@
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
   {@const isOver = hasShiftEnded(selectedRole)}
   {@const domainMeta = getDomainMeta(selectedRole, publicLeaders)}
-  {@const timeDisplay = formatTimeRange(selectedRole) + (!estimateLabel && duration != null ? ` (${duration}h)` : '')}
+  {@const timeDisplay = formatTimeRange(selectedRole) + (!estimateLabel && duration != null ? ` (${formatEstimateDuration(duration)})` : '')}
   
   <dialog
     class="modal-content"
@@ -1086,7 +1135,7 @@
           style:object-position={infoPhoto.focus} />
       </picture>
       <div class="modal-header">
-        <h2 id="shift-info-title">{selectedRole.name}</h2>
+        <h2 id="shift-info-title">{publicTitle(selectedRole)}</h2>
         <span class="status-badge {status.class}">{status.label}</span>
       </div>
 
@@ -1167,6 +1216,7 @@
 
         <ShiftVolunteerNames names={signedUpNames(selectedRole, staffRosters, publicNames)} confirmedCount={selectedRole.positions_filled} />
 
+        {#if selectedRole.requirements}<p>Requirements · {selectedRole.requirements}</p>{/if}
         {#if selectedRole.description}
           <div class="description-section">
             <strong>Description</strong>
@@ -1223,33 +1273,37 @@
   >
       <button class="modal-close" on:click={dismissPiiModal} aria-label="Close">×</button>
       <div class="modal-header">
-        <h2 id="shift-signup-title">Sign up for {piiRole.name}</h2>
+        <h2 id="shift-signup-title">Sign up for {publicTitle(piiRole)}</h2>
       </div>
       {#if awaitingVerification}
         <div class="modal-body" role="status">
           <SignupSteps current={2} />
-          <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}</p>
+          <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}{#if cardEstimateLabel(piiRole)} · Est. {cardEstimateLabel(piiRole)}{/if}</p>
           <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
           <SignupRecovery email={piiForm.email} roleId={piiRole.id} edit={() => { awaitingVerification = false; piiError = ''; }} />
         </div>
       {:else}
       <div class="modal-body">
+        <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}{#if cardEstimateLabel(piiRole)} · Est. {cardEstimateLabel(piiRole)}{/if}</p>
         <SignupSteps />
-          <p>No password needed. Your spot is confirmed only after the waiver is signed.</p>
+          <p>No password needed.</p>
         <ReturningVolunteerLink roleId={piiRole.id} hasEdits={hasPiiEdits} submitting={piiSubmitting} />
         <div class="form-row">
           <div class="form-group">
             <label for="pii-first">First Name *</label>
-            <input id="pii-first" type="text" bind:value={piiForm.first_name} placeholder="First name" disabled={piiSubmitting} />
+            <input id="pii-first" type="text" bind:value={piiForm.first_name} placeholder="First name" disabled={piiSubmitting} required aria-invalid={piiInvalid === 'pii-first'} aria-describedby={piiInvalid === 'pii-first' ? 'pii-issue' : undefined} />
+            {#if piiInvalid === 'pii-first'}<span id="pii-issue" role="alert" class="field-error">{piiError}</span>{/if}
           </div>
           <div class="form-group">
             <label for="pii-last">Last Name *</label>
-            <input id="pii-last" type="text" bind:value={piiForm.last_name} placeholder="Last name" disabled={piiSubmitting} />
+            <input id="pii-last" type="text" bind:value={piiForm.last_name} placeholder="Last name" disabled={piiSubmitting} required aria-invalid={piiInvalid === 'pii-last'} aria-describedby={piiInvalid === 'pii-last' ? 'pii-issue' : undefined} />
+            {#if piiInvalid === 'pii-last'}<span id="pii-issue" role="alert" class="field-error">{piiError}</span>{/if}
           </div>
         </div>
         <div class="form-group">
           <label for="pii-email">Email Address *</label>
-          <input id="pii-email" type="email" bind:value={piiForm.email} placeholder="you@example.com" disabled={piiSubmitting} />
+          <input id="pii-email" type="email" bind:value={piiForm.email} placeholder="you@example.com" disabled={piiSubmitting} required aria-invalid={piiInvalid === 'pii-email'} aria-describedby={piiInvalid === 'pii-email' ? 'pii-issue' : undefined} />
+            {#if piiInvalid === 'pii-email'}<span id="pii-issue" role="alert" class="field-error">{piiError}</span>{/if}
         </div>
         <div class="form-group">
           <label for="pii-phone">Phone Number (optional)</label>
@@ -1259,25 +1313,26 @@
         <div class="form-row">
           <div class="form-group">
             <label for="pii-emergency-name">Emergency Contact Name *</label>
-            <input id="pii-emergency-name" type="text" bind:value={piiForm.emergency_contact_name} placeholder="Full name" disabled={piiSubmitting} required />
+            <input id="pii-emergency-name" type="text" bind:value={piiForm.emergency_contact_name} placeholder="Full name" disabled={piiSubmitting} required aria-invalid={piiInvalid === 'pii-emergency-name'} aria-describedby={piiInvalid === 'pii-emergency-name' ? 'pii-issue' : undefined} />
+            {#if piiInvalid === 'pii-emergency-name'}<span id="pii-issue" role="alert" class="field-error">{piiError}</span>{/if}
           </div>
           <div class="form-group">
             <label for="pii-emergency-phone">Emergency Contact Phone *</label>
-            <input id="pii-emergency-phone" type="tel" bind:value={piiForm.emergency_contact_phone} placeholder="(555) 123-4567" disabled={piiSubmitting} required />
+            <input id="pii-emergency-phone" type="tel" bind:value={piiForm.emergency_contact_phone} placeholder="(555) 123-4567" disabled={piiSubmitting} required aria-invalid={piiInvalid === 'pii-emergency-phone'} aria-describedby={piiInvalid === 'pii-emergency-phone' ? 'pii-issue' : undefined} />
+            {#if piiInvalid === 'pii-emergency-phone'}<span id="pii-issue" role="alert" class="field-error">{piiError}</span>{/if}
           </div>
         </div>
         <div class="form-group">
           <label for="pii-affiliation">Team / Club Affiliation *</label>
-          <select id="pii-affiliation" bind:value={piiForm.team_club_affiliation_id} disabled={piiSubmitting} required>
+          <select id="pii-affiliation" bind:value={piiForm.team_club_affiliation_id} disabled={piiSubmitting} required aria-invalid={piiInvalid === 'pii-affiliation'} aria-describedby={piiInvalid === 'pii-affiliation' ? 'pii-issue' : undefined}>
             <SignupAffiliations />
           </select>
+            {#if piiInvalid === 'pii-affiliation'}<span id="pii-issue" role="alert" class="field-error">{piiError}</span>{/if}
         </div>
 
-        {#if piiError}
-          <div class="alert alert-error" role="alert">{piiError}</div>
-        {/if}
       </div>
       <div class="modal-actions">
+        {#if piiError && !piiInvalid}<div class="alert alert-error" role="alert">{piiError}</div>{/if}
         <button type="button" class="btn btn-secondary" on:click={dismissPiiModal} disabled={piiSubmitting}>Cancel</button>
         <button type="button" class="btn btn-primary" on:click={submitPiiModal} disabled={piiSubmitting}>
           {piiSubmitting ? 'Continuing…' : 'Email me my signup link'}
@@ -1288,10 +1343,23 @@
 {/if}
 
 <style>
+  .field-error { color: var(--danger-text, var(--text-primary)); font-weight: 600; }
+  .pii-modal [aria-invalid=true] { outline: 2px solid currentColor; }
+  .pii-modal .modal-actions:has(.alert) { flex-wrap: wrap; }
+  .pii-modal .alert { width: 100%; }
+
+  .opening { margin: .65rem 0; line-height: 1.6; overflow-wrap: anywhere; }
   .starter { margin: .5rem 0 1rem; padding: .75rem 1rem; background: var(--bg-secondary); border-radius: var(--radius-md); }
-  .starter summary { font-weight: 600; cursor: pointer; }
-  .starter button { display: block; min-height: 44px; text-align: left; font: inherit; color: var(--primary-color); border: 0; background: none; cursor: pointer; }
-  .starter button:hover { text-decoration: underline; }
+  .finder-toggle { padding: .65rem; min-height: 44px; font: inherit; color: var(--primary-color); background: var(--bg-primary); border-radius: .5rem; border: 1px solid currentColor; cursor: pointer; }
+  .preferences { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem; padding: .75rem 0; }
+  .preferences select, .preferences input:not([type=checkbox]) { width: 100%; box-sizing: border-box; min-height: 44px; font: inherit; }
+  .starter > div + div { border-top: 1px solid var(--border-color); padding-top: .65rem; }
+  .starter p { margin: .3rem 0; }
+  .starter { overflow-wrap: anywhere; line-height: 1.5; }
+  .starter .fit { color: var(--primary-color); font-size: .9rem; font-weight: 600; }
+  .starter strong { display: block; font-size: 1.125rem; margin: .25rem 0; }
+  .starter button { margin: .65rem 0 .25rem; padding: .6rem 1.25rem; min-height: 44px; font: inherit; font-weight: 600; color: white; border: 0; border-radius: .5rem; background: var(--primary-button-bg); cursor: pointer; }
+  .starter button:hover { box-shadow: var(--shadow-md); }
   .browse-roles {
     overflow-wrap: anywhere;
     container-type: inline-size;
@@ -2080,6 +2148,11 @@
   .pii-modal .modal-header {
     flex-direction: column;
     flex-shrink: 0;
+  }
+
+  @media (max-width: 600px) {
+    .pii-modal .modal-header h2 { font-size: 1.1rem; overflow-wrap: anywhere; max-height: 4.5em; overflow-y: auto; }
+    .pii-modal .modal-body > p { margin: .3rem 0; }
   }
 
   .pii-modal .modal-body {

@@ -81,7 +81,7 @@ test('completed signups remain readable in both themes at phone width', async ({
   await expect(page.getByRole('heading', { name: 'Past (1)' })).toBeVisible();
   const history = page.getByRole('region', { name: 'Past (1)' });
   const time = history.getByText('8:00 AM – 11:00 AM', { exact: true });
-  const duration = history.getByText('(3h)', { exact: true });
+  const duration = history.getByText('(3 hours)', { exact: true });
 
   for (const mode of ['dark', 'light']) {
     await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
@@ -580,7 +580,7 @@ test('a refused signup shows its reason beside the button on a phone', async ({ 
   backend.reply('GET', '/rest/v1/volunteer_roles', { ...role, start_time: '08:00:00', end_time: '09:20:00' });
   backend.reply('POST', confirmation, { message: 'This role is already full' }, 400);
   await page.goto(`/#/signup/${role.id}`);
-  await expect(page.getByText('8:00 AM – 9:20 AM (1.33 hours)')).toBeVisible();
+  await expect(page.getByText('8:00 AM – 9:20 AM (1 hour 20 min)')).toBeVisible();
   await page.getByRole('button', { name: 'Confirm Signup' }).click();
   const message = page.getByRole('alert').filter({ hasText: 'This shift is already full' });
   await expect(message).toBeInViewport();

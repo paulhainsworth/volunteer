@@ -22,7 +22,8 @@
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
+  import { publicTitle } from '../../lib/shiftReadiness';
+  import { formatEstimateDuration, formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
   import { notify } from '../../lib/stores/notifications';
@@ -84,7 +85,7 @@
   let guestError = '';
   let guestInvalidField = '';
   let awaitingVerification = false;
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  import { firstGuestIssue, focusIssue } from '../../lib/utils/guestSignup';
 
   // Emergency contact for a signed-in volunteer whose profile has none yet.
   let emergencyName = '';
@@ -312,7 +313,7 @@
     try {
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
-        .select('id, name, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
+        .select('id, name, public_title, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
         .eq('event_id', get(siteEvent).id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
@@ -357,26 +358,13 @@
   $: isOver = !!role && hasShiftEnded(role);
   $: openSpots = Math.max((role?.positions_total || 0) - (role?.positions_filled || 0), 0);
 
-  function firstGuestIssue() {
-    const f = guestForm;
-    if (!f.first_name?.trim()) return ['guest-first', 'Enter a first name.'];
-    if (!f.last_name?.trim()) return ['guest-last', 'Enter a last name.'];
-    const email = f.email?.trim() || '';
-    if (!email) return ['guest-email', 'Enter an email address.'];
-    if (!EMAIL_RE.test(email)) return ['guest-email', 'Enter an email address like name@example.com.'];
-    if (!f.emergency_contact_name?.trim()) return ['guest-emergency-name', 'Enter an emergency contact name.'];
-    if (!f.emergency_contact_phone?.trim()) return ['guest-emergency-phone', 'Enter an emergency contact phone.'];
-    if (!f.team_club_affiliation_id?.trim()) return ['guest-affiliation', 'Select a team or club.'];
-    return null;
-  }
-
   async function submitGuestSignup() {
-    const issue = firstGuestIssue();
+    const issue = firstGuestIssue(guestForm);
     if (issue) {
-      guestInvalidField = issue[0];
+      guestInvalidField = 'guest-' + issue[0];
       guestError = issue[1];
       await tick();
-      document.getElementById(guestInvalidField)?.focus();
+      focusIssue(guestInvalidField);
       return;
     }
     if (!role) {
@@ -536,7 +524,7 @@
     <div class="success-card" role="status">
       <h2>Check your email to finish signing up</h2>
       <SignupSteps current={2} />
-      <p>{role.name} · {formatRoleScheduleDate(role, 'long')} {formatTimeRange(role)}</p>
+      <p>{publicTitle(role)} · {formatRoleScheduleDate(role, 'long')} {formatTimeRange(role)}</p>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
       <SignupRecovery email={guestForm.email} roleId={role.id} edit={() => { awaitingVerification = false; guestError = ''; }} />
     </div>
@@ -544,14 +532,14 @@
     <div class="success-card" role="status">
       <div class="success-icon">✓</div>
       <h2>You're all set!</h2>
-      <p>You're signed up for {role.name}. We'll email you a reminder before your shift.</p>
+      <p>You're signed up for {publicTitle(role)}. We'll email you a reminder before your shift.</p>
     </div>
     <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
     <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
-    {@const duration = calculateDuration(role.start_time, role.end_time)}
+    {@const duration = role.estimate_duration_hours > 0 ? role.estimate_duration_hours : calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
-    {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${duration} ${duration === 1 ? 'hour' : 'hours'})` : '')}
+    {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${role.estimate_duration_hours > 0 ? 'Est. ' : ''}${formatEstimateDuration(duration)})` : '')}
     {@const guide = jobGuide(role)}
 
     <div class="signup-container">
@@ -575,7 +563,7 @@
 
       <div class="role-summary">
         <div class="role-title-row">
-          <h2>{role.name}</h2>
+          <h2>{publicTitle(role)}</h2>
           <button type="button" class="see-other-shifts" on:click={scrollToOtherShifts}>See other shifts</button>
         </div>
 
@@ -605,6 +593,7 @@
 
         <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
+        {#if role.requirements}<p>Requirements · {role.requirements}</p>{/if}
         {#if role.description}
           <section class="description" aria-labelledby="shift-about-title">
             <h3 id="shift-about-title">About this shift</h3>
@@ -623,9 +612,9 @@
         <!-- The notice above says why there is no form. -->
       {:else if !isAuthenticated}
         <div class="guest-signup">
-          <h3 class="guest-signup-title">Sign up for {role.name}</h3>
+          <h3 class="guest-signup-title">Sign up<span class="shift-repeat"> for {publicTitle(role)}</span></h3>
           <SignupSteps />
-          <p>No password needed. Your spot is confirmed only after the waiver is signed.</p>
+          <p>No password needed.</p>
           <ReturningVolunteerLink {roleId} hasEdits={Object.values(guestForm).some(Boolean)} submitting={guestSubmitting} />
 
           {#if guestError && !guestInvalidField}
@@ -1289,6 +1278,10 @@
     margin-top: 0.5rem;
     padding-top: 1.5rem;
     border-top: 1px solid var(--border-color);
+  }
+
+  @media (max-width: 600px) {
+    .shift-repeat { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
 
   .guest-signup-title {

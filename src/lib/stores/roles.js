@@ -67,6 +67,7 @@ function createRolesStore() {
               direct_leader:profiles!leader_id(id, first_name, last_name),
               domain:volunteer_leader_domains!domain_id(
                 id,
+                leader_id,
                 name,
                 leader:profiles!leader_id(id, first_name, last_name)
               )
@@ -192,7 +193,7 @@ function createRolesStore() {
 
     duplicateRole: async (id) => {
       const role = await fetchRole(id);
-      const { id: _, created_at, updated_at, signups, positions_filled, created_by, ...roleData } = role;
+      const { id: _, created_at, updated_at, signups, positions_filled, created_by, reviewed_shift_id, first_time_friendly, ...roleData } = role;
 
       // Create role using the createRole method from the returned object
       const { data, error } = await supabase

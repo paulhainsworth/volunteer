@@ -154,3 +154,16 @@ test('fits a 320px phone', async ({ page, backend }) => {
   await page.getByRole('region', { name: 'Day by day' }).getByRole('button').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('the admin can request dated totals and see the denominator for returning volunteers', async ({page,backend}) => {
+  replyRoles(backend, [role]);
+  backend.reply('POST','/rest/v1/rpc/volunteer_outcomes', {
+    spots: 50, confirmed: 38, critical: 3, required: 10, people: 30, returning: 12,
+    cancelled: 2, live: 1, clubs: 4, inquiries: 7
+  });
+  await signInFixture(page,backend,'admin');
+  await page.getByText('Volunteer and organizer outcomes').click();
+  await page.getByRole('button',{name:'Show outcomes'}).click();
+  await expect(page.getByText(/12 of 30 confirmed volunteers.*40%/)).toBeVisible();
+  await expect(page.getByText(/7 setup emails.*1 of 4/)).toBeVisible();
+});

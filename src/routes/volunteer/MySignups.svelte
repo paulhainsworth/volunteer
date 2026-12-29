@@ -1,4 +1,6 @@
 <script>
+  import { formatEstimateDuration } from '../../lib/utils/timeDisplay';
+  import { publicTitle } from '../../lib/shiftReadiness';
   import ShiftNamePreference from '../../lib/components/ShiftNamePreference.svelte';
   import ShiftSuggestions from '../../lib/components/ShiftSuggestions.svelte';
   import TeammateShifts from '../../lib/components/TeammateShifts.svelte';
@@ -296,7 +298,7 @@
       if (cancellingSignup === signup) closeCancelModal();
     } catch (err) {
       console.error('Cancellation failed:', err);
-      const message = `You’re still signed up for ${signup.role.name}. The cancellation didn’t go through. Check your connection and try again.`;
+      const message = `You’re still signed up for ${publicTitle(signup.role)}. The cancellation didn’t go through. Check your connection and try again.`;
       if (cancellingSignup === signup) cancelError = message;
       else notify(message, { tone: 'error' });
     } finally {
@@ -411,7 +413,7 @@
 
                 <div class="signup-card">
                   <div class="signup-header">
-                    <h3>{role.name}</h3>
+                    <h3>{publicTitle(role)}</h3>
                     {#if eventName}<p class="event-name">{eventName}</p>{/if}
                     {#if role.domain}<p>{role.domain.name}</p>{/if}
                   </div>
@@ -419,7 +421,7 @@
                   <div class="shift-about">
                     <h4>What you'll do</h4>
                     {#if about.summary}<p>{about.summary}</p>{/if}
-                    <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
+                    <a href={about.href} aria-label={`${about.linkText}: ${publicTitle(role)}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
                   </div>
 
                   <div class="shift-schedule">
@@ -427,7 +429,7 @@
                       <span>{when}</span>
                     {:else}
                       <span>{formatRoleScheduleDate(role, 'long')}</span>
-                      <span>{formatTimeRange(role)}{#if duration != null}<span class="shift-duration">&nbsp;({duration}h)</span>{/if}</span>
+                      <span>{formatTimeRange(role)}{#if duration != null}<span class="shift-duration">&nbsp;({formatEstimateDuration(duration)})</span>{/if}</span>
                     {/if}
                   </div>
 
@@ -486,7 +488,7 @@
                       type="button"
                       class="btn btn-sm btn-secondary"
                       on:click={() => shareShift(role)}
-                      aria-label={`Invite a friend to ${role.name}`}
+                      aria-label={`Invite a friend to ${publicTitle(role)}`}
                     >
                       Invite a friend
                     </button>
@@ -539,16 +541,16 @@
 
           <div class="history-row">
             <div class="history-about">
-              <h3>{role.name}</h3>
+              <h3>{publicTitle(role)}</h3>
               {#if eventName}<p class="event-name">{eventName}</p>{/if}
               {#if about.summary}<p>{about.summary}</p>{/if}
-              <a href={about.href} aria-label={`${about.linkText}: ${role.name}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
+              <a href={about.href} aria-label={`${about.linkText}: ${publicTitle(role)}`}>{about.linkText}<span aria-hidden="true">&nbsp;→</span></a>
             </div>
             <div class="history-schedule">
               <span>{formatRoleScheduleDate(role, 'long')}</span>
               <div class="history-time">
                 <span>{formatTimeRange(role)}</span>
-                {#if duration != null}<span>({duration}h)</span>{/if}
+                {#if duration != null}<span>({formatEstimateDuration(duration)})</span>{/if}
               </div>
             </div>
           </div>
@@ -567,7 +569,7 @@
   >
     <button class="modal-close" on:click={closeHandoffDialog} aria-label="Close" disabled={sendingHandoff}>×</button>
     <div class="modal-header">
-      <h2 id="handoff-title">Hand off {handoffSignup.role.name}</h2>
+      <h2 id="handoff-title">Hand off {publicTitle(handoffSignup.role)}</h2>
     </div>
     <form class="modal-body handoff-form" on:submit|preventDefault={submitHandoff}>
       <p class="info-text-primary">
@@ -613,7 +615,7 @@
 
       <div class="modal-body">
         <p class="warning-text">
-          Are you sure you want to cancel your signup for <strong>{cancellingSignup.role.name}</strong>?
+          Are you sure you want to cancel your signup for <strong>{publicTitle(cancellingSignup.role)}</strong>?
         </p>
         
         <div class="role-info-box">
@@ -691,7 +693,7 @@
 
         <div class="role-context">
           <h3>Your Signup:</h3>
-          <p><strong>{contactLeaderSignup.role.name}</strong></p>
+          <p><strong>{publicTitle(contactLeaderSignup.role)}</strong></p>
           <p>{formatRoleScheduleDate(contactLeaderSignup.role, 'long')} • {formatTimeRange(contactLeaderSignup.role)}</p>
         </div>
 

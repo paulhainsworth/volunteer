@@ -1,4 +1,5 @@
 <script>
+  import { publicTitle } from '../../lib/shiftReadiness';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
   import { auth } from '../../lib/stores/auth';
@@ -338,7 +339,8 @@
               {#each openShifts as shift (shift.id)}
                 <li>
                   <a href="#/signup/{shift.id}">
-                    <span class="shift-name">{shift.name}</span>
+                    <span class="shift-name">{publicTitle(shift)}</span>
+                    {#if shift.requirements}<span class="shift-meta">Requirements · {shift.requirements}</span>{/if}
                     <span class="shift-meta">{formatRoleScheduleDate(shift, 'long')} · {formatTimeRange(shift)}</span>
                     <span class="shift-meta"><strong>Leader:</strong> {leaders.get(shift.id)?.[0] ?? 'Not assigned'}</span>
                     <ShiftVolunteerNames
@@ -385,7 +387,7 @@
           </li>
           <li class:good={pageFirstTimers}>
             <span class="mark" aria-hidden="true">{pageFirstTimers ? '✓' : '!'}</span>
-            <span>{pageFirstTimers ? 'First-time volunteers can do this job.' : 'Better with experience.'}</span>
+            <span>{pageFirstTimers ? 'Some shifts suit beginners. Check the individual shift requirements.' : 'Better with experience.'}</span>
           </li>
           {#if page.driving}
             <li><span class="mark" aria-hidden="true">✎</span><span>A <a href="https://usacycling.org/get-involved/support-role/domestic-drive-license" target="_blank" rel="noopener">USA Cycling Domestic Driver License<span class="visually-hidden"> (opens in a new tab)</span></a> and a Motor Vehicle Report submitted through NCSI every two years. A state-issued report isn't accepted.</span></li>

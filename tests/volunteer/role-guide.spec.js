@@ -39,7 +39,7 @@ test('a role page lists duties, time, checks, and its open shift', async ({ page
     await expect(page.getByText('Saturday road race · Sunday criterium', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Required checks', exact: true })).toBeVisible();
     await expect(page.getByText('No cycling experience needed', { exact: true })).toBeVisible();
-    await expect(page.getByText('First-time volunteers can do this job.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Some shifts suit beginners. Check the individual shift requirements.', { exact: true })).toBeVisible();
     await expect(page.getByText('Everyone signs the liability waiver.', { exact: true })).toBeVisible();
     await expect(page.getByText('A parent or guardian signs for anyone under 18.', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: past.name })).toHaveCount(0);

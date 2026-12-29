@@ -1,4 +1,5 @@
 <script>
+  import { publicTitle } from '../shiftReadiness';
   import { formatRoleScheduleDate, formatTimeRange } from '../utils/timeDisplay';
 
   /** @type {{ role: object, returning: boolean, openSpots: number }[]} */
@@ -13,14 +14,14 @@
       {#each suggestions as { role, returning, openSpots } (role.id)}
         <li>
           <div class="text">
-            <h3>{role.name}</h3>
+            <h3>{publicTitle(role)}</h3>
             <p>{formatRoleScheduleDate(role, 'short')} · {formatTimeRange(role)}</p>
             <p class="meta">
               {#if returning}<span class="tag">You worked this last time</span>{/if}
               {openSpots} {openSpots === 1 ? 'spot' : 'spots'} open
             </p>
           </div>
-          <a class="signup" href={`#/signup/${role.id}`} aria-label={`Sign up for ${role.name}`}>Sign up</a>
+          <a class="signup" href={`#/signup/${role.id}`} aria-label={`Sign up for ${publicTitle(role)}`}>Sign up</a>
         </li>
       {/each}
     </ul>

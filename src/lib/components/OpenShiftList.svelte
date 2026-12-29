@@ -1,4 +1,5 @@
 <script>
+  import { publicTitle } from '../shiftReadiness';
   import { formatTimeRange } from '../utils/timeDisplay';
 
   /** Shifts grouped by day: [{ key, label, shifts }] */
@@ -25,7 +26,7 @@
         {#each group.shifts as shift (shift.id)}
           <li>
             <a href="#/signup/{shift.id}">
-              <span class="other-shift-name">{shift.name}</span>
+              <span class="other-shift-name">{publicTitle(shift)}</span>
               <span class="other-shift-meta">{formatTimeRange(shift)} · {spotsOpen(shift)} spot{spotsOpen(shift) === 1 ? '' : 's'} open</span>
             </a>
           </li>

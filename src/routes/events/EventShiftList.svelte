@@ -1,4 +1,5 @@
 <script>
+  import { firstTimeJob, publicTitle } from '../../lib/shiftReadiness';
   import { onMount } from 'svelte';
   import { supabase } from '../../lib/supabaseClient';
   import { supabasePublic } from '../../lib/supabasePublic';
@@ -24,7 +25,7 @@
     await refreshSiteEventStatus();
     const { data, error } = await supabase
       .from('volunteer_roles')
-      .select('id, name, description, event_date, completion_month, start_time, end_time, location, positions_total')
+      .select('id, name, public_title, requirements, first_time_friendly, description, event_date, completion_month, start_time, end_time, location, positions_total, leader_id, domain:volunteer_leader_domains!domain_id(leader_id)')
       .eq('event_id', $siteEvent.id)
       .order('event_date', { ascending: true, nullsFirst: false })
       .order('start_time', { ascending: true, nullsFirst: false })
@@ -59,14 +60,16 @@
     <ul class="shift-list">
       {#each shifts as shift (shift.id)}
         <li class="shift-card">
-          <h2>{shift.name}</h2>
+          <h2>{publicTitle(shift)}</h2>
+          {#if shift.open > 0 && firstTimeJob(shift)}<p>First-time volunteers welcome</p>{/if}
+          {#if shift.requirements}<p>Requirements · {shift.requirements}</p>{/if}
           <p class="when">{formatRoleScheduleDate(shift)} · {formatTimeRange(shift)}</p>
           {#if shift.location}<p class="muted">{shift.location}</p>{/if}
           {#if shift.description}<p class="description">{shift.description}</p>{/if}
           <div class="footer-row">
             <span class:full={shift.open === 0}>{shift.open === 0 ? 'Full' : `${shift.open} of ${shift.positions_total} ${shift.positions_total === 1 ? 'spot' : 'spots'} open`}</span>
             {#if shift.open > 0 && acceptingSignups}
-              <a class="btn" href={`#/signup/${shift.id}`}>Sign up<span class="visually-hidden"> for {shift.name}</span></a>
+              <a class="btn" href={`#/signup/${shift.id}`}>Sign up<span class="visually-hidden"> for {publicTitle(shift)}</span></a>
             {/if}
           </div>
         </li>

@@ -1,4 +1,5 @@
 <script>
+  import { publicTitle } from '../shiftReadiness';
   import { onMount } from 'svelte';
   import { supabase } from '../supabaseClient';
   import { formatRoleScheduleDate, formatTimeRange } from '../utils/timeDisplay';
@@ -46,7 +47,7 @@
       {#each team.shifts as shift (shift.id)}
         {@const time = formatTimeRange(shift)}
         <li>
-          <h3><a href={`#/signup/${shift.id}`}>{shift.name}</a></h3>
+          <h3><a href={`#/signup/${shift.id}`}>{publicTitle(shift)}</a></h3>
           <p>{formatRoleScheduleDate(shift, 'long')}{#if time !== 'Flexible'}&nbsp;· {time}{/if}</p>
           <ShiftVolunteerNames names={shift.names} />
         </li>

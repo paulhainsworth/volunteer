@@ -1,5 +1,5 @@
 <script>
-  import { firstTimeJob } from '../jobGuides';
+  import { firstTimeJob, publicTitle } from '../shiftReadiness';
   import Icon from './Icon.svelte';
   import MeetingPointText from './MeetingPointText.svelte';
   import CourseMarshalPlace from './CourseMarshalPlace.svelte';
@@ -43,13 +43,14 @@
 
 <article class="role-card compact">
   <div class="card-head">
-    <svelte:element this={`h${headingLevel}`} class="role-name">{role.name}</svelte:element>
+    <svelte:element this={`h${headingLevel}`} class="role-name">{publicTitle(role)}</svelte:element>
     {#if badge}
       <span class="status-badge {badge.class}">{badge.label}</span>
     {/if}
   </div>
 
   {#if firstTimeJob(role)}<span class="first-time">First-time volunteers welcome</span>{/if}
+  {#if role.requirements}<p>Requirements · {role.requirements}</p>{/if}
   <div class="role-details-compact">
     {#if raceLabel}
       <div class="detail-inline race-line"><Icon name="race" /><span>{raceLabel}</span></div>
@@ -95,7 +96,7 @@
 
   <div class="role-actions-compact">
     {#if isMine}
-      <a class="btn btn-secondary" href="#/signup/{role.id}" aria-label={`Your shift: ${role.name}`}>Your shift</a>
+      <a class="btn btn-secondary" href="#/signup/{role.id}" aria-label={`Your shift: ${publicTitle(role)}`}>Your shift</a>
     {:else}
       <button type="button" class="btn btn-primary" on:click={() => onSignup(role)} disabled={isFull}>
         {isFull ? 'Full' : 'Sign Up'}
@@ -195,9 +196,11 @@
 
   /* On phones the date sits beside the time, and the length beside the open spots, so more shifts fit. */
   @media (max-width: 600px) {
+    .role-card { padding: .875rem; }
+    .detail-inline.short { gap: .25rem; }
     .role-details-compact {
       flex-flow: row wrap;
-      column-gap: 1rem;
+      column-gap: .5rem;
     }
 
     .role-details-compact > :global(*) {

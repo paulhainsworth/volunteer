@@ -31,3 +31,17 @@ Deno.test('sends only to the club and keeps the same retry key after provider fa
     if (new Headers(delivery.headers).get('Idempotency-Key') !== 'setup/' + sample.requestId) throw Error('retry')
   }
 })
+
+Deno.test('planning estimates accept blanks or ordered ranges and count only accepted messages', async () => {
+  const receipts: string[] = []
+  const record = async (id: string) => { receipts.push(id) }
+  const send = async () => Response.json({ id: 'accepted' })
+  for (const spots of ['', '30-60']) {
+    if ((await handle(request({ date: '', spots }), 'fake', send, record)).status !== 200) throw Error('planning request')
+  }
+  for (const spots of ['0', '40-20', '1-2-3', '1e4', '1\n']) {
+    if ((await handle(request({ spots }), 'fake', send, record)).status !== 400) throw Error('invalid range')
+  }
+  await handle(request(), 'fake', async () => new Response(null, { status: 502 }), record)
+  if (receipts.join() !== [sample.requestId, sample.requestId].join()) throw Error('receipt mismatch')
+})

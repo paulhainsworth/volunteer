@@ -1,4 +1,5 @@
 <script>
+  import { missingDetails } from '../../../lib/shiftReadiness';
   /**
    * One role in its team's list. Opens in place to its settings, its volunteers and the form to
    * add one. Dispatches `toggle`, `reload` (its volunteers) and `changed` (counts and volunteers).
@@ -112,6 +113,7 @@
       <span class="role-title">
         <span class="role-name">{role.name}</span>
         <span class="role-tags">
+          {#if missingDetails(role).length}<span>Missing {missingDetails(role).join(', ')}</span>{:else if role.first_time_friendly}<span>Beginner ready</span>{/if}
           {#if criticalOpen > 0}<span class="critical-open"><Icon name="alert" />{criticalOpen} critical open</span>{/if}
           {#if role.featured}<span><Icon name="home" />On homepage</span>{/if}
           {#if role.direct_leader}<span>Led by {role.direct_leader.first_name} {role.direct_leader.last_name}</span>{/if}

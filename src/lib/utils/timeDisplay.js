@@ -342,10 +342,10 @@ export function flexibleSentinel() {
   return { start_time: FLEXIBLE_START, end_time: FLEXIBLE_END };
 }
 
-/** Display estimate_duration_hours: "—" when null or 0, otherwise e.g. "2.5h". */
 export function formatEstimateDuration(hours) {
-  if (hours == null || hours === 0) return '—';
-  const h = Number(hours);
-  if (isNaN(h)) return '—';
-  return h % 1 === 0 ? `${h}h` : `${h}h`;
+  if (!Number.isFinite(Number(hours)) || hours <= 0) return '—';
+  const minutes = Math.max(1, Math.round(hours * 60));
+  const whole = Math.floor(minutes / 60);
+  return [whole && `${whole} ${whole === 1 ? 'hour' : 'hours'}`,
+    minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
 }

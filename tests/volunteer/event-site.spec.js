@@ -53,7 +53,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
   const clubEvent = handleClubEvent(backend, 'live');
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => {
     expect(url.searchParams.get('event_id')).toBe(`eq.${club.id}`);
-    return { body: shifts };
+    return { body: [{ ...shifts[0], first_time_friendly: true, requirements: 'Training provided', domain: { leader_id: user.id } }, shifts[1]] };
   });
   backend.handle('POST', '/rest/v1/rpc/get_confirmed_signup_counts', (request) => {
     expect(request.postDataJSON()).toEqual({ role_ids: shifts.map((shift) => shift.id) });
@@ -68,6 +68,8 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
   const start = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Start marshal' }) });
   await expect(start.getByText('2 of 3 spots open')).toBeVisible();
   await expect(start.getByText('Hold the start line.')).toBeVisible();
+  await expect(start.getByText('First-time volunteers welcome')).toBeVisible();
+  await expect(start.getByText(/Training provided/)).toBeVisible();
   await expect(start.getByRole('link', { name: 'Sign up for Start marshal' })).toHaveAttribute('href', `#/signup/${shifts[0].id}`);
   clubEvent.expectLookups();
   const finish = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Finish judge' }) });

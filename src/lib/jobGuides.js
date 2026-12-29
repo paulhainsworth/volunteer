@@ -1,14 +1,5 @@
 // Matches a shift to a published job. The hub page is #/roles/:id. external is the same job
 // on berkeleyomnium.com. Job ids and names come from that site's role directory.
-import { rolePages } from './rolePages';
-import { welcomesFirstTimers } from './roleTimeline';
-
-export function firstTimeJob(role) {
-  // Don't recommend specialist assignments based on a broader team match.
-  if (!match(role?.name) || /driver|lead(er)?|captain|supervisor|coordinator|chief/i.test(role.name)) return false;
-  return welcomesFirstTimers(rolePages[jobGuide(role).page]);
-}
-
 const DIRECTORY = 'https://berkeleyomnium.com/volunteer/roles';
 
 /** Job names by id. */

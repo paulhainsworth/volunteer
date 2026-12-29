@@ -122,10 +122,9 @@
   }
 
   section {
-    position: fixed;
-    z-index: 20;
-    inset-inline: 0.75rem;
-    bottom: 0.75rem;
+    position: static;
+    box-sizing: border-box;
+    width: 100%;
     margin-inline: auto;
     max-width: 34rem;
     padding: 1rem;

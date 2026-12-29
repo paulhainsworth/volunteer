@@ -74,3 +74,21 @@ test('organizer can check sample gaps and retry a failed setup request', async (
   expect(submissions[0].requestId).toBeTruthy();
   expect(submissions[1]).toEqual(submissions[0]);
 });
+
+test('both setup actions share the same unfinished inquiry', async ({page,backend}) => {
+  let sent;
+  backend.handle('POST','/functions/v1/request-event-setup', req => {
+    sent = req.postDataJSON();
+    return {body:{accepted:true}};
+  });
+  await page.goto('/for-clubs.html');
+  await page.getByText('Start my free setup request').click();
+  await expect(page.getByLabel('Your name')).toBeFocused();
+  await page.getByLabel('Your name').fill('Casey');
+  await page.getByText('Request a free event setup').click();
+  await page.getByLabel('Email address').fill('club@example.invalid');
+  await page.getByLabel('Club or event name').fill('Test race');
+  await page.getByText('Send setup request').click();
+  await expect(page.getByText(/request is on its way/)).toBeVisible();
+  expect(sent).toMatchObject({name:'Casey',date:'',spots:''});
+});

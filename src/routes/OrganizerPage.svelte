@@ -9,6 +9,8 @@
   import shiftDescription from '../lib/content/volunteer-shift-description.html?raw';
   import reminderEmails from '../lib/content/volunteer-reminder-emails.html?raw';
 
+  let setup;
+  let sentRequest = false;
   const [clubIntro, clubGuide] = forClubs.split('<!-- organizer-preview -->');
   const pages = {
     '/for-clubs': forClubs,
@@ -24,8 +26,9 @@
 <article class="organizer-page">
   {#if $location === '/for-clubs'}
     {@html clubIntro}
-    <ClubSetup />
+    <ClubSetup bind:this={setup} bind:sentRequest />
     {@html clubGuide}
+    {#if !sentRequest}<button class="btn btn-primary" on:click={() => setup.start()}>Start my free setup request</button>{/if}
   {:else}
     {@html content}
   {/if}
@@ -78,6 +81,8 @@
     overflow-wrap: anywhere;
   }
 
+  .organizer-page button { border: 0; cursor: pointer; min-height: 46px; font: inherit; }
+  .organizer-page button,
   .organizer-page :global(a.cta) {
     display: inline-block;
     padding: 0.75rem 1.5rem;

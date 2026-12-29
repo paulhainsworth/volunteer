@@ -19,11 +19,12 @@ async function openRoster(page, backend, signups) {
 }
 
 test('leader keeps the same team and sees its active-season shift', async ({ page, backend }) => {
+  // The leader route starts reading the season during sign-in.
+  backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
   await signInFixture(page, backend, 'volunteer_leader');
   await expect(page).toHaveURL(/#\/leader$/);
   const team = { id: 'fixture-team', name: 'Course Team', leader_id: user.id };
   const currentRole = { ...role, name: '2027 Course Marshal', event_date: '2027-04-17', domain: team };
-  backend.reply('GET', '/rest/v1/volunteer_season', [{ active_year: 2027 }]);
   backend.reply('GET', '/rest/v1/volunteer_leader_domains', [team]);
   backend.handle('GET', '/rest/v1/volunteer_roles', (_, url) => {
     expect(url.searchParams.get('or')).toContain('event_date.gte.2027-01-01');

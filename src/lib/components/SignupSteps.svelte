@@ -71,4 +71,9 @@
     border-color: var(--success-text);
     color: var(--success-text);
   }
+  @media (max-width: 600px) {
+    .signup-steps { grid-template-columns: 1fr; gap: .2rem; margin: .35rem 0; }
+    .marker { width: 1.3rem; height: 1.3rem; }
+    p { margin-bottom: .25rem; }
+  }
 </style>

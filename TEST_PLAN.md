@@ -347,3 +347,12 @@ Run `npm run test:roles -- tests/roles/volunteer.spec.js tests/roles/admin.spec.
 - A signed-in reload restores the profile form and stays on its route. A signed-out visit redirects to sign-in without reading a profile. [Profile.svelte](src/routes/Profile.svelte)
 - Auth refresh releases the client before profile hydration. The admin form asks first, sends nothing on **Keep editing**, then sends one relay request and reports success after the mocked refresh. [Auth store](src/lib/stores/auth.js), [Communications.svelte](src/routes/admin/Communications.svelte)
 - Role and schedule filters use confirmed signup records. A role excludes cancelled assignments, a date counts volunteers once across shifts, and a completion month includes its assigned volunteers. [Communications.svelte](src/routes/admin/Communications.svelte)
+
+## Conversion review
+
+Run `npm test` for browser, database and handler coverage and `npm run test:release` for the production bundle. Use disposable records and stubbed mail.
+
+- Check empty and partial guest forms at 320, 390 and 1440 pixels. The first missing field gets focus beside a visible error. Earlier entries remain. Check setup and preview before analytics consent at 320, 360, 375 and 390 pixels.
+- Save a public title and requirements, approve one complete shift and leave another unreviewed. Only the approved shift gets the beginner label. Verify the shortcut, finder ranking, time and interest filters, and durations in minutes. A copied shift loses its approval.
+- Open both setup buttons. Check blanks, an ordered range, malformed input, provider failure and retry. Verify the recipient stays fixed and a failed delivery creates no receipt.
+- Confirm the report rejects non-admins. Compare critical openings, confirmed assignments and distinct returning volunteers with the fixture. Check that the response contains counts only.

@@ -126,6 +126,15 @@ Deploy with `supabase functions deploy request-event-setup` before releasing the
 
 Use `deno test tests/edge/request-event-setup.test.ts` for isolated delivery checks. A successful response means Resend accepted the email. Check the provider for delivery before treating the request as received. The form reuses the same delivery key for unchanged retries. Email remains available if the function fails.
 
+## Shift guidance and outcomes
+
+Roll out the [database migration](../supabase/migrations/20270106100000_shift_guidance_and_outcomes.sql) first, then the updated `request-event-setup` function, then the frontend. Verify the target project at each step. Test on staging first. To roll back, restore the previous frontend before the function. Leave the additional columns and table in place.
+
+1. In the shift editor, check the public title, duties, meeting point, date, hours, capacity and leader. Describe equipment, training, driving, age limits and physical demands. Enter “None” only if there are no requirements. Confirm suitability only when a first-time volunteer can do the work. A copied shift needs a fresh review.
+2. Check the homepage shortcut on a phone. The first complete, open beginner match appears before the filters. If there is none, the homepage can show an ordinary opening without endorsing it. Check the date and meeting point before opening signup.
+3. In the admin dashboard, open **Volunteer and organizer outcomes**. Select equivalent race weeks, up to 366 days each. The report counts current assignments on dated Omnium shifts. Returning volunteers have a confirmed shift before the start of the selected calendar year. Volunteers can hold several assignments. Reconfirmed assignments no longer count as cancelled.
+4. Setup receipts begin with this rollout. They count provider acceptances by Pacific date. The service writes a random request ID and timestamp using the server’s service role. Retries reuse the ID. If the write fails, the function logs a generic warning and the count may be low. Check provider records before resending. Published events show current status across other clubs. These totals cannot establish a visitor conversion rate.
+
 ## Volunteer analytics rollout
 
 The December 29 release adds the club page and six actions after consent. Verify `find_shifts`, `signup_started`, `signup_link_requested`, `preview_opened`, `inquiry_started` and `inquiry_sent` with the tag stub and then in a controlled release. Keep Enhanced Measurement off. Compare these counts with confirmed roster totals, critical openings and published events separately. Private verification, waiver and staff pages stay outside GA4. These counts cannot identify an individual visitor’s completed signup.

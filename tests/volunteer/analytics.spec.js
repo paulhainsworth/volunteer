@@ -180,3 +180,16 @@ analyticsTest('organizer analytics send only fixed actions after consent', async
     expect(data).toEqual({ page_location: origin + '/for-clubs', page_title: 'For organizers', page_referrer: '', send_to: 'G-ZYDWGPB1SB' });
   }
 });
+
+analyticsTest('a pending analytics choice leaves setup and preview reachable', async ({ page, analytics }) => {
+  await page.goto(origin + '/for-clubs');
+  await expect(page.locator('#analytics-settings')).toBeVisible();
+  for (const [width, height] of [[320,720],[360,800],[375,667],[390,844]]) {
+    await page.setViewportSize({width, height});
+    for (const label of ['Request a free event setup', 'Preview the organizer dashboard']) {
+      await page.getByText(label).click({ trial: true, timeout: 3000 });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  expect(analytics.scriptRequests).toEqual([]);
+});

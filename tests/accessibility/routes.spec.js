@@ -121,6 +121,8 @@ for (const theme of ['light', 'dark']) {
         await main.getByRole('region', { name: 'Day by day' }).getByRole('button').first().click();
         await main.getByRole('button', { name: 'Edit race-day meeting points' }).click();
         await expect(main.getByRole('form').first()).toBeVisible();
+        await main.getByText('Volunteer and organizer outcomes', { exact: true }).click();
+        await expect(main.getByRole('button', { name: 'Show outcomes' })).toBeVisible();
       }
       if (path === '/race-day') {
         await main.getByLabel('Show emergency contacts').check();

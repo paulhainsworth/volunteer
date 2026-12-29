@@ -1,5 +1,6 @@
 <script>
   // @ts-nocheck
+  import ShiftSuitability from './ShiftSuitability.svelte';
   import { createEventDispatcher } from 'svelte';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
@@ -46,6 +47,9 @@
 
   let formData = {
     name: '',
+    public_title: role?.public_title || '',
+    requirements: role?.requirements || '',
+    first_time_friendly: role?.first_time_friendly === true,
     description: '',
     event_date: '',
     completion_month: '',
@@ -93,7 +97,11 @@
   }
 
   function handleSubmit() {
-    dispatch('submit', formData);
+    const fields = { ...formData };
+    for (const key of ['public_title', 'requirements', 'first_time_friendly']) {
+      if (!fields[key] && !role?.[key]) delete fields[key];
+    }
+    dispatch('submit', fields);
   }
 
   function handleCancel() {
@@ -115,6 +123,7 @@
   </div>
 
   <div class="form-group">
+    <ShiftSuitability bind:form={formData} teams={$domains} disabled={loading} />
     <label for="description">Description</label>
     <textarea
       id="description"
