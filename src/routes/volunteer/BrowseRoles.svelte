@@ -23,6 +23,7 @@
   import { firstTimeJob, publicTitle, missingDetails, flexibleRemote } from '../../lib/shiftReadiness';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
+  import { compareMarshalNeed, needsMarshals } from '../../lib/courseMarshalPlace';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
@@ -526,13 +527,14 @@
       if (time !== 'all' && !flexibleRemote(role) && time !== (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening')) return false;
       const duties = [publicTitle(role), role.description, role.domain?.name, role.location].join(' ').toLowerCase();
       return words.every(word => duties.includes(word));
-    }).sort((a,b) => weekend(b) - weekend(a) || firstTimeJob(b) - firstTimeJob(a)
+    }).sort((a,b) => weekend(b) - weekend(a) || compareMarshalNeed(a, b) || firstTimeJob(b) - firstTimeJob(a)
       || getCriticalOpenSpots(b) - getCriticalOpenSpots(a)
       || (getRoleDurationHours(a) ?? Infinity) - (getRoleDurationHours(b) ?? Infinity)).slice(0, 3);
   }
   // Before a shift has been reviewed, let visitors inspect the first opening without endorsing it.
   $: firstOpening = embedded && homePreview && !finderOpen
-    ? filteredRoles.find(role => getRemainingSpots(role) > 0 && role.event_date && role.location && role.description)
+    ? filteredRoles.filter(role => getRemainingSpots(role) > 0 && role.event_date && role.location && role.description)
+      .toSorted(compareMarshalNeed)[0]
     : null;
   $: suggestions = rankMatches(filteredRoles, derivedRaceDates, finderOpen ? period : 'all',
     finderOpen ? interest : '', firstTime || !finderOpen);
@@ -573,6 +575,10 @@
           return a.name.localeCompare(b.name);
         }
 
+        if (filterStatus === 'urgent') {
+          const marshalCompare = Number(b.roles.some(needsMarshals)) - Number(a.roles.some(needsMarshals));
+          if (marshalCompare !== 0) return marshalCompare;
+        }
         const keyA = getDomainSortKey(a);
         const keyB = getDomainSortKey(b);
         if (keyA.time !== keyB.time) return keyA.time - keyB.time;
@@ -583,6 +589,8 @@
   })();
 
   function compareCriticalDayRoles(a, b) {
+    const marshalCompare = compareMarshalNeed(a, b);
+    if (marshalCompare !== 0) return marshalCompare;
     const timeCompare = getRoleScheduleSortTime(a) - getRoleScheduleSortTime(b);
     if (timeCompare !== 0) return timeCompare;
     const startCompare = (a.start_time || '').localeCompare(b.start_time || '');
@@ -611,7 +619,7 @@
           allRoles: filteredRoles
             .filter((role) => (
               raceForRole(role, derivedRaceDates) === dayId
-              && getCriticalOpenSpots(role) > 0
+              && (getCriticalOpenSpots(role) > 0 || needsMarshals(role))
               && getRemainingSpots(role) > 0
             ))
             .toSorted(compareCriticalDayRoles)

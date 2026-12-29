@@ -346,7 +346,7 @@ test('driving job pages list the USA Cycling license, MVR and insurance; other j
 
 test('the course marshal photo loads on the job page and on road race marshal teams only', async ({ page, backend }) => {
   const roadMarshal = {
-    ...role, id: '00000000-0000-4000-8000-000000000061', name: 'Course marshal - early morning',
+    ...role, id: '00000000-0000-4000-8000-000000000061', name: 'Road marshal',
     domain: { id: '00000000-0000-4000-8000-000000000062', name: 'BHRR Course Marshals' },
   };
   const critMarshal = {

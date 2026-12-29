@@ -57,3 +57,14 @@ export function courseMarshalPlace(role) {
   }
   return race ? PLACES[race] : null;
 }
+
+/** A road race or criterium course marshal shift with a spot still open. */
+export function needsMarshals(role) {
+  const open = (Number(role?.positions_total) || 0) - (Number(role?.positions_filled) || 0);
+  return open > 0 && courseMarshalPlace(role) !== null;
+}
+
+/** Sorts those shifts first. The races need more marshals than any other volunteers. */
+export function compareMarshalNeed(a, b) {
+  return Number(needsMarshals(b)) - Number(needsMarshals(a));
+}
