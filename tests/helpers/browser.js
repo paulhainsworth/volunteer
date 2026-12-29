@@ -153,6 +153,20 @@ export const test = base.extend({
 
 export { expect };
 
+// Serve the same local bundle under a real browser origin. Production builds
+// ignore the development-only hostname override. Keep all requests offline.
+export async function serveEventSite(page, host = 'volunteer.club.example') {
+  const origin = 'https://' + host;
+  const local = test.info().project.use.baseURL;
+  await page.routeWebSocket(/.*/, socket => socket.close());
+  await page.route(origin + '/**', async route => {
+    const url = new URL(route.request().url());
+    const response = await page.request.get(local + url.pathname + url.search);
+    await route.fulfill({ response });
+  });
+  return origin;
+}
+
 export function fixtureSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600;
   const claims = Buffer.from(JSON.stringify({ sub: user.id, exp: expiry })).toString('base64url');
@@ -186,7 +200,7 @@ export function replyEventWaiverCurrent(backend, eventId, current = true) {
   });
 }
 
-export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '', eventId = null } = {}) {
+export async function signInFixture(page, backend, role = 'volunteer', { signups = [], profileFields = {}, search = '', eventId = null, origin = '' } = {}) {
   // The home route may render before the magic-link callback reaches My shifts.
   backend.handleDefault('GET', '/rest/v1/volunteer_roles', () => ({ body: [] }));
   backend.handleDefault('POST', '/rest/v1/rpc/get_confirmed_signup_counts', () => ({ body: [] }));
@@ -223,7 +237,7 @@ export async function signInFixture(page, backend, role = 'volunteer', { signups
     token_type: 'bearer',
     type: 'magiclink',
   });
-  await page.goto(`/${search}#${params}`);
+  await page.goto(`${origin}/${search}#${params}`);
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
   // Sign Out can appear while the home route is still showing, before the app sends the
   // person to their landing page. Wait for that page, so the home route's requests and the

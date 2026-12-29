@@ -4,7 +4,7 @@ Updated December 29, 2026. This is the delivery sequence for the volunteer hub. 
 
 ## Volunteer and organizer pages · December 29, 2026
 
-Deployed the volunteer and organizer pages and [inquiry handler](docs/operations.md#organizer-inquiries) on December 29. The live form accepted one test inquiry and Resend reported delivery. We verified the public signup screen, independent affiliation and organizer preview on production. The release checks for other clubs needed simulated hostnames because the production bundle ignores the development override. Conversion impact and inbox placement remain unverified.
+Deployed the volunteer and organizer pages and [inquiry handler](docs/operations.md#organizer-inquiries) on December 29. The live form accepted one test inquiry and Resend reported delivery. We verified the public signup screen, independent affiliation and organizer preview on production. The standard release checks now exercise club domains with synthetic hostnames. All 23 checks in the two affected files passed against the production build. Conversion impact and inbox placement remain unverified.
 
 ## Remaining work · December 25, 2026
 

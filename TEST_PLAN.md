@@ -243,6 +243,8 @@ npm run test:release
 npx --no-install playwright test --config playwright.release.config.js tests/smoke
 ```
 
+To check club domains alone, run `npx --no-install playwright test --config playwright.release.config.js tests/volunteer/event-site.spec.js tests/volunteer/help.spec.js`. Confirm that the browser stays on the synthetic club hostname through sign-in and navigation, that the club sees its own shifts and Help page, and that an unknown host loads no shifts.
+
 The planned P2 unit test command is `node --test tests/unit/*.test.js`.
 
 ## Baseline run results

@@ -20,6 +20,8 @@ npm run test:report
 
 Run `npm run test:release` to build and preview the production bundle with synthetic Supabase settings on `127.0.0.1:4180`. It repeats the browser flows against that build, including login, organizer routing, signup, and clinic registration. It runs locally and needs Chromium, without Docker or Deno.
 
+For club domains, [serveEventSite](helpers/browser.js) serves local pages and assets at a synthetic HTTPS address in Playwright. Use the returned origin for later navigation and pass it to `signInFixture` so the callback stays on the same site. Production builds ignore the development hostname override in local storage.
+
 The release suite also checks that the homepage renders a shift without uncaught errors and that the preview serves JavaScript and CSS with the correct content types. To run just this check, use `npx --no-install playwright test --config playwright.release.config.js tests/smoke`. Development tests and role recordings skip it. Run `npm test` separately for PostgreSQL and Edge Function checks.
 
 Keep fixtures per test. Use an expected-failure marker only around a confirmed regression and cite its source. The suite reports a fixed expected failure as an unexpected pass so the marker can be removed.

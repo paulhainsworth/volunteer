@@ -1,7 +1,7 @@
 // @covers src/routes/Help.svelte
 // @covers src/lib/stores/clubAccess.js
 // @covers src/lib/components/Layout.svelte
-import { test, expect, omniumEventId, signInFixture } from '../helpers/browser.js';
+import { test, expect, serveEventSite, omniumEventId, signInFixture } from '../helpers/browser.js';
 
 const heading = (page, name) => page.getByRole('main').getByRole('heading', { name });
 
@@ -43,9 +43,9 @@ test('an administrator opens Help from the footer, sees the admin section, and t
 test('Help on a club event’s own site uses its menu names and leaves out Berkeley Omnium’s pages', async ({ page, backend }) => {
   const club = { id: '00000000-0000-4000-8000-0000000000c6', name: 'Club Crit 2027', status: 'live' };
   backend.reply('GET', '/rest/v1/events', [club]);
-  await page.addInitScript(() => localStorage.setItem('volunteer:site-host', 'volunteer.club.example'));
-  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
-  await page.goto('/#/help');
+  const origin = await serveEventSite(page);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id, origin });
+  await page.goto(origin + '/#/help');
   const main = page.getByRole('main');
   await expect(main.getByRole('link', { name: 'My shifts' }).first()).toBeVisible();
   await expect(main.getByText('reply to any email you got about Club Crit 2027')).toBeVisible();

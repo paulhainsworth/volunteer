@@ -10,9 +10,8 @@
 // @covers src/lib/components/Layout.svelte
 // @covers src/routes/events/Leading.svelte
 import { readFile } from 'node:fs/promises';
-import { test, expect, role, user, profile, ownProfile, emergencyContacts, omniumEventId, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
+import { test, expect, serveEventSite, role, user, profile, ownProfile, emergencyContacts, omniumEventId, signInFixture, replyEventWaiverCurrent } from '../helpers/browser.js';
 
-// An event's own domain, simulated with the development-only address override.
 const clubHost = 'volunteer.club.example';
 const club = { id: '00000000-0000-4000-8000-0000000000c6', name: 'Club Crit 2027', status: 'live' };
 const shifts = [
@@ -21,8 +20,10 @@ const shifts = [
 ];
 
 async function openAs(page, host, path = '/') {
-  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), host);
-  await page.goto(path);
+  const origin = await serveEventSite(page, host);
+  await page.goto(origin + path);
+  expect(new URL(page.url()).hostname).toBe(host);
+  return origin;
 }
 
 function handleClubEvent(backend, status) {
@@ -59,7 +60,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
     return { body: [{ role_id: shifts[0].id, cnt: 1 }, { role_id: shifts[1].id, cnt: 1 }] };
   });
 
-  await openAs(page, clubHost);
+  const origin = await openAs(page, clubHost);
   await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
   await expect(page).toHaveTitle('Club Crit 2027 Volunteers');
   await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
@@ -79,7 +80,7 @@ test('an event’s own domain shows its name, its shifts with open spots, and no
 
   // Berkeley Omnium's pages aren't served here: the job guides and admin fall back to the shift list.
   for (const path of ['/#/roles', '/#/admin', '/#/kids']) {
-    await page.goto(path);
+    await page.goto(origin + path);
     await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Club Crit 2027 Volunteers' })).toBeVisible();
   }
@@ -305,7 +306,7 @@ test('an event’s signup page and My shifts leave out Berkeley Omnium race days
   // The copied shift is a 2027 race day. Freeze before that day so My shifts keeps it upcoming.
   await page.clock.setFixedTime(new Date('2027-04-01T15:00:00Z'));
   copiedShifts(backend);
-  await openAs(page, clubHost, `/#/signup/${copiedMarshal.id}`);
+  const origin = await openAs(page, clubHost, `/#/signup/${copiedMarshal.id}`);
   await expect(page.getByRole('heading', { name: 'Course marshal', level: 2 })).toBeVisible();
   await expect(page.getByText('Corner 3')).toBeVisible();
   await expect(page.getByText('Stand at the corner.')).toBeVisible();
@@ -313,7 +314,7 @@ test('an event’s signup page and My shifts leave out Berkeley Omnium race days
   await expect(page.getByRole('link', { name: 'Duties, time commitment, and required checks' })).toHaveCount(0);
   expect(backend.calls('GET', '/rest/v1/race_meeting_points')).toBe(0);
 
-  await page.goto(`/#/signup/${copiedRegistration.id}`);
+  await page.goto(origin + `/#/signup/${copiedRegistration.id}`);
   await expect(page.getByRole('heading', { name: 'Registration', level: 2 })).toBeVisible();
   await expect(page.getByText('Packet pickup')).toBeVisible();
   await expect(page.getByText(/Orinda|BART|East Lot/)).toHaveCount(0);
@@ -352,7 +353,7 @@ test('an event’s signup page and My shifts leave out Berkeley Omnium race days
   }, user);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
-  await page.goto('/#/my-signups');
+  await page.goto(origin + '/#/my-signups');
   await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My shifts' })).toBeVisible();
   await expect(page.getByText('Omnium flagger')).toHaveCount(0);
@@ -370,7 +371,7 @@ test('an event’s signup page and My shifts leave out Berkeley Omnium race days
   expect(ics).not.toContain('Meet at');
   expect(ics).not.toMatch(/Orinda|BART/);
 
-  await page.goto(`/#/signup/${copiedMarshal.id}`);
+  await page.goto(origin + `/#/signup/${copiedMarshal.id}`);
   await expect(page.getByRole('heading', { name: "You're signed up!" })).toBeVisible();
   await expect(page.getByRole('link', { name: /Berkeley Streets Criterium|other race day/ })).toHaveCount(0);
   await expect(page.getByText(/Orinda|BART|Check in/)).toHaveCount(0);
@@ -389,8 +390,8 @@ test('Berkeley Omnium’s own address never looks up an event by domain', async 
 test('a volunteer on an event domain signs that event’s waiver', async ({ page, backend }) => {
   const signEventWaiver = '/rest/v1/rpc/sign_event_waiver';
   backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
-  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  const origin = await serveEventSite(page, clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id, origin });
 
   replyEventWaiverCurrent(backend, club.id, false);
   backend.handle('GET', '/rest/v1/waiver_settings', (_request, url) => {
@@ -407,7 +408,7 @@ test('a volunteer on an event domain signs that event’s waiver', async ({ page
     return { body: '00000000-0000-4000-8000-0000000000e1' };
   });
 
-  await page.goto('/#/volunteer/waiver?return=%2Fmy-signups');
+  await page.goto(origin + '/#/volunteer/waiver?return=%2Fmy-signups');
   await expect(page.getByRole('heading', { name: 'Sign the volunteer waiver' })).toBeVisible();
   await expect(page.getByText('You need to sign the Club Crit 2027 waiver before taking a shift.')).toBeVisible();
   await expect(page.getByText('Club Crit waiver for marshals.')).toBeVisible();
@@ -422,8 +423,8 @@ test('a volunteer on an event domain signs that event’s waiver', async ({ page
 
 test('a magic-link sign-in on an event domain opens My shifts', async ({ page, backend }) => {
   backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
-  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  const origin = await serveEventSite(page, clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id, origin });
   await expect(page.getByRole('heading', { name: 'My shifts', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
 });
@@ -434,8 +435,8 @@ test('a magic-link sign-in for a shift on an event domain opens that shift', asy
   backend.handle('GET', '/rest/v1/volunteer_roles', (_request, url) => ({
     body: url.searchParams.has('id') ? shift : [shift],
   }));
-  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer', { search: `?signup_role=${shift.id}`, eventId: club.id });
+  const origin = await serveEventSite(page, clubHost);
+  await signInFixture(page, backend, 'volunteer', { search: `?signup_role=${shift.id}`, eventId: club.id, origin });
   await expect(page).toHaveURL(new RegExp(`#/signup/${shift.id}$`));
   await expect(page.getByRole('heading', { name: shift.name })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volunteer at Club Crit 2027' })).toHaveCount(0);
@@ -452,8 +453,8 @@ test('a club event’s leader sees the volunteers confirmed on what they lead, w
     { ...shifts[1], leader_id: null, event: club, team: { name: 'Finish' }, signups: [] },
   ];
   backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
-  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  const origin = await serveEventSite(page, clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id, origin });
 
   backend.handle('GET', '/rest/v1/volunteer_leader_domains', (_request, url) => {
     expect(url.searchParams.get('leader_id')).toBe(`eq.${user.id}`);
@@ -497,12 +498,12 @@ test('a club event’s leader sees the volunteers confirmed on what they lead, w
 
 test('someone who leads nothing sees no Shifts I lead link, and the page says so', async ({ page, backend }) => {
   backend.handle('GET', '/rest/v1/events', () => ({ body: [club] }));
-  await page.addInitScript((value) => localStorage.setItem('volunteer:site-host', value), clubHost);
-  await signInFixture(page, backend, 'volunteer', { eventId: club.id });
+  const origin = await serveEventSite(page, clubHost);
+  await signInFixture(page, backend, 'volunteer', { eventId: club.id, origin });
   await expect(page.getByRole('link', { name: 'My shifts' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Shifts I lead|Club shifts I lead/ })).toHaveCount(0);
 
-  await page.goto('/#/leading');
+  await page.goto(origin + '/#/leading');
   await expect(page.getByText('You don’t lead any shifts or teams yet. An event’s organizers choose its leaders.')).toBeVisible();
   expect(backend.calls('POST', emergencyContacts)).toBe(0);
 });
