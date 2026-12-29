@@ -1017,6 +1017,32 @@ test('race course marshals lead the homepage until they are full', async ({ page
   await expect(page.getByRole('heading', { name: 'Course marshal - late afternoon' })).toHaveCount(0);
 });
 
+test('road race marshals take the homepage suggestion before approved criterium marshals', async ({ page, backend }) => {
+  const marshal = (n, name, day, extra = {}) => ({
+    ...role, id: `00000000-0000-4000-8000-0000000008${n}`, name, event_date: `2099-04-${day}`, location: 'Start line',
+    description: 'Watch a corner.', requirements: 'None', leader_id: 'leader', positions_total: 4, ...extra,
+  });
+  const hills = marshal(10, 'BHRR Course Marshal', 17);
+  const streets = marshal(11, 'BSC Course Marshal', 18, { first_time_friendly: true, critical_positions_required: 4 });
+  backend.reply('GET', '/rest/v1/volunteer_roles', [streets, hills]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/');
+  const suggestion = page.getByRole('region', { name: 'Suggested shifts' });
+  await expect(suggestion.locator('strong')).toHaveText(['BHRR Course Marshal']);
+  await expect(suggestion).toContainText('Open shift');
+  await expect(suggestion).not.toContainText('First-time volunteers welcome');
+
+  await page.getByRole('button', { name: 'First time', exact: true }).click();
+  await expect(suggestion.locator('strong')).toHaveText(['BSC Course Marshal']);
+  await page.getByRole('button', { name: 'First time', exact: true }).click();
+  await page.getByRole('button', { name: 'Help me choose a shift' }).click();
+  await expect(suggestion.locator('strong')).toHaveText(['BHRR Course Marshal', 'BSC Course Marshal']);
+
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: hills.id, cnt: 4 }]);
+  await page.reload();
+  await expect(suggestion.locator('strong')).toHaveText(['BSC Course Marshal']);
+});
+
 test('most needed lists race course marshals first when signed in', async ({ page, backend }) => {
   marshalShifts(backend);
   await signInFixture(page, backend);
