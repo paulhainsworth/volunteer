@@ -23,7 +23,7 @@
   import { firstTimeJob, publicTitle, missingDetails, flexibleRemote } from '../../lib/shiftReadiness';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
-  import { compareMarshalNeed, needsMarshals } from '../../lib/courseMarshalPlace';
+  import { compareMarshalNeed, needsMarshals, needsRoadRaceMarshals } from '../../lib/courseMarshalPlace';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
   import MeetingPointText from '../../lib/components/MeetingPointText.svelte';
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
@@ -522,7 +522,9 @@
     const words = text.trim().toLowerCase().split(/\s+/);
     const weekend = role => ['bhrr', 'bsc'].includes(eventDayForRole(role, dates));
     return list.filter(role => {
-      if (getRemainingSpots(role) <= 0 || missingDetails(role).length || (beginner && !firstTimeJob(role))) return false;
+      if (getRemainingSpots(role) <= 0 || missingDetails(role).length) return false;
+      // Road race marshals are the biggest need, so they lead the homepage without a first-time label.
+      if (beginner && !firstTimeJob(role) && (firstTime || !needsRoadRaceMarshals(role))) return false;
       const hour = Number(role.start_time.slice(0, 2));
       if (time !== 'all' && !flexibleRemote(role) && time !== (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening')) return false;
       const duties = [publicTitle(role), role.description, role.domain?.name, role.location].join(' ').toLowerCase();
