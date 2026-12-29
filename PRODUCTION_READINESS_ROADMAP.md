@@ -10,6 +10,8 @@ Deployed the volunteer and organizer pages and [inquiry handler](docs/operations
 
 The [second conversion review](AUDIT.md#production-conversion-review--december-29-2026) led to release `95c4981`. The [production checks](docs/operations.md#shift-guidance-and-outcomes) passed, including inbox delivery. An organizer must review each shift before it can appear as a beginner suggestion. No production conversion lift has been measured.
 
+The [shift finder](docs/operations.md#shift-guidance-and-outcomes) now recommends approved remote shifts with flexible hours. On December 29, mobile and desktop checks confirmed that the course map and sound permit helpers appeared for every start period and both signup forms opened.
+
 ## Remaining work · December 25, 2026
 
 The 2027 season is open. Club organizers have published the event year, roster year, race dates, kids’ clinic date and shifts. The table lists rollout status and remaining checks in priority order.

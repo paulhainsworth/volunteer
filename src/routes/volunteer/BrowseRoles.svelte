@@ -20,7 +20,7 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { trackPublicAction } from '../../lib/analytics';
-  import { firstTimeJob, publicTitle, missingDetails } from '../../lib/shiftReadiness';
+  import { firstTimeJob, publicTitle, missingDetails, flexibleRemote } from '../../lib/shiftReadiness';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { loadMeetingPoints, meetingPointFor, meetingPoints } from '../../lib/meetingPoints';
@@ -523,12 +523,12 @@
     return list.filter(role => {
       if (getRemainingSpots(role) <= 0 || missingDetails(role).length || (beginner && !firstTimeJob(role))) return false;
       const hour = Number(role.start_time.slice(0, 2));
-      if (time !== 'all' && time !== (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening')) return false;
-      const duties = [publicTitle(role), role.description, role.domain?.name].join(' ').toLowerCase();
+      if (time !== 'all' && !flexibleRemote(role) && time !== (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening')) return false;
+      const duties = [publicTitle(role), role.description, role.domain?.name, role.location].join(' ').toLowerCase();
       return words.every(word => duties.includes(word));
     }).sort((a,b) => weekend(b) - weekend(a) || firstTimeJob(b) - firstTimeJob(a)
       || getCriticalOpenSpots(b) - getCriticalOpenSpots(a)
-      || getRoleDurationHours(a) - getRoleDurationHours(b)).slice(0, 3);
+      || (getRoleDurationHours(a) ?? Infinity) - (getRoleDurationHours(b) ?? Infinity)).slice(0, 3);
   }
   // Before a shift has been reviewed, let visitors inspect the first opening without endorsing it.
   $: firstOpening = embedded && homePreview && !finderOpen
@@ -898,7 +898,7 @@
               <strong>{publicTitle(shift)}</strong>
               <div>{raceCardLabels[eventDayForRole(shift, derivedRaceDates)] || 'Other dates'} · {formatDateCompact(shift)}</div>
               <div>{cardTimeLabel(shift)}{#if cardEstimateLabel(shift)} · Est. {cardEstimateLabel(shift)}{/if}</div>
-              <div>Meet at {shift.location}</div>
+              <div>{flexibleRemote(shift) ? 'Remote' : `Meet at ${shift.location}`}</div>
               <button type="button" on:click={() => handleSignup(shift)}>Sign up<span class="visually-hidden"> for {publicTitle(shift)}</span></button>
               <p>{shift.description}</p>
               <p>Requirements · {shift.requirements}</p>

@@ -1201,3 +1201,30 @@ test('the finder ranks three complete shifts and respects interests and time', a
   await page.getByRole('combobox', {name:'Start time', exact:true}).selectOption('evening');
   await expect(page.getByText(/No reviewed shifts/)).toBeVisible();
 });
+
+test('flexible remote helpers match any start period without admitting incomplete shifts', async ({ page, backend }) => {
+  const helper = { ...role, name: 'Course map assistant', location: 'Remote', start_time: '00:00:00',
+    end_time: '00:00:00', first_time_friendly: true, requirements: 'Send notes to the lead', leader_id: 'staff' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    helper,
+    { ...helper, id: 'blank', start_time: null, end_time: null },
+    { ...helper, id: 'onsite', location: 'Park' },
+    { ...helper, id: 'partial', end_time: null },
+    { ...helper, id: 'unapproved', first_time_friendly: false }
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Find a volunteer shift' }).click();
+  await page.getByRole('button', { name: 'First time', exact: true }).click();
+  await expect(page.locator('.role-card')).toHaveCount(1);
+  await page.getByText('Help me choose a shift').click();
+  await page.getByLabel('Interest', { exact: true }).fill('remote');
+  for (const period of ['morning', 'afternoon', 'evening']) {
+    await page.getByRole('combobox', { name: 'Start time', exact: true }).selectOption(period);
+    await expect(page.locator('.starter button')).toContainText(helper.name);
+    await expect(page.locator('.starter')).toContainText('Flexible');
+    await expect(page.locator('.starter')).not.toContainText('Meet at Remote');
+  }
+  await page.getByRole('combobox', { name: 'Time available', exact: true }).selectOption('1-or-less');
+  await expect(page.locator('.starter button')).toHaveCount(0);
+});
