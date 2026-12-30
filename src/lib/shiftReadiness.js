@@ -10,8 +10,39 @@ export function flexibleRemote(role) {
     && [role.start_time, role.end_time].every(time => /^00:00(:00)?$/.test(time));
 }
 
+// Use explicit instructions in the Omnium roster. A date alone is not evidence
+// of extra work, and a race-day estimate cannot cover a separate pickup.
+export function conflictingArrival(role) {
+  return /confirm the Saturday arrival time/i.test(role.requirements) && /overnight/i.test(role.requirements);
+}
+
+export function extraCommitment(role) {
+  const instructions = role.requirements || '';
+  if (conflictingArrival(role))
+    return 'Friday pickup, loading and overnight parking required. Confirm Saturday hours with the lead.';
+  if (/night before|day before/i.test(instructions)) return 'Includes work the day before.';
+  if (/overnight parking|park the truck overnight|keep the rental truck overnight/i.test(instructions))
+    return 'Includes overnight parking.';
+  if (/buy .*Friday.*Saturday/i.test(instructions)) return 'Plan for a Friday purchase and a Saturday handoff.';
+  return '';
+}
+
+export function pendingLogistics(role, leaderName = '') {
+  const pending = missingDetails(role).filter(field =>
+    ['hours', 'meeting point', 'date'].includes(field) || (field === 'leader' && !leaderName));
+  if (extraCommitment(role) && !pending.includes('hours')) pending.push('total time commitment');
+  return pending;
+}
+
 export function shiftHours(role) {
+  if (conflictingArrival(role))
+    return 'Saturday hours pending';
   return role.start_time && role.end_time ? formatTimeRange(role) : 'Hours pending';
+}
+
+export function scheduleSummary(role) {
+  const extra = extraCommitment(role);
+  return extra ? shiftHours(role) + ' · ' + extra : shiftHours(role);
 }
 
 export function missingDetails(role) {

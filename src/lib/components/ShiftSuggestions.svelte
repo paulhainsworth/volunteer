@@ -1,6 +1,6 @@
 <script>
-  import { publicTitle } from '../shiftReadiness';
-  import { formatRoleScheduleDate, formatTimeRange } from '../utils/timeDisplay';
+  import { publicTitle, scheduleSummary } from '../shiftReadiness';
+  import { formatRoleScheduleDate } from '../utils/timeDisplay';
 
   /** @type {{ role: object, returning: boolean, openSpots: number }[]} */
   export let suggestions = [];
@@ -15,7 +15,7 @@
         <li>
           <div class="text">
             <h3>{publicTitle(role)}</h3>
-            <p>{formatRoleScheduleDate(role, 'short')} · {formatTimeRange(role)}</p>
+            <p>{formatRoleScheduleDate(role, 'short')} · {scheduleSummary(role)}</p>
             <p class="meta">
               {#if returning}<span class="tag">You worked this last time</span>{/if}
               {openSpots} {openSpots === 1 ? 'spot' : 'spots'} open

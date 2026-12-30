@@ -1,9 +1,10 @@
 <script>
+  import { scheduleSummary } from '../../lib/shiftReadiness';
   import { onMount } from 'svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
   import { roles } from '../../lib/stores/roles';
-  import { formatRoleScheduleDate, formatTimeRange } from '../../lib/utils/timeDisplay';
+  import { formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
   import { withSupabaseReadTimeout } from '../../lib/utils/withTimeout';
 
   let search = '';
@@ -54,7 +55,7 @@
       <ul class="shifts">
         {#each matches as shift (shift.id)}
           {@const spots = Math.max(0, shift.positions_total - shift.positions_filled)}
-          {@const schedule = `${formatRoleScheduleDate(shift, 'long')} · ${formatTimeRange(shift)}`}
+          {@const schedule = `${formatRoleScheduleDate(shift, 'long')} · ${scheduleSummary(shift)}`}
           <li>
             <h2>{shift.name}</h2>
             <p>{schedule}</p>

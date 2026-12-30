@@ -100,3 +100,25 @@ test('both setup actions share the same unfinished inquiry', async ({page,backen
   await expect(page.getByText(/request is on its way/)).toBeVisible();
   expect(sent).toMatchObject({name:'Casey',date:'',spots:''});
 });
+
+test('sample dashboard separates recruitment from confirmed crew communication and export', async ({ page }) => {
+  await page.setViewportSize({width:320,height:720});
+  await page.goto('/for-clubs.html');
+  await page.getByText('Preview the organizer dashboard').click();
+  const panel = page.getByRole('region',{name:'Sample organizer dashboard'});
+  await panel.getByRole('button',{name:'Course marshals'}).click();
+  await expect(panel).toContainText('4 more volunteers needed to meet the minimum of 36');
+  await panel.getByText('Preview a recruitment message').click();
+  await panel.getByText('Preview a crew leader’s roster').click();
+  await panel.getByText('Preview waivers, email and exports').click();
+  await expect(panel).toContainText('8 spots open');
+  await expect(panel).toContainText('confirmed volunteers only');
+  const csv=panel.getByRole('link',{name:/Download two sample/});
+  await expect(csv).toHaveAttribute('href',/Course%20marshals/);
+  await panel.getByRole('button',{name:'Registration'}).click();
+  await expect(panel.getByText('Preview a recruitment message')).toHaveCount(0);
+  await expect(csv).toHaveAttribute('href',/Registration/);
+  await panel.getByLabel('Only crews with open spots').check();
+  await expect(panel.getByRole('button',{name:'Course marshals'})).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

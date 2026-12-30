@@ -1,6 +1,6 @@
 <script>
   import ShiftQuestions from '../../lib/components/ShiftQuestions.svelte';
-  import { shiftRank, matchesPeriod } from '../../lib/shiftSearch';
+  import { shiftRank, matchesPeriod, searchIntent } from '../../lib/shiftSearch';
   import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
   import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
   import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
@@ -22,7 +22,7 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { trackPublicAction } from '../../lib/analytics';
-  import { firstTimeJob, publicTitle, missingDetails, flexibleRemote, shiftHours } from '../../lib/shiftReadiness';
+  import { firstTimeJob, publicTitle, missingDetails, flexibleRemote, shiftHours, extraCommitment, pendingLogistics, scheduleSummary } from '../../lib/shiftReadiness';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { compareMarshalNeed, needsMarshals, needsRoadRaceMarshals } from '../../lib/courseMarshalPlace';
@@ -87,6 +87,8 @@
   let period = 'all';
   let includeVolunteerNames = false;
   let firstTime = false;
+  let confirmedOnly = false;
+  const starts = { morning: 'Before noon', afternoon: 'Noon to 5 PM', evening: '5 PM or later' };
   $: quickPicks = [
     { id: 'new', label: 'First time', pressed: firstTime },
     { id: 'open', label: 'Open spots', pressed: filterStatus === 'available' },
@@ -105,7 +107,7 @@
   // The homepage shows a few shifts per race until the visitor searches, filters or asks for more.
   const homePreviewCount = 4;
   let expandedRaceGroups = new Set();
-  $: homePreview = embedded && !finderOpen && !firstTime && !searchQuery.trim() && filterStatus === 'all' && filterDuration === 'all';
+  $: homePreview = embedded && !finderOpen && period === 'all' && !confirmedOnly && !firstTime && !searchQuery.trim() && filterStatus === 'all' && filterDuration === 'all';
   function showWholeRaceGroup(id) {
     expandedRaceGroups = new Set(expandedRaceGroups).add(id);
   }
@@ -330,6 +332,7 @@
 
   /** Duration in hours: estimate_duration_hours if set, else from start/end time. Null if unknown. */
   function getRoleDurationHours(role) {
+    if (extraCommitment(role)) return null;
     if (role.estimate_duration_hours != null && role.estimate_duration_hours > 0) {
       return Number(role.estimate_duration_hours);
     }
@@ -386,12 +389,14 @@
   }
 
   function cardEstimateLabel(role) {
+    if (extraCommitment(role)) return '';
     const label = formatEstimateDuration(role.estimate_duration_hours);
     return label === '—' ? '' : label;
   }
 
   function cardTimeLabel(role) {
     const duration = calculateDuration(role.start_time, role.end_time);
+    if (extraCommitment(role)) return scheduleSummary(role);
     return shiftHours(role) + (!cardEstimateLabel(role) && duration != null ? ` (~${formatEstimateDuration(duration)})` : '');
   }
 
@@ -459,6 +464,7 @@
     period = 'all';
     includeVolunteerNames = false;
     firstTime = false;
+    confirmedOnly = false;
     searchQuery = '';
     filterStatus = 'all';
     sortBy = 'date';
@@ -472,12 +478,18 @@
   $: isProspectiveVolunteer = !$auth.user;
 
   $: upcomingRoles = $roles.filter((role) => !hasShiftEnded(role));
+  $: intent = searchIntent(searchQuery);
+  $: pending = new Set(upcomingRoles.filter(role =>
+    pendingLogistics(role, assignedLeaderName(role, publicLeaders)).length));
   $: ranks = new Map(upcomingRoles.map(role => [role,
-    shiftRank(role, searchQuery, includeVolunteerNames ? publicNames.get(role.id) : [])]));
-  $: byMatch = (a, b) => ranks.get(a) - ranks.get(b);
-  $: filteredRoles = upcomingRoles
+    intent ? 0 : shiftRank(role, searchQuery, includeVolunteerNames ? publicNames.get(role.id) : [])]));
+  $: byMatch = (a, b) => Number(pending.has(a)) - Number(pending.has(b)) || ranks.get(a) - ranks.get(b);
+  $: candidates = upcomingRoles
     .filter(role => {
-      if (firstTime && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
+      if (confirmedOnly && pending.has(role)) return false;
+      if (['bhrr', 'bsc'].includes(intent) && eventDayForRole(role, derivedRaceDates) !== intent) return false;
+      if (intent === 'short' && !roleMatchesDurationFilter(role, '1-or-less')) return false;
+      if ((firstTime || intent === 'beginner') && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
       if (ranks.get(role) < 0 || !matchesPeriod(role, period)) return false;
 
       if (raceDayFilter !== 'all' && eventDayForRole(role, derivedRaceDates) !== raceDayFilter) return false;
@@ -488,11 +500,12 @@
       if (filterStatus === 'available' && total > 0 && filled >= total) return false;
       if (filterStatus === 'urgent' && (!isMostNeededShift(role) || getRemainingSpots(role) <= 0)) return false;
 
-      // Duration filter
-      if (!roleMatchesDurationFilter(role, filterDuration)) return false;
-
       return true;
-    })
+    });
+  $: remoteWithoutEstimate = candidates.filter(role => flexibleRemote(role)
+    && getRemainingSpots(role) > 0 && getRoleDurationHours(role) == null);
+  $: filteredRoles = candidates
+    .filter(role => roleMatchesDurationFilter(role, filterDuration))
     .sort((a, b) => {
       if (sortBy === 'date') {
         const timeA = getRoleScheduleSortTime(a);
@@ -517,7 +530,7 @@
   function rankMatches(list, dates, compareMatch, beginner, onlyBeginners) {
     const weekend = role => ['bhrr', 'bsc'].includes(eventDayForRole(role, dates));
     return list.filter(role => {
-      if (getRemainingSpots(role) <= 0 || missingDetails(role).length) return false;
+      if (getRemainingSpots(role) <= 0 || missingDetails(role).length || extraCommitment(role)) return false;
       // Road race marshals are the biggest need, so they lead the homepage without a first-time label.
       if (beginner && !firstTimeJob(role) && (onlyBeginners || !needsRoadRaceMarshals(role))) return false;
       return true;
@@ -527,7 +540,7 @@
   }
   // Before a shift has been reviewed, let visitors inspect the first opening without endorsing it.
   $: firstOpening = embedded && homePreview && !finderOpen
-    ? filteredRoles.filter(role => getRemainingSpots(role) > 0 && role.event_date && role.location && role.description)
+    ? filteredRoles.filter(role => getRemainingSpots(role) > 0 && role.event_date && role.location && role.description && !extraCommitment(role))
       .toSorted(compareMarshalNeed)[0]
     : null;
   $: suggestions = rankMatches(filteredRoles, derivedRaceDates, byMatch, firstTime || !finderOpen, firstTime);
@@ -873,11 +886,17 @@
   {#if isProspectiveVolunteer && !loading && !error && upcomingRoles.length}
     <div class="finder">
       <div class="finder-actions">
-        <button type="button" class="finder-toggle" aria-expanded={finderOpen} on:click={() => { finderOpen = !finderOpen; if (!finderOpen) period = 'all'; }}>
+        <button type="button" class="finder-toggle" aria-expanded={finderOpen} on:click={() => finderOpen = !finderOpen}>
           {finderOpen ? 'Close shift finder' : 'Help me choose a shift'}
         </button>
         <button type="button" class="finder-toggle" aria-pressed={filterDuration === '1-or-less'} on:click={() => toggleQuickPick('short')}>Shifts of 1 hour or less</button>
       </div>
+      {#if confirmedOnly && !finderOpen}
+        <button type="button" class="finder-toggle" aria-label="Remove confirmed details filter" on:click={() => confirmedOnly = false}>Confirmed details only ×</button>
+      {/if}
+      {#if period !== 'all'}
+        <button type="button" class="finder-toggle" aria-label={'Remove start time filter, ' + starts[period]} on:click={() => period = 'all'}>Starts · {starts[period]} ×</button>
+      {/if}
       {#if finderOpen}
         <div class="preferences">
           <label>Preferred day<select bind:value={raceDayFilter}>
@@ -893,6 +912,7 @@
             <option value="6-8">Over 5 to 8 hours</option><option value="full-day">Over 8 hours</option>
           </select></label>
           <label>Interest<input bind:value={searchQuery} on:input={() => includeVolunteerNames = false} placeholder="Try registration" /></label>
+          <label><input type="checkbox" bind:checked={confirmedOnly} /> Confirmed details only</label>
           <label><input type="checkbox" bind:checked={firstTime} /> First-time shifts only</label>
         </div>
       {/if}
@@ -921,8 +941,8 @@
           <div>{formatDateCompact(firstOpening)} · {cardTimeLabel(firstOpening)}</div>
           <button type="button" class="finder-toggle" on:click={() => showMoreInfo(firstOpening)}>View details and sign up</button>
         </div>
-      {:else if finderOpen || firstTime}
-        <p role="status">No reviewed shifts match. {#if searchQuery.trim()}Try a shorter term like “photo”, change the time or{:else}Try another time or{/if} <button type="button" class="finder-toggle" on:click={() => { clearFilters(); finderOpen = false; }}>Browse all shifts</button></p>
+      {:else if (finderOpen || firstTime) && (groupedDomainsDisplay.length || topCriticalRoles.length)}
+        <p role="status">No reviewed shifts match. Check the details on the shifts below.</p>
       {/if}
     </div>
   {/if}
@@ -1009,20 +1029,29 @@
     </div>
   {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
     <div class="empty">
-      <p>No shifts match these filters.</p>
-      {#if searchQuery.trim() && !finderOpen}<p>Try a shorter term like “photo”.</p>{/if}
-      {#if firstTime}<p>Try another race day or check the job guide for other ways to help.</p>{/if}
+      {#if filterDuration !== 'all' && remoteWithoutEstimate.length}
+        <p role="status">{remoteWithoutEstimate.length} remote {remoteWithoutEstimate.length === 1 ? 'shift has' : 'shifts have'} no time estimate.</p>
+        <button type="button" class="finder-toggle" on:click={() => filterDuration = 'all'}>Show remote shifts without a time limit</button>
+      {:else if finderOpen}
+        <p role="status">No reviewed shifts match. Try another time or remove a filter.</p>
+      {:else}
+        <p>No shifts match these filters.</p>
+      {/if}
+      {#if firstTime && !(filterDuration !== 'all' && remoteWithoutEstimate.length)}<p>Try another race day or check the job guide for other ways to help.</p>{/if}
       <button type="button" class="btn btn-secondary" on:click={clearFilters}>Clear filters</button>
     </div>
   {:else}
     {@const totalOpenSpots = filteredRoles.reduce((sum, r) => sum + getRemainingSpots(r), 0)}
+    {#if intent}
+      <p role="status">Showing {({beginner: 'first-time shifts', short: 'shifts of one hour or less', bhrr: 'Saturday road race shifts', bsc: 'Sunday criterium shifts'})[intent]}.</p>
+    {/if}
     <div class="opportunities-summary">
       {#if searchQuery.trim().toLowerCase() === 'remote' && filteredRoles.every(role => role.location?.trim().toLowerCase() === 'remote')}
         <span>{totalOpenSpots} remote opening{totalOpenSpots === 1 ? '' : 's'}</span>
       {:else}
       <span>{totalOpenSpots} total open spot{totalOpenSpots === 1 ? '' : 's'}</span>
       {/if}
-      {#if searchQuery.trim() || period !== 'all' || filterDuration !== 'all'}
+      {#if searchQuery.trim() || period !== 'all' || filterDuration !== 'all' || confirmedOnly || firstTime || raceDayFilter !== 'all' || filterStatus !== 'all'}
         <button type="button" class="finder-toggle" on:click={clearFilters}>Clear filters</button>
       {/if}
     </div>
@@ -1036,7 +1065,10 @@
               {group.title}
             </h3>
             <div class="roles-grid critical-spotlight-grid">
-          {#each group.roles as role (role.id)}
+          {#each group.roles as role, index (role.id)}
+              {#if index > 0 && pending.has(role) && !pending.has(group.roles[index - 1])}
+                <p class="pending-divider">Shifts with details to confirm</p>
+              {/if}
               <ShiftCard {role} headingLevel={4} raceLabel={group.id === 'other' ? (raceCardLabels[eventDayForRole(role, derivedRaceDates)] || '') : ''}
                 dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
                 meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
@@ -1107,7 +1139,10 @@
 
           {#if isExpanded}
             <div class="roles-grid">
-              {#each domain.roles as role (role.id)}
+              {#each domain.roles as role, index (role.id)}
+                  {#if isProspectiveVolunteer && index > 0 && pending.has(role) && !pending.has(domain.roles[index - 1])}
+                    <p class="pending-divider">Shifts with details to confirm</p>
+                  {/if}
                   <ShiftCard {role} headingLevel={3} raceLabel={raceCardLabels[eventDayForRole(role, derivedRaceDates)] || ''}
                     dateLabel={formatDateCompact(role)} timeLabel={cardTimeLabel(role)} estimateLabel={cardEstimateLabel(role)}
                     meetingPoint={meetingPointFor(role, $meetingPoints, derivedRaceDates)} remainingSpots={getRemainingSpots(role)}
@@ -1138,7 +1173,7 @@
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
   {@const isOver = hasShiftEnded(selectedRole)}
   {@const domainMeta = getDomainMeta(selectedRole, publicLeaders)}
-  {@const timeDisplay = shiftHours(selectedRole) + (!estimateLabel && duration != null ? ` (${formatEstimateDuration(duration)})` : '')}
+  {@const timeDisplay = extraCommitment(selectedRole) ? cardTimeLabel(selectedRole) : shiftHours(selectedRole) + (!estimateLabel && duration != null ? ` (${formatEstimateDuration(duration)})` : '')}
   
   <dialog
     class="modal-content"
@@ -1367,6 +1402,7 @@
 {/if}
 
 <style>
+  .pending-divider { grid-column: 1 / -1; font-weight: 600; margin: .5rem 0 0; }
   .field-error { color: var(--danger-text, var(--text-primary)); font-weight: 600; }
   .pii-modal [aria-invalid=true] { outline: 2px solid currentColor; }
   .pii-modal .modal-actions:has(.alert) { flex-wrap: wrap; }
@@ -2185,6 +2221,7 @@
   }
 
   .pii-modal .modal-body {
+    scroll-padding-block: 1.5rem;
     overflow-y: auto;
     min-height: 0;
   }
@@ -2361,12 +2398,18 @@
     }
 
     .pii-modal .modal-actions {
-      flex-direction: column;
+      flex-direction: row;
+      flex-wrap: wrap;
+      padding: .65rem 1rem;
+      gap: .5rem;
     }
 
     .pii-modal .modal-actions .btn {
-      width: 100%;
-      white-space: nowrap;
+      width: auto;
+      flex: 1 1 auto;
+      padding: .65rem .5rem;
+      min-height: 44px;
+      white-space: normal;
     }
 
     .modal-header h2 {

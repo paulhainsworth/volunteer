@@ -1,10 +1,9 @@
 <script>
   import { needsRoadRaceMarshals } from '../courseMarshalPlace';
-  import { missingDetails, publicTitle } from '../shiftReadiness';
+  import { pendingLogistics, publicTitle } from '../shiftReadiness';
   export let role;
   export let leaderName = '';
-  $: pending = missingDetails(role).filter(field =>
-    ['hours', 'meeting point', 'date'].includes(field) || (field === 'leader' && !leaderName));
+  $: pending = pendingLogistics(role, leaderName);
   $: subject = encodeURIComponent(`Question about ${publicTitle(role)} ${role.event_date || ''} (${pending.join(', ')})`);
 </script>
 

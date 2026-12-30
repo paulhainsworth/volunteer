@@ -612,3 +612,15 @@ test('remote signup explains emergency access and independent affiliation before
   await expect(page.getByText(/No club membership needed/)).toBeVisible();
   await expect(page.locator('#guest-affiliation')).toHaveAttribute('required', '');
 });
+
+test('shared signup separates a multi-day pickup from unconfirmed truck hours and jumps to the form', async ({page,backend}) => {
+  backend.reply('GET','/rest/v1/volunteer_roles',{ ...role, name:'Staging truck driver', requirements:'Pick up Friday and park overnight. Confirm the Saturday arrival time with the lead.', description:'Bring your ID. '.repeat(45) });
+  backend.reply('POST','/rest/v1/rpc/get_confirmed_signup_counts',[]);
+  backend.reply('GET','/rest/v1/team_club_affiliations',[]);
+  await page.setViewportSize({width:320,height:720});
+  await page.goto('/#/signup/'+role.id);
+  await expect(page.locator('.summary-details')).toContainText('Saturday hours pending');
+  await page.getByRole('button',{name:'Go to signup form'}).click();
+  await expect(page.locator('#guest-first')).toBeFocused();
+  await expect(page.locator('#guest-first')).toBeInViewport({ratio:1});
+});

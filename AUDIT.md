@@ -2,9 +2,43 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Production conversion review · December 30, 2026
+
+**Local follow-up, December 30.** The nine interface changes below are implemented locally. Production still runs `52fb831`. Local verification passed 473 browser and database checks, 115 backend tests and 353 release checks.
+
+- The finder keeps start times and offers a confirmed-details filter. Pending shifts follow confirmed ones within a team or race group. Short searches exclude the identified assignments with work on another day. The remote fallback removes only the duration filter.
+- On a local preview with a copy of the current roster, closing the finder kept all nine evening shifts. All three check-in spellings found the same helper. “Beginner” returned 198 approved openings and “Sunday” returned 100. The 390-pixel marshal form left 39 pixels between the first field and the action bar.
+- The organizer preview follows the selected crew through staffing, recruitment, roster, email and CSV export. Sample numbers are illustrative. The separate December 30 snapshot comes from the 2027 roster.
+- Organizers still need to confirm the staging truck hours, total time for work across days, remote estimates, missing logistics and marshal briefing details. No schedule, permission or beginner approval changed.
+
+### Observations on the live release
+
+Make it easier to choose a shift someone can actually attend. The finder loses the selected start time when it closes, and some listings leave work outside the advertised hours.
+
+I checked [the homepage](https://volunteer.berkeleyomnium.com/), [shift list](https://volunteer.berkeleyomnium.com/#/volunteer), shared signup links and [club setup](https://volunteer.berkeleyomnium.com/for-clubs) on release `52fb831`. The main flows ran in Chromium at 320, 390 and 1440 pixels. Detailed searches and shared links ran at 390 pixels. A read-only roster query confirmed the counts. This audit sent no inquiry or signup. The priorities below reflect observed friction. We have no measured conversion loss for these findings.
+
+### Fix first
+
+1. Keep the selected time. Choosing 5 PM or later yielded 31 openings. Closing the finder restored all 278 and recommended a 7 AM shift. Keep filters active when the controls collapse. Show “Starts at 5 PM or later” with a remove button and a separate “Clear all”.
+2. Show the full commitment. The one-hour filter includes Sunday breakfast from 5 to 6 AM with a pastry pickup the night before. The staging truck shift lists Saturday 5 to 8 AM, but the description says to arrive around 6 AM and finish by 7. It also requires Friday pickup, loading and overnight parking. Label both “Includes work the day before”. Exclude them from short-shift matches until the lead confirms total time. Show each required window before signup.
+3. Separate beginner suitability from the race name. Searching “beginner” returned three openings, including a program leader who teaches riding skills. First-time shifts only returned 198 openings across 41 shifts. Offer “Show first-time shifts” for that query. Keep the program role searchable under “Beginner Race Program instructor” with an experience label. Keep the marshal role first and confirm briefing time and eligible posts before promising access to any particular post.
+4. Put signup within reach on phones. At 390 × 844 the fixed action bar covered about 30 pixels of the 44-pixel first-name input in the marshal dialog. On shared links the first input began roughly 1,403 pixels down for the map assistant and 2,126 for the marshal. Keep duties, timing and safety requirements visible. Add “Go to signup form” beside “See other shifts”, collapse secondary details and give focused fields clearance above the footer.
+
+### Improve search and trust
+
+5. Recognize common search terms. “Check in” returned 34 openings. “Check-in” found the right helper, while “checkin” returned a course inspection job. Normalize punctuation and match the phrase as a unit. Offer to apply the day or duration filter for “Sunday” and “1 hour”. Text search yielded 1 and 11 openings respectively, while the filters found 100 and 37.
+6. Recover from empty results. Both remote roles have flexible hours and no displayed duration. Combining remote with the one-hour filter produced two empty messages and suggested “photo”. Say “Two remote shifts have no time estimate. Show both” and remove just the duration limit. Ask leads for estimates before counting either as a short shift.
+7. Separate confirmed schedules from pending details. Of 83 shifts with openings, 19 covering 31 spots still need information. Eleven lack hours, 13 lack a meeting point and four lack a lead. Categories overlap. Keep the existing contact links and add “Show shifts with confirmed details”. Group pending assignments below those ready to book.
+8. Explain marshal staffing numbers. The road race shows 37 openings and 24 critical spots together. One volunteer has signed up, the minimum is 25 and capacity is 38. Use “24 more marshals needed to meet the minimum” with “37 spots available” below. On the sample organizer dashboard, show the same distinction for one example crew.
+9. Show organizers how to address a shortage. The [preview](https://volunteer.berkeleyomnium.com/for-clubs) highlights eight marshal vacancies, but both the sample roster and email show registration, which is full. Let a visitor select “Course marshals” and preview that crew’s roster and a sample message. Label the audience and distinguish contacting confirmed volunteers from recruiting new ones. Put a real, dated example of the club’s staffing results near the request button once available.
+
+[RunSignup](https://info.runsignup.com/use-cases/volunteer-management-software-for-races/) distinguishes minimum staffing from full coverage and describes coordinator tools. [VolunteerLocal](https://www.volunteerlocal.com/features/no-password-required) explains password-free schedule access. Neither source provides comparable conversion rates.
+
+Repeat the searches after changes. Confirm that collapsing the finder preserves the same openings and that every field scrolls above the action bar. Compare confirmed signups with signup starts and accepted inquiries with setup starts over comparable race weeks. Account for analytics consent and exclude test inquiries.
+
 ## Conversion findings · December 29, 2026 · c3645c8
 
-**December 30 follow-up.** The two driver corrections are live. The application and inquiry handler changes below are local.
+**December 30 follow-up.** The driver corrections, frontend and inquiry handler are live. The release check confirmed delivery of one test inquiry to the club inbox.
 
 - 1 and 2. The first recommendation shows requirements before signup. The dialog repeats them. Short shifts have a shortcut above the recommendations. The organizer can answer questions about beginner posts and briefing times. Neither detail has been confirmed.
 - 3 and 4. The finder filters the count and cards by interest and start time. Photo terms match across both inputs. Job titles take priority when ranking suggestions. Only Search shifts also searches public volunteer names.

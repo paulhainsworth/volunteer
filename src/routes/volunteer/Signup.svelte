@@ -23,7 +23,7 @@
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { publicTitle, flexibleRemote, shiftHours } from '../../lib/shiftReadiness';
+  import { publicTitle, flexibleRemote, shiftHours, extraCommitment } from '../../lib/shiftReadiness';
   import { formatEstimateDuration, formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
@@ -314,7 +314,7 @@
     try {
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
-        .select('id, name, public_title, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
+        .select('id, name, public_title, requirements, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
         .eq('event_id', get(siteEvent).id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
@@ -345,6 +345,12 @@
     } finally {
       if (token === shiftLoad) otherShiftsLoaded = true;
     }
+  }
+
+  function goToSignup() {
+    const first = document.getElementById('guest-first');
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: 'center' });
   }
 
   function scrollToOtherShifts() {
@@ -538,7 +544,8 @@
     <SignupNextSteps {role} {eventDay} signupId={confirmedSignupId} />
     <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
-    {@const duration = role.estimate_duration_hours > 0 ? role.estimate_duration_hours : calculateDuration(role.start_time, role.end_time)}
+    {@const extra = $siteEvent.isOmnium && extraCommitment(role)}
+    {@const duration = extra ? null : role.estimate_duration_hours > 0 ? role.estimate_duration_hours : calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
     {@const timeDisplay = ($siteEvent.isOmnium ? shiftHours(role) : formatTimeRange(role)) + (duration != null ? ` (${role.estimate_duration_hours > 0 ? 'Est. ' : ''}${formatEstimateDuration(duration)})` : '')}
     {@const guide = jobGuide(role)}
@@ -565,9 +572,13 @@
       <div class="role-summary">
         <div class="role-title-row">
           <h2>{publicTitle(role)}</h2>
+          {#if !isOver && !isFull && !isAuthenticated}
+            <button type="button" class="see-other-shifts" on:click={goToSignup}>Go to signup form</button>
+          {/if}
           <button type="button" class="see-other-shifts" on:click={scrollToOtherShifts}>See other shifts</button>
         </div>
 
+        {#if extra}<p><strong>{extra}</strong></p>{/if}
         <dl class="summary-details">
           <div class="detail"><dt>Date</dt><dd>{formatRoleScheduleDate(role, 'long')}</dd></div>
           <div class="detail"><dt>Time</dt><dd>{timeDisplay}</dd></div>
@@ -599,9 +610,12 @@
         {#if role.description}
           <section class="description" aria-labelledby="shift-about-title">
             <h3 id="shift-about-title">About this shift</h3>
-            {#each descriptionParagraphs(role.description) as paragraph}
-              <p>{#each paragraph as piece}{#if piece.href}<a href={piece.href} target="_blank" rel="noopener">{piece.label}<span class="visually-hidden"> (opens in a new tab)</span></a>{:else}{piece.text}{/if}{/each}</p>
-            {/each}
+            <details open={!role.requirements || role.description.length < 400 || !!extra}>
+              <summary>Full shift description</summary>
+              {#each descriptionParagraphs(role.description) as paragraph}
+                <p>{#each paragraph as piece}{#if piece.href}<a href={piece.href} target="_blank" rel="noopener">{piece.label}<span class="visually-hidden"> (opens in a new tab)</span></a>{:else}{piece.text}{/if}{/each}</p>
+              {/each}
+            </details>
           </section>
         {/if}
 
@@ -1083,6 +1097,8 @@
     padding-top: 1.25rem;
     border-top: 1px solid var(--border-color);
   }
+
+  .description summary { cursor: pointer; padding-block: .65rem; }
 
   .description h3 {
     margin: 0;

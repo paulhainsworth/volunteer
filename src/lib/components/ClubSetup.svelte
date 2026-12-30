@@ -7,13 +7,21 @@
   import { supabase } from '../supabaseClient';
 
   const shifts = [
-    { name: 'Registration', positions_total: 8, positions_filled: 8 },
-    { name: 'Course marshals', positions_total: 40, positions_filled: 32 },
-    { name: 'Feed zone', positions_total: 10, positions_filled: 8 }
+    { name: 'Registration', positions_total: 8, positions_filled: 8, minimum: 8,
+      time: '6:30–8 AM', note: 'Meet at the check-in tent at 6:30 AM. Bring a warm layer.' },
+    { name: 'Course marshals', positions_total: 40, positions_filled: 32, minimum: 36,
+      time: '7 AM–2 PM', note: 'Meet the lead at registration at 7 AM for your post assignment.' },
+    { name: 'Feed zone', positions_total: 10, positions_filled: 8, minimum: 8,
+      time: '8–11 AM', note: 'Meet at the water station at 8 AM to set up the bottles.' }
   ];
+  let gapsOnly = false;
+  let crew = shifts[1];
+  $: if (gapsOnly && crew.positions_total === crew.positions_filled) crew = shifts[1];
+  $: needed = Math.max(0, crew.minimum - crew.positions_filled);
+  $: openings = crew.positions_total - crew.positions_filled;
+  $: csv = ['Shift,Volunteer,Status', crew.name + ',Alex Example,Confirmed', crew.name + ',Sam Sample,Confirmed'].join('\n');
   const filled = shifts.reduce((total, shift) => total + shift.positions_filled, 0);
   const capacity = shifts.reduce((total, shift) => total + shift.positions_total, 0);
-  let gapsOnly = false;
   let preview = false;
   let opened = false;
   let busy = false;
@@ -73,21 +81,35 @@
   <section aria-label="Sample organizer dashboard">
     <strong>Saturday staffing · Sample data</strong>
     <p>{filled} of {capacity} spots filled. Two crews still need help.</p>
+    <p>Choose a crew to see its roster and messages.</p>
     <label class="check"><input type="checkbox" bind:checked={gapsOnly} /> Only crews with open spots</label>
     {#each shifts.filter(s => !gapsOnly || s.positions_total > s.positions_filled) as shift}
-      <div class="crew"><span>{shift.name}</span><StaffingMeter staffing={describeStaffing(shift)} /></div>
+      <div class="crew">
+        <button type="button" class="btn-secondary" aria-pressed={crew === shift} on:click={() => crew = shift}>{shift.name}</button>
+        <StaffingMeter staffing={describeStaffing(shift)} />
+      </div>
     {/each}
+    <p aria-live="polite"><strong>{crew.name}</strong> · {crew.positions_filled} confirmed, {openings} spots open.
+      {#if needed}{needed} more volunteers needed to meet the minimum of {crew.minimum}.{:else}Minimum staffing met.{/if}
+    </p>
+    {#if openings}
+      <details>
+        <summary>Preview a recruitment message</summary>
+        <p>Share this example with your club to reach new volunteers.</p>
+        <p>“Can you help with {crew.name.toLowerCase()} on Saturday from {crew.time}? We have {openings} spots open. Choose this shift on our volunteer page.”</p>
+      </details>
+    {/if}
     <details>
       <summary>Preview a crew leader’s roster</summary>
-      <p>Registration · Saturday, 6:30–8:00 AM · Two sample entries</p>
+      <p>{crew.name} · Saturday, {crew.time} · Two sample entries</p>
       <ul><li>Alex Example · Confirmed</li><li>Sam Sample · Confirmed</li></ul>
       <p>Leaders can see their crew’s contact details. Organizers can download a CSV of the full roster.</p>
     </details>
     <details>
       <summary>Preview waivers, email and exports</summary>
-      <p>Registration · 8 confirmed spots. Each volunteer signed the event waiver before confirmation.</p>
-      <p>Sample email to the registration crew · “Meet at the check-in tent at 6:30 AM. Bring a warm layer.”</p>
-      <a download="sample-roster.csv" href="data:text/csv;charset=utf-8,Shift%2CVolunteer%2CStatus%0ARegistration%2CAlex%20Example%2CConfirmed%0ARegistration%2CSam%20Sample%2CConfirmed">Download two sample roster rows (CSV)</a>
+      <p>{crew.name} · {crew.positions_filled} confirmed spots. Each volunteer signed the event waiver before confirmation.</p>
+      <p>Sample email to confirmed volunteers only · “{crew.note}”</p>
+      <a download="sample-roster.csv" href={'data:text/csv;charset=utf-8,' + encodeURIComponent(csv)}>Download two sample roster rows (CSV)</a>
     </details>
   </section>
 {/if}
@@ -133,6 +155,7 @@
     cursor: pointer;
     text-wrap: balance;
   }
+  .crew button[aria-pressed="true"] { background: var(--primary-button-bg); color: white; }
   .btn-primary { background: var(--primary-button-bg); color: #fff; }
   .btn-primary:disabled { cursor: wait; opacity: .75; }
   .btn-secondary { color: var(--primary-color); background: var(--bg-primary); border-color: currentColor; }

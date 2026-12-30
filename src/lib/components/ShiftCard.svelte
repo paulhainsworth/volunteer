@@ -51,6 +51,7 @@
   </div>
 
   {#if firstTimeJob(role)}<span class="first-time">First-time volunteers welcome</span>{/if}
+  {#if /beginner race program leaders?/i.test(role.name) && !firstTimeJob(role)}<strong>Instructor role · Teach riding skills</strong>{/if}
   <ShiftQuestions {role} {leaderName} />
   {#if role.requirements}<p>Requirements · {role.requirements}</p>{/if}
   <div class="role-details-compact">
@@ -79,7 +80,7 @@
     {#if criticalOpenSpots > 0}
       <div class="detail-inline critical-detail last">
         <Icon name="alert" />
-        <span>{criticalOpenSpots} critical spot{criticalOpenSpots === 1 ? '' : 's'} still needed</span>
+        <span>{criticalOpenSpots} more {criticalOpenSpots === 1 ? 'volunteer' : 'volunteers'} needed to meet the minimum</span>
       </div>
     {/if}
     {#if leaderName}

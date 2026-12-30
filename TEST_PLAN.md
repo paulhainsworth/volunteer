@@ -6,6 +6,8 @@
 
 Run `npm test` and `npm run test:release` with the local fixtures. At 320 and 390 pixels, tap the homepage shortcut immediately. The short option must be visible, and marshal instructions must precede signup and appear again in the dialog. Check photography aliases, remote counts, start time, reset and the email link for missing details. Both signup paths must explain remote emergency contacts. On the club page, verify access information, the private draft handoff and estimate normalization. Invalid ranges must never reach delivery. Use the fake mail provider.
 
+Verify that closing the finder preserves evening matches. Compare check-in spellings, instructor and beginner searches, day shortcuts and one-hour results. Check that the confirmed filter removes pending shifts and that the remote fallback preserves other filters. A truck with conflicting hours must show a warning. At phone widths, check the first field against the action bar and test the link to the shared form. Change crews in the organizer preview and check the minimum, recruitment audience, confirmed roster and CSV together.
+
 ## Scope and existing setup
 
 Reviewed [CODEBASE_MAP.md](CODEBASE_MAP.md), [AUDIT.md](AUDIT.md), local `AGENTS.md`, the router, and the test configuration. P0 covers volunteer-facing auth, role browsing, signup, waiver, and clinic registration. P1 adds regression coverage for audit findings involving authorization, data integrity, notifications, and migration safety. P2 covers pure logic. P3 covers the production build and local preview.

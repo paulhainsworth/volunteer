@@ -130,6 +130,8 @@ Use `deno test tests/edge/request-event-setup.test.ts` for isolated delivery che
 
 ## Shift guidance and outcomes
 
+Review the complete commitment before promising a short shift. The local finder recognizes existing instructions about work the night before, overnight truck parking and the Friday purchase with a Saturday handoff. It cannot infer every extra duty from free text. If those instructions change, check the warning and the duration results again. For the staging truck, reconcile the Saturday time fields with the description before removing the request to confirm arrival. For remote roles, add a duration estimate only when the lead confirms it.
+
 For the April 17, 2027 road race, full-race follow cars stay with the field. SAG drivers pick up stranded riders. Keep both jobs restricted. For shifts with pending hours, meeting points or leaders, enter confirmed details in the shift editor before reviewing beginner eligibility. Leave unknown hours blank. Only use the midnight pair for confirmed flexible remote work.
 
 On December 29, 2026, we deployed [release 95c4981](https://github.com/paulhainsworth/volunteer/commit/95c49811f051c7ac361f78bcd68df585a13f0872) to Vercel deployment `dpl_DVqUHfs9W2WuVpwnQowKqHYUfALY`. The previous frontend was `dpl_96EDQQSNJzv5ib4QmKwkX1mPVuuP`. Staging and production passed the migration, report access and inquiry validation checks. Production kept all 167 shifts and 255 signup records.
