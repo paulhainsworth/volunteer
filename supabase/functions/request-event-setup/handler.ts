@@ -27,7 +27,7 @@ export async function handle(req: Request, key: string | undefined, send = fetch
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       typeof date !== 'string' || (date !== '' && (!/^\d{4}-\d\d-\d\d$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) ||
-      spots === null ||
+      spots === null || (body.reminders !== undefined && typeof body.reminders !== 'boolean') ||
       typeof requestId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) return response(400)
   if (!key) return response(503)
   if (Date.now() - windowStart >= 60000) {
@@ -44,6 +44,7 @@ export async function handle(req: Request, key: string | undefined, send = fetch
         to: ['berkeleyomnium@gmail.com'],
         subject: 'Volunteer hub setup request',
         text: ['Club or event: ' + event, 'Event date: ' + (date || 'Still planning'), 'Estimated spots: ' + (spots || 'Still planning'),
+          ...(body.reminders ? ['Please help set up volunteer reminders seven days and one day before each dated shift.'] : []),
           'Contact: ' + name, 'Email: ' + email].join('\n'),
       }),
       signal: AbortSignal.timeout(10000),

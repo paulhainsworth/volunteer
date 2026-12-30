@@ -56,6 +56,7 @@
   async function submit(event) {
     if (busy) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
+    if (values.reminders) values.reminders = true;
     values.spots = staffingEstimate(values.spots);
     if (values.spots === null) {
       error = 'Enter a number or range with the smaller number first, for example 20-40.';
@@ -125,6 +126,9 @@
       <p>Sample email to confirmed volunteers only · “{crew.note}”</p>
       <a download="sample-roster.csv" href={'data:text/csv;charset=utf-8,' + encodeURIComponent(csv)}>Download two sample roster rows (CSV)</a>
     </details>
+    {#if !sentRequest && !opened}
+      <button class="btn btn-primary" on:click={start}>{Object.values(draft).some(Boolean) ? 'Continue your request' : 'Request free setup for my event'}</button>
+    {/if}
   </section>
 {/if}
 
@@ -141,6 +145,10 @@
     <label>Event date (optional)<input type="date" name="date" bind:value={draft.date} /></label>
     <label>Estimated volunteer spots (optional)<input type="text" name="spots" bind:value={draft.spots} placeholder="30 or 20–40" maxlength="32" aria-describedby="estimate-help" /></label>
     <small id="estimate-help">Enter a number or range up to 99,999, or leave blank.</small>
+    <label class="reminder-request">
+      <input type="checkbox" name="reminders" bind:checked={draft.reminders} />
+      Please help me set up volunteer reminders seven days and one day before each dated shift.
+    </label>
     <label class="honeypot" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off" /></label>
     <p>We’ll email your details to Berkeley Bicycle Club. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
     {#if error}<p role="alert">{error}</p>{/if}
@@ -165,6 +173,7 @@
   form { scroll-margin-top: 1rem; display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr); }
   form .honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   form label { display: grid; gap: .25rem; font-weight: 600; }
+  form .reminder-request { grid-template-columns: auto 1fr; align-items: start; gap: .6rem; cursor: pointer; }
   input:not([type=checkbox]) { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: .65rem; border: 1px solid var(--input-border); background: var(--bg-primary); color: inherit; border-radius: .4rem; }
   summary, .check { cursor: pointer; padding: .65rem 0; }
   button {

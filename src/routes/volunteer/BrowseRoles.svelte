@@ -22,7 +22,7 @@
   import { roles } from '../../lib/stores/roles';
   import ReturningVolunteerLink from '../../lib/components/ReturningVolunteerLink.svelte';
   import { auth } from '../../lib/stores/auth';
-  import { push } from 'svelte-spa-router';
+  import { push, querystring } from 'svelte-spa-router';
   import { getCriticalOpenSpots } from '../../lib/utils/criticalSpots';
   import { teamPhoto } from '../../lib/teamPhotos';
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
@@ -62,7 +62,7 @@
   let error = '';
   let searchQuery = '';
   let sortBy = 'date';
-  let filterStatus = 'all';
+  let filterStatus = !embedded && new URLSearchParams($querystring).get('open') === '1' ? 'available' : 'all';
   const raceLabels = {
     bhrr: 'BHRR · Hills Road Race',
     bsc: 'BSC · Streets Criterium',
@@ -610,9 +610,14 @@
     : null;
   $: suggestions = locationsOnly || relatedOnly ? [] : rankMatches(filteredRoles, derivedRaceDates, byMatch, firstTime || !finderOpen, firstTime);
 
+  let showFull = false;
+  $: fullRoles = isProspectiveVolunteer ? filteredRoles.filter(role => getRemainingSpots(role) === 0) : [];
+
+  $: if (filteredRoles) showFull = false;
   $: groupedDomains = (() => {
     const map = new Map();
     filteredRoles.forEach(role => {
+      if (isProspectiveVolunteer && !getRemainingSpots(role)) return;
       const domainId = role.domain?.id || `general-${role.direct_leader?.id || 'unassigned'}`;
       const meta = getDomainMeta(role, publicLeaders);
       const remainingSpots = getRemainingSpots(role);
@@ -722,6 +727,10 @@
       })
       .filter((d) => d.roles.length > 0);
   })();
+
+  $: displayGroups = fullRoles.length
+    ? [...groupedDomainsDisplay, { id: 'full', name: 'Full shifts', roles: fullRoles, openSpots: 0 }]
+    : groupedDomainsDisplay;
 
   function handleSignup(roleOrId) {
     const role = typeof roleOrId === 'object' ? roleOrId : $roles.find((r) => r.id === roleOrId);
@@ -1109,7 +1118,7 @@
     <div class="empty">
       <p>No shifts are open right now. Check back when the next race’s shifts are posted.</p>
     </div>
-  {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
+  {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0 && !fullRoles.length}
     <div class="empty">
       {#if filterDuration !== 'all' && remoteWithoutEstimate.length}
         <p role="status">{remoteWithoutEstimate.length} remote {remoteWithoutEstimate.length === 1 ? 'shift has' : 'shifts have'} no time estimate.</p>
@@ -1139,6 +1148,16 @@
     <div class="opportunities-summary">
       {#if homePreview && topCriticalRoles.length}
         <a class="all-shifts-link" href="#/volunteer">Browse all shifts</a>
+      {/if}
+      {#if isProspectiveVolunteer && !homePreview}
+        {@const available = filteredRoles.length - fullRoles.length}
+        <span>{available} available shift{available === 1 ? '' : 's'}</span>
+        {#if fullRoles.length && available}
+          <button type="button" class="finder-toggle" on:click={() => {
+            showFull = true;
+            document.querySelector('#full-shifts button')?.focus();
+          }}>View {fullRoles.length} full shift{fullRoles.length === 1 ? '' : 's'}</button>
+        {/if}
       {/if}
       {#if searchQuery.trim().toLowerCase() === 'remote' && filteredRoles.every(role => role.location?.trim().toLowerCase() === 'remote')}
         <span>{totalOpenSpots} remote opening{totalOpenSpots === 1 ? '' : 's'}</span>
@@ -1192,11 +1211,17 @@
     {/if}
 
     <div class="domains-list">
-      {#each groupedDomainsDisplay as domain (domain.id)}
-        {@const isExpanded = !collapsedDomains.has(domain.id)}
+      {#each displayGroups as domain (domain.id)}
+        {@const full = domain.id === 'full'}
+        {@const isExpanded = full ? showFull : !collapsedDomains.has(domain.id)}
         {@const whenLabel = domainWhenLabel(domain)}
         {@const photo = teamPhoto(domain.name)}
-        <section class="domain-section">
+        <section class="domain-section" id={full ? 'full-shifts' : undefined}>
+          {#if full}
+            <button type="button" class="finder-toggle" aria-expanded={showFull} on:click={() => showFull = !showFull}>
+              {showFull ? 'Hide' : 'Show'} {fullRoles.length} full shift{fullRoles.length === 1 ? '' : 's'}
+            </button>
+          {:else}
           <div 
             class="domain-header clickable" 
             on:click={() => toggleDomain(domain.id)}
@@ -1231,6 +1256,7 @@
             </div>
           </div>
 
+          {/if}
           {#if isExpanded}
             <div class="roles-grid">
               {#each domain.roles as role, index (role.id)}

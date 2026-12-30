@@ -49,3 +49,21 @@ test('a signed-in volunteer can’t confirm a finished shift, and one who worked
   await expect(page.getByText('This shift is over. Thank you for volunteering!')).toBeVisible();
   await expect(page.getByText('We\'ll send you a reminder', { exact: false })).toHaveCount(0);
 });
+
+test('visitors can reveal full shifts or browse only openings', async ({ page, backend }) => {
+  await page.clock.setFixedTime(now);
+  backend.reply('GET', '/rest/v1/volunteer_roles', [underWay, overnight]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: overnight.id, cnt: overnight.positions_total }]);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.goto('/#/volunteer');
+  await expect(page.getByText('1 available shift', { exact: true })).toBeVisible();
+  await expect(page.getByText(overnight.name)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show 1 full shift' }).click();
+  await expect(page.getByRole('heading', { name: overnight.name })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide 1 full shift' }).click();
+  await page.goto('/#/volunteer/friends');
+  await expect(page.getByRole('heading', { name: /Find a friend/ })).toBeVisible();
+  await page.goto('/#/volunteer?open=1');
+  await expect(page.getByRole('heading', { name: underWay.name })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show 1 full shift' })).toHaveCount(0);
+});

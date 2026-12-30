@@ -1,13 +1,19 @@
 <script>
-  import { publicTitle, scheduleSummary } from '../shiftReadiness';
+  import { publicTitle, scheduleSummary, firstTimeJob } from '../shiftReadiness';
 
   /** Shifts grouped by day: [{ key, label, shifts }] */
   export let groups = [];
   export let loaded = false;
   export let title = 'Other open shifts';
 
-  function spotsOpen(shift) {
-    return Math.max(0, (Number(shift.positions_total) || 0) - (Number(shift.positions_filled) || 0));
+  function shiftMeta(shift) {
+    const open = Math.max(0, (Number(shift.positions_total) || 0) - (Number(shift.positions_filled) || 0));
+    return [
+      shift.location?.trim().toLowerCase() === 'remote' && 'Remote',
+      scheduleSummary(shift),
+      firstTimeJob(shift) && 'Beginner friendly',
+      `${open} spot${open === 1 ? '' : 's'} open`
+    ].filter(Boolean).join(' · ');
   }
 </script>
 
@@ -19,14 +25,14 @@
   {#if loaded && groups.length === 0}
     <p class="other-shifts-empty">No other shifts are open right now. The full list shows every day and team.</p>
   {:else}
-    {#each groups as group (group.key)}
+    {#each groups as group (group.shifts[0].id)}
       <h3 class="other-shift-day">{group.label}</h3>
       <ul class="other-shift-list">
         {#each group.shifts as shift (shift.id)}
           <li>
             <a href="#/signup/{shift.id}">
               <span class="other-shift-name">{publicTitle(shift)}</span>
-              <span class="other-shift-meta">{scheduleSummary(shift)} · {spotsOpen(shift)} spot{spotsOpen(shift) === 1 ? '' : 's'} open</span>
+              <span class="other-shift-meta">{shiftMeta(shift)}</span>
             </a>
           </li>
         {/each}

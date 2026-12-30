@@ -624,3 +624,22 @@ test('shared signup separates a multi-day pickup from unconfirmed truck hours an
   await expect(page.locator('#guest-first')).toBeFocused();
   await expect(page.locator('#guest-first')).toBeInViewport({ratio:1});
 });
+
+test('remote alternatives prioritize approved flexible work over pending hours', async ({ page, backend }) => {
+  const current = { ...role, location: 'Remote' };
+  const pending = { ...current, id: 'pending', name: 'Pending work', start_time: null, end_time: null };
+  const helper = { ...current, id: 'helper', name: 'Sound permit helper', event_date: '2099-04-24',
+    first_time_friendly: true, description: 'Review paperwork', requirements: 'No experience needed',
+    leader_id: user.id, start_time: '00:00:00', end_time: '00:00:00' };
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_, url) => ({
+    body: url.searchParams.has('id') ? current : [current, pending, helper],
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('GET', '/rest/v1/waiver_settings', waiver);
+  await page.goto('/#/signup/' + role.id);
+  const links = page.locator('.other-shift-list a');
+  await expect(links.first()).toContainText('Sound permit helper');
+  await expect(links.first()).toContainText('Remote · Flexible · Beginner friendly');
+  await expect(links.last()).toContainText('Hours pending');
+});

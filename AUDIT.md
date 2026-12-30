@@ -2,9 +2,29 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Production conversion review for c14eac7
+
+**December 30, 2026.** Show volunteers shifts they can join first and give organizers a way to request setup at the end of the dashboard preview. These are the two highest priorities from six observations on the [live site](https://volunteer.berkeleyomnium.com/). We did not measure abandonment.
+
+**Local follow-up, December 30.** All six changes are in the local build. With a copy of the 95-shift roster, visitors saw 83 available shifts. The two-hour search showed 32 available shifts with 106 openings and a separate list of four full shifts. From the course map signup, the first suggestion was the sound permit assistant. Organizers could reopen the draft below the preview with the reminder choice intact. These checks passed at 320, 390 and 1440 pixels. Browser tests also covered friend search recovery and the publishing instructions. A simulated mail provider received the reminder request only when selected.
+
+### Volunteer signup
+
+1. The [schedule](https://volunteer.berkeleyomnium.com/#/volunteer) showed 95 shifts, including 12 full ones. Searching for “2 hours” returned 32 available shifts and four full ones. Keep the accurate count of 106 openings and group the four under “Show 4 full shifts”.
+2. On the [course map assistant page](https://volunteer.berkeleyomnium.com/#/signup/d2001502-1e4a-5665-a943-233fff4f8bb4), five of the first six alternatives had hours pending. Move the remote sound permit assistant up from seventh place and label it “Remote · Flexible on April 2 · Beginner friendly”. Switching shifts kept the first name entered in the form.
+3. A [friend search](https://volunteer.berkeleyomnium.com/#/volunteer/friends) with no matches gave no next step beside the result. Suggest a first name and last initial or ask the friend for a shift link. Add a link to open shifts there.
+
+### Organizer setup
+
+4. On a 390-pixel phone, the next setup button was about 3,700 pixels below the sample roster download in the expanded [organizer preview](https://volunteer.berkeleyomnium.com/for-clubs). Repeat the setup button beside the download and reopen any draft.
+5. The opening paragraph about web addresses leaves the deadline unclear. Say “You can apply now. Before publishing, you’ll need your own waiver and a web address your club controls.”
+6. The page invites clubs to ask for scheduled reminders during setup. The form has no field for that request. Add an unchecked box to request help with reminders and include the choice in the inquiry email. Keep activation separate.
+
+The public checks covered 11 routes and widths of 320, 390 and 1440 pixels. The schedule comparison passed after waiting for volunteers’ shared names to load. We submitted no forms and did not test private dashboards.
+
 ## Production conversion review for 94668de
 
-**Local follow-up, December 30.** All seven interface changes are implemented locally. Production still runs `94668de`. The [conversion test plan](TEST_PLAN.md#shift-selection-and-organizer-setup) covers the changes.
+**Deployed December 30.** All seven interface changes went live in `c14eac7`. The [conversion test plan](TEST_PLAN.md#shift-selection-and-organizer-setup) covers the changes.
 
 With a local copy of the 95-shift roster, “2 hours” returned 36 shifts with 106 openings. “Sunday morning marshal” found the two marshal shifts with 23 openings. “Driver” found six driving jobs, and “SAG” showed only the pickup vehicle. “Before race weekend” found 56 openings. At 320, 390 and 1440 pixels, the full schedule opened at the heading and the setup form recovered its draft after Back and Forward.
 

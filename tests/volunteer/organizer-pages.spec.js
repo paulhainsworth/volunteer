@@ -58,7 +58,12 @@ test('organizer can check sample gaps and retry a failed setup request', async (
   await page.getByText('Preview the organizer dashboard').click();
   await page.getByLabel('Only crews with open spots').check();
   await expect(page.locator('.crew')).toHaveCount(2);
-  await page.getByText('Request a free event setup').click();
+  await expect(page.getByText(/You can request a free private draft now/)).toContainText('before you publish');
+  await page.getByText('Preview waivers, email and exports').click();
+  await page.getByRole('button', { name: 'Request free setup for my event' }).click();
+  const reminders = page.getByLabel(/Please help me set up volunteer reminders/);
+  await expect(reminders).not.toBeChecked();
+  await reminders.check();
   await page.getByLabel('Your name').fill('Test Organizer');
   await page.getByLabel('Email address').fill('test@example.invalid');
   await page.getByLabel('Club or event name').fill('Sample Race');
@@ -78,6 +83,7 @@ test('organizer can check sample gaps and retry a failed setup request', async (
   await send.click();
   await expect(page.getByText(/request is on its way/)).toBeVisible();
   expect(submissions).toHaveLength(2);
+  expect(submissions[0].reminders).toBe(true);
   expect(submissions[0].spots).toBe('1000-2000');
   expect(submissions[0].requestId).toBeTruthy();
   expect(submissions[1]).toEqual(submissions[0]);
@@ -148,12 +154,15 @@ test('setup draft survives Back and Forward only within this page and can be dis
   await expect(page.getByText(/fully staffed 12 of the 95 shifts/)).toContainText('A shift can have several spots');
   await page.getByText('Request a free event setup').click();
   const values = ['Test Organizer', 'draft@example.invalid', 'Fixture Race', '2027-05-22', '10–15'];
-  const inputs = page.locator('form input:not([name="website"])');
+  const inputs = page.locator('form input:not([name="website"]):not([type="checkbox"])');
   for (const [i, value] of values.entries()) await inputs.nth(i).fill(value);
+  const reminders = page.getByLabel(/Please help me set up volunteer reminders/);
+  await reminders.check();
   await page.goBack();
   await expect(inputs).toHaveCount(0);
   await page.goForward();
   for (const [i, value] of values.entries()) await expect(inputs.nth(i)).toHaveValue(value);
+  await expect(reminders).toBeChecked();
   const stored = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
   for (const value of values) expect(stored).not.toContain(value);
   page.once('dialog', dialog => dialog.dismiss());
@@ -162,6 +171,7 @@ test('setup draft survives Back and Forward only within this page and can be dis
   page.once('dialog', dialog => dialog.accept());
   await page.getByText('Discard draft').click();
   for (const input of await inputs.all()) await expect(input).toHaveValue('');
+  await expect(reminders).not.toBeChecked();
   await inputs.first().fill('Temporary');
   await page.reload();
   await expect(inputs.first()).toHaveValue('');

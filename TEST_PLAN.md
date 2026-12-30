@@ -4,6 +4,10 @@
 
 ## Shift selection and organizer setup
 
+Check that guests can reveal and hide full shifts without changing the opening count. Search for a name nobody shared, clear the search and follow “Browse open shifts”. Verify that the open filter is active. From a remote shift, check that a reviewed flexible helper ranks ahead of a job with hours pending.
+
+Open setup below the dashboard preview. Check that the page says when the club needs a web address. Select reminders, go back, resume and discard. The checkbox should start and end unchecked. Inspect the simulated email for each choice. Only an explicit request should add the reminder sentence.
+
 Search for “2 hours” with a four-hour shift, a short estimate on a long shift, an unknown duration and a pickup the previous night. Exclude all four. Try “Sunday morning marshal” and switch the day to Saturday. Keep the time and job. Check that runners appear under related duties and that the SAG and full-race drivers have different instructions. “Before race weekend” should match the day menu.
 
 At phone and desktop widths, open the full schedule from the homepage. Check heading focus and the search controls, then use Back to restore the original position. Enter all five setup fields with synthetic values. Back and Forward should keep them in memory. Check discard, reload, successful delivery and retry using stubbed mail. Compare example spots with the dated count of fully staffed shifts.

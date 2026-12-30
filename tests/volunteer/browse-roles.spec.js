@@ -982,6 +982,8 @@ test('most needed is course marshal, follow car, and follow leadout car', async 
   backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: full.id, cnt: 2 }]);
   await page.goto('/#/volunteer');
   await expect(page.getByRole('heading', { name: 'Water table' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'BSC Course Marshal' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show 1 full shift' }).click();
   await expect(page.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Most needed' }).click();

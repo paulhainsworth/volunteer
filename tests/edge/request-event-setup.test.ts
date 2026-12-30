@@ -9,7 +9,7 @@ function request(data = {}, origin = 'https://volunteer.berkeleyomnium.com') {
 
 Deno.test('rejects malformed or cross-origin requests before sending', async () => {
   const never = () => { throw Error('unexpected delivery') }
-  for (const fields of [{ date: '2027-02-30' }, { spots: 0 }, { email: 'bad' }, { name: 'a\nb' }, { website: 'bot' }]) {
+  for (const fields of [{ reminders: 'on' }, { date: '2027-02-30' }, { spots: 0 }, { email: 'bad' }, { name: 'a\nb' }, { website: 'bot' }]) {
     if ((await handle(request(fields), 'fake', never)).status !== 400) throw Error('invalid input accepted')
   }
   if ((await handle(request({}, 'https://example.invalid'), 'fake', never)).status !== 403) throw Error('origin')
@@ -57,5 +57,19 @@ Deno.test('normalizes common estimate formats before emailing', async () => {
   }
   for (const spots of ['1,00', '20–10', '100,000', '10,000-1,000', '1 2']) {
     if ((await handle(request({ spots }), 'fake', () => { throw Error('unexpected delivery') })).status !== 400) throw Error('invalid estimate')
+  }
+})
+
+Deno.test('only explicit reminder requests appear in the club email', async () => {
+  // Use a fresh worker counter so the delivery cases don't exhaust the burst limit.
+  const { handle: sendInquiry } = await import('../../supabase/functions/request-event-setup/handler.ts?reminders')
+  for (const reminders of [true, false, undefined]) {
+    let text = ''
+    const response = await sendInquiry(request({ reminders }), 'fake', async (_, options) => {
+      text = JSON.parse(String(options?.body)).text
+      return Response.json({ id: 'fixture' })
+    })
+    if (response.status !== 200 || text.includes('seven days and one day') !== Boolean(reminders))
+      throw Error('incorrect reminder request')
   }
 })

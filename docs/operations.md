@@ -128,6 +128,8 @@ The offline run passed 450 browser and database checks and 113 Edge Function tes
 
 Deploy with `supabase functions deploy request-event-setup` before releasing the club form. It uses the existing Resend secret and verified sender. Only the production volunteer origin can submit from a browser. The recipient is fixed to the club mailbox. The function limits bursts to ten attempts per minute per warm worker. Check gateway rate limits before rollout because separate workers do not share that counter.
 
+When an inquiry asks for reminders, follow up with the organizer. The optional `reminders` field adds a sentence to the email. It does not schedule messages. Older forms can omit the field.
+
 Use `deno test tests/edge/request-event-setup.test.ts` for isolated delivery checks. A successful response means Resend accepted the email. Check the provider for delivery before treating the request as received. The form reuses the same delivery key for unchanged retries. Email remains available if the function fails.
 
 ## Shift guidance and outcomes

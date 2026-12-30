@@ -51,6 +51,12 @@
     <input id="friend-name" type="search" placeholder="Example: Jamie R." bind:value={search} />
     {#if matches.length === 0}
       <p role="status">No shared names match your search.</p>
+      <p>Try a first name or add the last initial. If your friend hasn’t shared their name, ask them for their shift link.</p>
+      <button type="button" class="btn btn-secondary" on:click={() => {
+        search = '';
+        document.getElementById('friend-name')?.focus();
+      }}>Clear search</button>
+      <a class="shift-link" href="#/volunteer?open=1">Browse open shifts</a>
     {:else}
       <ul class="shifts">
         {#each matches as shift (shift.id)}

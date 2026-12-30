@@ -23,7 +23,7 @@
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { publicTitle, flexibleRemote, shiftHours, extraCommitment } from '../../lib/shiftReadiness';
+  import { publicTitle, flexibleRemote, firstTimeJob, conflictingArrival, shiftHours, extraCommitment } from '../../lib/shiftReadiness';
   import { formatEstimateDuration, formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
@@ -283,8 +283,18 @@
     return Math.max(0, (Number(shift.positions_total) || 0) - (Number(shift.positions_filled) || 0));
   }
 
-  function compareOtherShifts(currentDay) {
+  function compareOtherShifts(current) {
+    const currentDay = current.event_date?.slice(0, 10);
+    const remote = current.location?.trim().toLowerCase() === 'remote';
+    function priority(shift) {
+      const isRemote = shift.location?.trim().toLowerCase() === 'remote';
+      const scheduled = shift.event_date && shift.start_time && shift.end_time && !conflictingArrival(shift);
+      return (scheduled ? 8 : 0) + (remote === isRemote ? 4 : 0)
+        + (firstTimeJob(shift) ? 2 : 0) + (remote && flexibleRemote(shift) ? 1 : 0);
+    }
     return (a, b) => {
+      const difference = priority(b) - priority(a);
+      if (difference) return difference;
       const aSame = currentDay && String(a.event_date || '').slice(0, 10) === currentDay ? 0 : 1;
       const bSame = currentDay && String(b.event_date || '').slice(0, 10) === currentDay ? 0 : 1;
       if (aSame !== bSame) return aSame - bSame;
@@ -314,7 +324,7 @@
     try {
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
-        .select('id, name, public_title, requirements, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name)')
+        .select('id, name, public_title, requirements, location, description, first_time_friendly, leader_id, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name, leader_id)')
         .eq('event_id', get(siteEvent).id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
@@ -333,12 +343,10 @@
         if (token !== shiftLoad) return;
         for (const row of countRows || []) counts[row.role_id] = Number(row.cnt) || 0;
       }
-      const currentDay = current.event_date ? String(current.event_date).slice(0, 10) : '';
       otherShifts = others
         .map((shift) => ({ ...shift, positions_filled: counts[shift.id] ?? 0 }))
         .filter((shift) => spotsOpen(shift) > 0 && !hasShiftEnded(shift))
-        .toSorted(compareOtherShifts(currentDay))
-        .slice(0, OTHER_SHIFT_LIMIT);
+        .toSorted(compareOtherShifts(current));
     } catch {
       if (token !== shiftLoad) return;
       otherShifts = [];
@@ -357,7 +365,7 @@
     document.getElementById('other-shifts')?.scrollIntoView({ block: 'start' });
   }
 
-  $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)));
+  $: otherShiftGroups = groupOtherShifts(otherShifts.filter((shift) => !heldRoleIds.has(shift.id)).slice(0, OTHER_SHIFT_LIMIT));
   $: eventDay = role && $siteEvent.isOmnium ? raceEventDay(role, deriveRaceDatesByYear(allShifts)) : 'other';
   $: meetAt = role && $siteEvent.isOmnium ? meetingPointFor(role, $meetingPoints, deriveRaceDatesByYear(allShifts)) : null;
   // When the shift is at the registration spot, "Check in" only needs to say registration.

@@ -34,6 +34,11 @@ test('the public friend link finds the matching person, time, and signup on a ph
   const search = page.getByRole('searchbox', { name: 'Search by volunteer name' });
   await search.fill('Nobody');
   await expect(page.getByText('No shared names match your search.')).toBeVisible();
+  await expect(page.getByText(/ask them for their shift link/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Browse open shifts' })).toHaveAttribute('href', '#/volunteer?open=1');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
   await search.fill(' jamie r ');
   await expect(page.getByText('Signed up: Jamie R.')).toBeVisible();
   await expect(page.getByText(/8:00 AM – 10:00 AM/)).toBeVisible();
