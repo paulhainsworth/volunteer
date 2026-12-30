@@ -79,7 +79,11 @@ test('organizer can check sample gaps and retry a failed setup request', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   const send = page.getByText('Send setup request');
   await send.click();
-  await expect(page.getByText(/couldn’t confirm delivery/)).toBeVisible();
+  const deliveryError = page.getByRole('alert').filter({ hasText: 'couldn’t confirm delivery' });
+  await expect(deliveryError.getByRole('link', { name: 'email Berkeley Bicycle Club' }))
+    .toHaveAttribute('href', /^mailto:berkeleyomnium@gmail.com/);
+  await expect(page.getByLabel('Your name')).toHaveValue('Test Organizer');
+  await expect(reminders).toBeChecked();
   await send.click();
   await expect(page.getByText(/request is on its way/)).toBeVisible();
   expect(submissions).toHaveLength(2);

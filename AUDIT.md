@@ -2,6 +2,20 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Production conversion review for adf0ef8
+
+**December 30, 2026.** Give volunteers a direct way to find an available shift when their exact match is full. Also move keyboard focus to the alternative shifts and place the email fallback next to a failed inquiry. These checks found friction in the live flows. Conversion impact remains unmeasured.
+
+1. Full-only search. Searching for “BikeReg coordinator” returned zero available shifts and one full match. Visitors can expand the result or clear every filter. Add “See similar open shifts” and preserve the visitor’s day and time preferences.
+2. Keyboard navigation. On the course map signup, “See other shifts” moved the viewport while focus stayed on the button. The next Tab landed on the original shift’s description. Focus the heading for the alternatives so the next Tab reaches that section’s links.
+3. Recovery from typos. “Registration” returned matches, while “registraton” showed “No shifts match these filters.” Offer “Search for registration” on the empty screen when a known job name is a close match. Preserve other filters.
+4. Remote shift duration. “Remote 2 hours” excluded both remote helpers because neither has an estimate. The existing recovery shows remote options without a time limit. Keep that escape route and publish estimates once the shift leads confirm them.
+5. Inquiry delivery recovery. An intercepted 503 showed “Try again or email us directly.” The alert had no email link. A separate link followed the form actions. Put a clickable email address in the error and keep entered values available so organizers can retry or copy them.
+
+**Local follow-up.** Full-only searches now offer open shifts on the same team when available, or any opening that fits the existing filters. Empty searches can suggest a close job spelling. The alternatives heading receives keyboard focus, and the delivery error links to the club directly. Remote listings explain when an estimate is pending and show confirmed estimates once saved in the shift editor. Production still has no confirmed estimates for the two helpers. The full suite passed 486 browser and database checks and 116 backend checks. The production build passed 366 release checks. A copy of the roster passed search and keyboard checks at 320, 390 and 1440 pixels.
+
+The prior six fixes passed the release checks at 320, 390 and 1440 pixels. The deployment smoke test confirmed one inquiry in the club inbox with the reminder request. During this audit the browser intercepted the failure test and sent no email.
+
 ## Production conversion review for c14eac7
 
 **December 30, 2026.** Show volunteers shifts they can join first and give organizers a way to request setup at the end of the dashboard preview. These are the two highest priorities from six observations on the [live site](https://volunteer.berkeleyomnium.com/). We did not measure abandonment.

@@ -1,5 +1,5 @@
 <script>
-  import { publicTitle, scheduleSummary, firstTimeJob } from '../shiftReadiness';
+  import { publicTitle, scheduleSummary, firstTimeJob, flexibleRemote, remoteTimeEstimate } from '../shiftReadiness';
 
   /** Shifts grouped by day: [{ key, label, shifts }] */
   export let groups = [];
@@ -12,6 +12,7 @@
       shift.location?.trim().toLowerCase() === 'remote' && 'Remote',
       scheduleSummary(shift),
       firstTimeJob(shift) && 'Beginner friendly',
+      flexibleRemote(shift) && remoteTimeEstimate(shift),
       `${open} spot${open === 1 ? '' : 's'} open`
     ].filter(Boolean).join(' · ');
   }
@@ -19,7 +20,7 @@
 
 <section class="other-shifts" id="other-shifts" aria-labelledby="other-shifts-title">
   <div class="other-shifts-head">
-    <h2 id="other-shifts-title">{title}</h2>
+    <h2 id="other-shifts-title" tabindex="-1">{title}</h2>
     <a class="other-shifts-all" href="#/volunteer">Browse all shifts</a>
   </div>
   {#if loaded && groups.length === 0}

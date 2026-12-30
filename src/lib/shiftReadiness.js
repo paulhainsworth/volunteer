@@ -1,4 +1,4 @@
-import { calculateDuration, formatTimeRange } from './utils/timeDisplay';
+import { calculateDuration, formatTimeRange, formatEstimateDuration } from './utils/timeDisplay';
 
 export function publicTitle(role) {
   if (role.public_title?.trim()) return role.public_title.trim();
@@ -35,6 +35,12 @@ export function pendingLogistics(role, leaderName = '') {
     ['hours', 'meeting point', 'date'].includes(field) || (field === 'leader' && !leaderName));
   if (extraCommitment(role) && !pending.includes('hours')) pending.push('total time commitment');
   return pending;
+}
+
+export function remoteTimeEstimate(role) {
+  return role.estimate_duration_hours > 0
+    ? `About ${formatEstimateDuration(role.estimate_duration_hours)}`
+    : 'Time estimate pending';
 }
 
 export function shiftHours(role) {

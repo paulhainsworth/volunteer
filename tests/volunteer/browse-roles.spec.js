@@ -1415,6 +1415,7 @@ test('remote recovery removes only the duration filter', async ({ page, backend 
   await expect(page.getByLabel('Interest',{exact:true})).toHaveValue('remote');
   await expect(page.getByRole('combobox',{name:'Start time',exact:true})).toHaveValue('evening');
   await expect(page.locator('.role-card')).toHaveCount(2);
+  await expect(page.locator('.role-card').getByText('Time estimate pending')).toHaveCount(2);
 });
 
 test('mobile marshal signup keeps the first field above actions and explains minimum staffing', async ({page,backend}) => {
@@ -1592,4 +1593,53 @@ test('forward navigation starts at the full schedule heading and Back restores t
   await page.goBack();
   await expect(link).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(start);
+});
+
+test('a full-only search offers openings on the same team within the original time limit', async ({ page, backend }) => {
+  const team = { id: 'registration', name: 'Race office' };
+  const full = { ...role, name: 'BikeReg coordinator', domain: team };
+  const short = { ...role, id: 'check-in', name: 'Volunteer check-in', domain: team };
+  const long = { ...role, id: 'packet-pickup', name: 'Packet pickup', domain: team, end_time: '12:00:00' };
+  const other = { ...role, id: 'water', name: 'Water station' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [full, short, long, other]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', [{ role_id: full.id, cnt: full.positions_total }]);
+  await page.goto('/#/volunteer');
+  await page.getByRole('searchbox', { name: 'Search shifts' }).fill('morning 2 hours BikeReg coordinator');
+  await page.getByRole('button', { name: 'See similar open shifts' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Showing open shifts from the same team' })).toBeVisible();
+  await expect(page.locator('.role-card')).toHaveCount(1);
+  await expect(page.locator('.role-card')).toContainText('Volunteer check-in');
+  await page.getByRole('button', { name: 'Show all open shifts with these filters' }).click();
+  await expect(page.locator('.role-card')).toHaveCount(2);
+  await expect(page.locator('.role-card').filter({ hasText: 'Packet pickup' })).toHaveCount(0);
+});
+
+test('a suggested job spelling preserves search filters', async ({ page, backend }) => {
+  const registration = { ...role, name: 'Registration' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [registration,
+    { ...registration, id: 'long-registration', name: 'Registration setup', end_time: '13:00:00' }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  const search = page.getByRole('searchbox', { name: 'Search shifts' });
+  await search.fill('morning 2 hours registraton');
+  await page.getByRole('button', { name: 'Search for registration' }).click();
+  await expect(search).toHaveValue('morning 2 hours registration');
+  await expect(page.locator('.role-card')).toHaveCount(1);
+});
+
+test('a confirmed remote estimate counts toward the time limit while unknown estimates stay out', async ({ page, backend }) => {
+  const known = { ...role, name: 'Course map assistant', location: 'Remote', start_time: '00:00', end_time: '00:00',
+    estimate_duration_hours: 1.5 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [known, { ...known, id: 'permit', name: 'Sound permit assistant', estimate_duration_hours: null }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  const search = page.getByRole('searchbox', { name: 'Search shifts' });
+  await search.fill('remote 2 hours');
+  await expect(page.locator('.role-card')).toHaveCount(1);
+  await expect(page.locator('.role-card')).toContainText('About 1 hour 30 min');
+  await expect(page.getByText('1 more remote shift has no time estimate.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show remote shifts without a time limit' }).click();
+  await expect(search).toHaveValue('remote');
+  await expect(page.locator('.role-card')).toHaveCount(2);
+  await expect(page.locator('.role-card').filter({ hasText: 'Sound permit assistant' })).toContainText('Time estimate pending');
 });

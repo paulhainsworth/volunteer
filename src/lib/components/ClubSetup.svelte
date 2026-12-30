@@ -77,7 +77,7 @@
       discardDraft();
       trackPublicAction('inquiry_sent');
     } catch {
-      error = 'We couldn’t confirm delivery. Try again or email us directly.';
+      error = 'delivery';
     } finally {
       busy = false;
     }
@@ -151,7 +151,11 @@
     </label>
     <label class="honeypot" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off" /></label>
     <p>We’ll email your details to Berkeley Bicycle Club. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
-    {#if error}<p role="alert">{error}</p>{/if}
+    {#if error === 'delivery'}
+      <p role="alert">We couldn’t confirm delivery. Try again or <a href="mailto:berkeleyomnium@gmail.com?subject=Volunteer%20hub%20setup%20request">email Berkeley Bicycle Club</a>.</p>
+    {:else if error}
+      <p role="alert">{error}</p>
+    {/if}
     <button class="btn btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send setup request'}</button>
     {#if Object.values(draft).some(Boolean)}
       <small>Back keeps your draft on this page. Reloading or leaving the page clears it.</small>

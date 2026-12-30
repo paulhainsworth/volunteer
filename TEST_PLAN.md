@@ -4,6 +4,8 @@
 
 ## Shift selection and organizer setup
 
+Search for a fully staffed shift with a time limit and open the suggested shifts. Check that the time limit still applies and that volunteers can show all openings with those filters. Try a misspelled job name and verify that applying the suggested spelling preserves day and duration. Use the keyboard to open the alternatives and Tab to their first link. Simulate an inquiry failure and check the email link and the preserved draft. Save and clear a lead-approved estimate in a remote shift, and check that only a confirmed estimate qualifies for a time-limited search.
+
 Check that guests can reveal and hide full shifts without changing the opening count. Search for a name nobody shared, clear the search and follow “Browse open shifts”. Verify that the open filter is active. From a remote shift, check that a reviewed flexible helper ranks ahead of a job with hours pending.
 
 Open setup below the dashboard preview. Check that the page says when the club needs a web address. Select reminders, go back, resume and discard. The checkbox should start and end unchecked. Inspect the simulated email for each choice. Only an explicit request should add the reminder sentence.

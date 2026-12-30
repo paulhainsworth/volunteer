@@ -501,6 +501,9 @@ test('a signup page lists other open shifts and opens the one you pick', async (
 
   await page.getByRole('button', { name: 'See other shifts' }).click();
   await expect(others).toBeInViewport();
+  await expect(others.getByRole('heading', { name: 'Other open shifts' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(others.getByRole('link', { name: 'Browse all shifts' })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   await feedLink.click();

@@ -549,12 +549,20 @@ test('admin creates, edits, duplicates, and deletes a role', async ({ page, back
   await expect(page.getByLabel(/Shift Name/)).toHaveValue('Fixture New Shift');
   await expect(page.getByLabel('Admin note')).toHaveValue('Worked with the fixture engineer.');
   await page.getByLabel(/Shift Name/).fill('Fixture Updated Shift');
+  await page.getByLabel('Location/Meeting Point').fill('Remote');
+  await page.getByLabel('Estimated hours (optional)').fill('1.5');
   await page.getByLabel('Admin note').fill('');
   await page.getByRole('button', { name: 'Save shift' }).click();
   await expect(page).toHaveURL(/#\/admin\/roles$/);
-  expect(records.get(role.id).name).toBe('Fixture Updated Shift');
+  expect(records.get(role.id)).toMatchObject({ name: 'Fixture Updated Shift', estimate_duration_hours: 1.5 });
   expect(note).toBeNull();
 
+  await page.goto(`/#/admin/roles/${role.id}`);
+  await expect(page.getByLabel('Estimated hours (optional)')).toHaveValue('1.5');
+  await page.getByLabel('Estimated hours (optional)').fill('');
+  await page.getByRole('button', { name: 'Save shift' }).click();
+  await expect(page).toHaveURL(/#\/admin\/roles$/);
+  expect(records.get(role.id).estimate_duration_hours).toBeNull();
   await page.goto(`/#/admin/roles/${role.id}`);
   await page.getByRole('button', { name: 'Duplicate shift', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${duplicateId}$`));

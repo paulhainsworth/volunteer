@@ -5,7 +5,7 @@
 
 <script>
   import ShiftQuestions from '../../lib/components/ShiftQuestions.svelte';
-  import { shiftRank, matchesPeriod, parseShiftQuery, limitLabel, LOCATION_MATCH, RELATED_MATCH } from '../../lib/shiftSearch';
+  import { shiftRank, suggestJobWord, matchesPeriod, parseShiftQuery, limitLabel, LOCATION_MATCH, RELATED_MATCH } from '../../lib/shiftSearch';
   import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
   import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
   import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
@@ -61,6 +61,7 @@
   let loading = true;
   let error = '';
   let searchQuery = '';
+  let relatedTeamIds = [];
   let sortBy = 'date';
   let filterStatus = !embedded && new URLSearchParams($querystring).get('open') === '1' ? 'available' : 'all';
   const raceLabels = {
@@ -82,6 +83,7 @@
     matchView = 'jobs';
   }
   function searchFrom(includeNames) {
+    relatedTeamIds = [];
     includeVolunteerNames = includeNames;
     matchView = 'jobs';
   }
@@ -214,7 +216,7 @@
   }
   onDestroy(() => {
     if (!listKey) return;
-    recentLists.set(listKey, { searchQuery, includeVolunteerNames, filterStatus, sortBy, selected, matchView,
+    recentLists.set(listKey, { searchQuery, relatedTeamIds, includeVolunteerNames, filterStatus, sortBy, selected, matchView,
       confirmedOnly, finderOpen, showExtraFilters,
       expandedRaceGroups, collapsedDomains, lastScroll });
     if (recentLists.size > 10) recentLists.delete(recentLists.keys().next().value);
@@ -230,7 +232,7 @@
     if (raceSwitchOptions.some((option) => option.value === linkedRace)) selected.day = linkedRace;
 
     if (saved) {
-      ({ searchQuery, includeVolunteerNames, filterStatus, sortBy, selected, matchView,
+      ({ searchQuery, relatedTeamIds, includeVolunteerNames, filterStatus, sortBy, selected, matchView,
         confirmedOnly, finderOpen, showExtraFilters,
         expandedRaceGroups, collapsedDomains } = saved);
     }
@@ -529,6 +531,7 @@
     includeVolunteerNames = false;
     confirmedOnly = false;
     searchQuery = '';
+    relatedTeamIds = [];
     filterStatus = 'all';
     sortBy = 'date';
     showExtraFilters = false;
@@ -544,11 +547,11 @@
   $: ranks = new Map(upcomingRoles.map(role => [role,
     shiftRank(role, parsed.job, includeVolunteerNames ? publicNames.get(role.id) : [])]));
   $: byMatch = (a, b) => Number(pending.has(a)) - Number(pending.has(b)) || ranks.get(a) - ranks.get(b);
-  $: candidates = upcomingRoles
+  $: eligibleRoles = upcomingRoles
     .filter(role => {
       if (confirmedOnly && pending.has(role)) return false;
       if (firstTime && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
-      if (ranks.get(role) < 0 || !matchesPeriod(role, period)) return false;
+      if (!matchesPeriod(role, period)) return false;
 
       if (raceDayFilter !== 'all' && eventDayForRole(role, derivedRaceDates) !== raceDayFilter) return false;
 
@@ -560,6 +563,31 @@
 
       return true;
     });
+  $: candidates = eligibleRoles.filter(role => ranks.get(role) >= 0
+    && (!relatedTeamIds.length || relatedTeamIds.includes(role.domain_id || role.domain?.id)));
+  $: jobCorrection = candidates.length === 0
+    ? suggestJobWord(parsed.job, eligibleRoles.filter(role => roleMatchesDurationFilter(role, filterDuration))) : null;
+
+  function correctJobSearch() {
+    const word = parsed.job.toLowerCase();
+    searchQuery = searchQuery.replace(/\b[a-z]+\b/gi, original => original.toLowerCase() === word ? jobCorrection : original);
+    searchFrom(false);
+  }
+
+  $: matchingFullTeams = [...new Set(fullRoles.map(role => role.domain_id || role.domain?.id).filter(Boolean))];
+  $: openWithCurrentFilters = eligibleRoles.filter(role => getRemainingSpots(role) > 0
+    && roleMatchesDurationFilter(role, filterDuration));
+  $: similarTeams = matchingFullTeams.filter(team =>
+    openWithCurrentFilters.some(role => (role.domain_id || role.domain?.id) === team));
+
+  function browseAlternatives() {
+    relatedTeamIds = similarTeams;
+    selected = { ...selected, ...parsed.filters };
+    searchQuery = '';
+    filterStatus = 'available';
+    matchView = 'jobs';
+  }
+
   $: remoteWithoutEstimate = candidates.filter(role => flexibleRemote(role)
     && getRemainingSpots(role) > 0 && getRoleDurationHours(role) == null);
   $: matches = candidates
@@ -1128,6 +1156,12 @@
       {:else}
         <p>No shifts match these filters.</p>
       {/if}
+      {#if relatedTeamIds.length}
+        <button type="button" class="finder-toggle" on:click={() => { relatedTeamIds = []; }}>Show all open shifts with these filters</button>
+      {/if}
+      {#if jobCorrection}
+        <button type="button" class="finder-toggle" on:click={correctJobSearch}>Search for {jobCorrection}</button>
+      {/if}
       {#if firstTime && !(filterDuration !== 'all' && remoteWithoutEstimate.length)}<p>Try another race day or check the job guide for other ways to help.</p>{/if}
       <button type="button" class="btn btn-secondary" on:click={clearFilters}>Clear filters</button>
     </div>
@@ -1168,6 +1202,21 @@
         <button type="button" class="finder-toggle" on:click={clearFilters}>Clear filters</button>
       {/if}
     </div>
+
+    {#if isProspectiveVolunteer && parsed.job && fullRoles.length && filteredRoles.length === fullRoles.length && openWithCurrentFilters.length}
+      <p role="status">All shifts matching this search are full.</p>
+      <button type="button" class="btn btn-secondary" on:click={browseAlternatives}>
+        {similarTeams.length ? 'See similar open shifts' : 'Browse open shifts with these filters'}
+      </button>
+    {/if}
+    {#if relatedTeamIds.length}
+      <p role="status">Showing open shifts from the same {relatedTeamIds.length === 1 ? 'team' : 'teams'}.</p>
+      <button type="button" class="finder-toggle" on:click={() => { relatedTeamIds = []; }}>Show all open shifts with these filters</button>
+    {/if}
+    {#if filterDuration !== 'all' && remoteWithoutEstimate.length}
+      <p>{remoteWithoutEstimate.length} more remote {remoteWithoutEstimate.length === 1 ? 'shift has' : 'shifts have'} no time estimate.</p>
+      <button type="button" class="finder-toggle" on:click={() => selectFilter('duration', 'all')}>Show remote shifts without a time limit</button>
+    {/if}
 
     {#if isProspectiveVolunteer && topCriticalRoles.length > 0}
       <section class="critical-spotlight" aria-labelledby="critical-shifts-title">

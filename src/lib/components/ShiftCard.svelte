@@ -1,6 +1,6 @@
 <script>
   import ShiftQuestions from './ShiftQuestions.svelte';
-  import { firstTimeJob, publicTitle } from '../shiftReadiness';
+  import { firstTimeJob, publicTitle, flexibleRemote, remoteTimeEstimate } from '../shiftReadiness';
   import Icon from './Icon.svelte';
   import MeetingPointText from './MeetingPointText.svelte';
   import CourseMarshalPlace from './CourseMarshalPlace.svelte';
@@ -60,7 +60,9 @@
     {/if}
     <div class="detail-inline short"><Icon name="calendar" /><span>{dateLabel}</span></div>
     <div class="detail-inline short"><Icon name="clock" /><span>{timeLabel}</span></div>
-    {#if estimateLabel}
+    {#if flexibleRemote(role)}
+      <div class="detail-inline short after-place"><Icon name="timer" /><span>{remoteTimeEstimate(role)}</span></div>
+    {:else if estimateLabel}
       <div class="detail-inline short after-place"><Icon name="timer" /><span>Est. {estimateLabel}</span></div>
     {/if}
     {#if showLocation}

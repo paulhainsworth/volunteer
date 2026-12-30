@@ -56,6 +56,7 @@
     start_time: '',
     end_time: '',
     location: '',
+    estimate_duration_hours: role?.estimate_duration_hours ?? undefined,
     positions_total: 1,
     critical_positions_required: 0,
     domain_id: null,
@@ -96,10 +97,17 @@
     formData.domain_id = defaultDomainId;
   }
 
+  $: isRemote = formData.location.trim().toLowerCase() === 'remote';
+
   function handleSubmit() {
     const fields = { ...formData };
     for (const key of ['public_title', 'requirements', 'first_time_friendly']) {
       if (!fields[key] && !role?.[key]) delete fields[key];
+    }
+    if (!isRemote || (fields.estimate_duration_hours == null && role?.estimate_duration_hours == null)) {
+      delete fields.estimate_duration_hours;
+    } else if (fields.estimate_duration_hours == null) {
+      fields.estimate_duration_hours = null;
     }
     dispatch('submit', fields);
   }
@@ -219,6 +227,15 @@
       disabled={loading}
     />
   </div>
+
+  {#if isRemote}
+    <div class="form-group">
+      <label for="estimate-duration">Estimated hours (optional)</label>
+      <input type="number" id="estimate-duration" bind:value={formData.estimate_duration_hours}
+        min="0.01" step="any" disabled={loading} aria-describedby="estimate-duration-help" />
+      <small id="estimate-duration-help">Enter a duration the shift lead confirmed. For 90 minutes, enter 1.5.</small>
+    </div>
+  {/if}
 
   <div class="form-group">
     <label for="critical_positions_required">Critical Spots Required</label>

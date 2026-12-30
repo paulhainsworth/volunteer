@@ -84,6 +84,29 @@ export function shiftRank(role, query, names = []) {
   return query.trim().toLowerCase() === 'remote' ? 1 : LOCATION_MATCH;
 }
 
+// Suggest a single edit to a job word only when the visible roster makes it unambiguous.
+export function suggestJobWord(job, roles) {
+  if (!/^[a-z]{5,24}$/i.test(job)) return null;
+  const word = job.toLowerCase();
+  const close = new Set();
+  for (const role of roles) {
+    const title = normalize(publicTitle(role) || '');
+    for (const candidate of title.match(/[a-z]+/g) || []) {
+      if (candidate === word || candidate.length < 5 || Math.abs(word.length - candidate.length) > 1) continue;
+      let first = 0;
+      while (first < word.length && word[first] === candidate[first]) first++;
+      const left = word.slice(first);
+      const right = candidate.slice(first);
+      const oneEdit = word.length === candidate.length
+        ? left.slice(1) === right.slice(1)
+          || (left[0] === right[1] && left[1] === right[0] && left.slice(2) === right.slice(2))
+        : left.slice(word.length > candidate.length ? 1 : 0) === right.slice(candidate.length > word.length ? 1 : 0);
+      if (oneEdit) close.add(candidate);
+    }
+  }
+  return close.size === 1 ? [...close][0] : null;
+}
+
 export function matchesPeriod(role, period) {
   if (period === 'all' || flexibleRemote(role)) return true;
   if (conflictingArrival(role)) return false;
