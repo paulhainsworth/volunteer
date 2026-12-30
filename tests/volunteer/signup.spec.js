@@ -646,3 +646,52 @@ test('remote alternatives prioritize approved flexible work over pending hours',
   await expect(links.first()).toContainText('Remote · Flexible · Beginner friendly');
   await expect(links.last()).toContainText('Hours pending');
 });
+
+test('the signup page separates the schedule from a time commitment nobody has confirmed', async ({ page, backend }) => {
+  const id = (n) => `00000000-0000-4000-8000-0000000000${n}`;
+  const marshal = { ...role, id: id('b1'), name: 'Course marshal - early morning', event_date: '2027-04-18',
+    start_time: '07:15:00', end_time: '11:00:00', estimate_duration_hours: 3.5 };
+  const late = { ...marshal, id: id('b2'), name: 'Course marshal - late afternoon',
+    start_time: '14:15:00', end_time: '18:15:00', estimate_duration_hours: 4.5 };
+  const desk = { ...marshal, id: id('b3'), name: 'Results desk', start_time: '08:00:00', end_time: '11:00:00', estimate_duration_hours: 2.5 };
+  const pending = { ...role, id: id('b4'), name: 'Sound permit helper', location: 'Remote', start_time: '00:00:00', end_time: '00:00:00' };
+  const known = { ...pending, id: id('b5'), name: 'Course map helper', estimate_duration_hours: 1.5 };
+  const rows = [marshal, late, desk, pending, known];
+  backend.handle('GET', '/rest/v1/volunteer_roles', (_, url) => ({
+    body: rows.find((row) => url.searchParams.get('id') === `eq.${row.id}`) ?? rows,
+  }));
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  backend.reply('GET', '/rest/v1/waiver_settings', waiver);
+
+  const summary = page.locator('.summary-details');
+  const row = (label) => summary.locator('.detail', { has: page.getByText(label, { exact: true }) }).locator('dd');
+  const open = async (shift) => {
+    await page.goto(`/#/signup/${shift.id}`);
+    await expect(page.getByRole('heading', { name: shift.name, exact: true, level: 2 })).toBeVisible();
+  };
+
+  await open(marshal);
+  await expect(row('Time')).toHaveText('Scheduled 7:15 AM – 11:00 AM (3 hours 45 min)');
+  await expect(row('Time needed')).toContainText('Estimate of 3 hours 30 min is unconfirmed');
+  await expect(row('Time needed').getByRole('link', { name: 'Ask about the total time' })).toHaveAttribute('href', /^mailto:berkeleyomnium@gmail\.com\?subject=Total%20time/);
+  await expect(page.getByRole('link', { name: 'Ask about the total time' })).toHaveCount(1);
+  await expect(page.locator('.other-shift-list a').filter({ hasText: late.name }))
+    .toContainText('Scheduled 2:15 PM – 6:15 PM · Total time unconfirmed');
+
+  // The same kind of mismatch on another job keeps its usual estimate.
+  await open(desk);
+  await expect(row('Time')).toHaveText('8:00 AM – 11:00 AM (Est. 2 hours 30 min)');
+  await expect(row('Time needed')).toHaveCount(0);
+
+  await open(pending);
+  await expect(row('Time')).toHaveText('Flexible');
+  await expect(row('Time needed')).toContainText('Time estimate pending');
+  await expect(row('Time needed').getByRole('link', { name: 'Ask how long this shift takes' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ask how long this shift takes' })).toHaveCount(1);
+
+  await open(known);
+  await expect(row('Time')).toHaveText('Flexible');
+  await expect(row('Time needed')).toHaveText('About 1 hour 30 min');
+  await expect(page.getByRole('link', { name: 'Ask how long this shift takes' })).toHaveCount(0);
+});

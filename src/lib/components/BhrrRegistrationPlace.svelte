@@ -11,6 +11,7 @@
     pacificToday,
     weekdayName,
   } from '../bhrrPlace';
+  import { EAST_LOT_LABEL } from '../courseMarshalPlace.js';
 
   /** The shift. Omit this on the Saturday registration job page. */
   export let role = null;
@@ -119,7 +120,7 @@
 {#if show}
   <section class="place" class:compact aria-label="Where to go">
     {#if compact}
-      <p class="meeting">Orinda BART East Lot{#if address}: {address}{/if}</p>
+      <p class="meeting">{EAST_LOT_LABEL}{#if address}, {address}{/if}</p>
     {:else}
       <p class="meeting">
         Saturday’s road race registration meets at the Orinda BART East Lot, on the northeast side of the parking lot by the registration table.

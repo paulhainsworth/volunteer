@@ -2,9 +2,12 @@
   import OpenMailButton from '../../lib/components/OpenMailButton.svelte';
   import { auth } from '../../lib/stores/auth';
   import { querystring } from 'svelte-spa-router';
+  import { intentPurpose, knownIntent, rememberSignInIntent } from '../../lib/signInIntent';
 
   $: roleId = new URLSearchParams($querystring).get('signup_role');
   $: signupRole = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(roleId ?? '') ? roleId : null;
+  // A shift to return to always comes first.
+  $: intent = signupRole ? null : knownIntent(new URLSearchParams($querystring).get('intent'));
 
   let email = '';
   let error = '';
@@ -19,6 +22,7 @@
 
     try {
       await auth.signInWithMagicLink(email, signupRole);
+      rememberSignInIntent(intent);
       emailSent = true;
     } catch (err) {
       error = err.message || 'Failed to send sign-in link';
@@ -33,6 +37,8 @@
     <h1>Sign In</h1>
     {#if signupRole}
       <p class="subtitle">Use the email you volunteered with before. We’ll send you a sign-in link that takes you back to your shift.</p>
+    {:else if intent}
+      <p class="subtitle">{intentPurpose(intent)} Use the email you volunteered with and we’ll send you a sign-in link. No password needed.</p>
     {:else}
       <p class="subtitle">Enter your email and we'll send you a verification link. No password needed.</p>
     {/if}

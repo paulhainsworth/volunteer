@@ -1,4 +1,7 @@
-import { raceEventDay } from './raceDays.js';
+import { defaultMeetingPoints, raceEventDay } from './raceDays.js';
+
+/** The short name for road race registration, shared by the marshal and registration cards. */
+export const EAST_LOT_LABEL = 'Orinda BART East Lot';
 
 // Published registration places and course maps for course marshals.
 // Road race: BikeReg and the Berkeley Bicycle Club list registration at the
@@ -11,6 +14,7 @@ const PLACES = {
     id: 'bhrr',
     race: 'Berkeley Hills Road Race',
     meetup: 'the Orinda BART East Lot',
+    label: EAST_LOT_LABEL,
     address: '11 Camino Pablo, Orinda, CA 94563',
     meetupNote: 'Meet at road race registration: the Orinda BART East Lot, on the northeast side of the parking lot by the registration table.',
     meetupMap: 'https://maps.app.goo.gl/oexoVpaesLaGpGRn6',
@@ -56,6 +60,21 @@ export function courseMarshalPlace(role) {
     if (day === 'bhrr' || day === 'bsc') race = day;
   }
   return race ? PLACES[race] : null;
+}
+
+/**
+ * One line for a shift card. The lot name joins the address while the organizers' meeting point
+ * is still that place. A meeting point moved somewhere else leaves the address on its own.
+ */
+export function placeLine(place, meetingPoint = null) {
+  if (!place.label) return place.address;
+  const street = place.address.split(',')[0].toLowerCase();
+  const samePlace = !meetingPoint
+    || (meetingPoint.address
+      ? meetingPoint.address.toLowerCase().includes(street)
+      : meetingPoint.place === defaultMeetingPoints[place.id].place
+        || meetingPoint.place.toLowerCase().includes(place.label.toLowerCase()));
+  return samePlace ? `${place.label}, ${place.address}` : place.address;
 }
 
 /** A road race or criterium course marshal shift with a spot still open. */

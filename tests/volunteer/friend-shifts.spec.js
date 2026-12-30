@@ -1,4 +1,4 @@
-import { expect, role, test } from '../helpers/browser.js';
+import { expect, role, signInFixture, test } from '../helpers/browser.js';
 
 const publicNames = '/rest/v1/rpc/get_public_shift_names';
 const friendPage = '/#/volunteer/friends';
@@ -57,8 +57,21 @@ test('the direct link offers a retry and a way for existing volunteers to share'
   backend.reply('POST', publicNames, []);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('status')).toHaveText('No volunteers have shared their names yet.');
-  await expect(page.getByRole('link', { name: 'Share your name in My shifts' })).toHaveAttribute('href', '#/my-signups');
+  const share = page.getByRole('link', { name: 'Share your name in My shifts' });
+  await expect(share).toHaveAttribute('href', '#/auth/login?intent=share-shift-name');
+  await share.click();
+  await expect(page.getByText('Sign in to manage your shifts and choose whether to show your name.')).toBeVisible();
+  await page.goBack();
 
   await page.getByRole('link', { name: 'Browse all volunteer shifts' }).click();
   await expect(page.getByRole('link', { name: 'Find a friend’s shift' })).toHaveAttribute('href', '#/volunteer/friends');
+});
+
+test('a signed-in volunteer goes straight to My shifts to share their name', async ({ page, backend }) => {
+  await signInFixture(page, backend);
+  await page.goto(friendPage);
+  const share = page.getByRole('link', { name: 'Share your name in My shifts' });
+  await expect(share).toHaveAttribute('href', '#/my-signups');
+  await share.click();
+  await expect(page.getByRole('heading', { name: 'My Omnium shifts' })).toBeVisible();
 });

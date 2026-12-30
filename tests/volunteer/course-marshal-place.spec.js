@@ -75,6 +75,29 @@ test('signup and the shift list show the meetup and the course map', async ({ pa
   expect(overflow).toBe(false);
 });
 
+test('road race marshal and registration cards name the same lot and address', async ({ page, backend }) => {
+  stubShifts(backend, [bhrr, bsc, registration]);
+  await page.goto('/#/volunteer');
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name, exact: true }) });
+  const line = `Orinda BART East Lot, ${eastLot}`;
+  await expect(card('Course Marshal').getByText(line, { exact: true })).toBeVisible();
+  await expect(card('BHRR Registration').getByText(line, { exact: true })).toBeVisible();
+  await expect(card('Course Marshal').getByRole('link', { name: 'Map of the road race course, opens in a new tab' })).toHaveAttribute('href', roadMap);
+  await expect(card('BSC Course Marshal').getByText(hearst, { exact: true })).toBeVisible();
+  await expect(card('BSC Course Marshal')).not.toContainText('Orinda');
+});
+
+test('a meeting point moved by the organizers keeps the East Lot name off the marshal card', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/race_meeting_points', [{ race: 'bhrr', place: 'Community center', address: '2 Fixture Way' }]);
+  stubShifts(backend, [bhrr]);
+  await page.goto('/#/volunteer');
+  const card = page.locator('.role-card', { has: page.getByRole('heading', { name: 'Course Marshal', exact: true }) });
+  await expect(card).toContainText('Meet at: Community center');
+  await expect(card).toContainText('2 Fixture Way');
+  await expect(card).not.toContainText('East Lot');
+  await expect(card.getByRole('link', { name: 'Map of the road race course, opens in a new tab' })).toHaveAttribute('href', roadMap);
+});
+
 test('the course marshal job page shows both race days', async ({ page, backend }) => {
   stubShifts(backend, []);
   await page.setViewportSize({ width: 1280, height: 900 });

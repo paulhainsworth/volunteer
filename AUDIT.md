@@ -2,6 +2,26 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Claude production conversion review for 1a78053
+
+**December 30, 2026.** Resolve the Sunday marshal duration discrepancies first. Claude Opus reviewed public production snapshots and revised its findings after we retested the signup and sign-in routes.
+
+1. Three [Sunday marshal cards](https://volunteer.berkeleyomnium.com/#/volunteer) showed conflicting hours across 34 openings. The early shift runs 7:15 to 11:00 a.m. and shows an estimate of 3 hours 30 minutes. The middle shift runs 10:45 a.m. to 2:30 p.m. and shows 4 hours. The late shift runs 2:15 to 6:15 p.m. and shows 4 hours 30 minutes. The listed times span 3 hours 45 minutes, 3 hours 45 minutes and 4 hours, respectively. A live “Sunday 4 hours marshal” search excluded the late shift. Confirm the total commitment, including any briefing or cleanup, then correct the estimates or explain the extra time.
+2. Both remote helper listings still have no time estimate. The pending label, duration fallback and organizer link work. Publish lead-confirmed estimates through the shift editor.
+3. [Share your name in My shifts](https://volunteer.berkeleyomnium.com/#/volunteer/friends) takes guests to a generic sign-in form. Explain that signing in lets them manage their shifts and choose whether friends can find their name. The guest redirect works. The signed-in continuation was outside this audit.
+4. The road race marshal and registration cards give the same address at 11 Camino Pablo. The marshal card says Orinda BART parking lot and registration specifies the East Lot. Confirm that both crews check in there, then use the same lot and address label.
+
+The shared Course Map link loaded its shift and form after the page settled. The friend link reached sign-in. We submitted no forms and measured no conversion rates.
+
+**Local follow-up.** Claude implemented the four changes below. Verification passed 488 browser and database checks, 116 backend checks and 376 production-build checks. The new release also passed checks using a copy of the roster at 320, 390 and 1440 pixels.
+
+1. Sunday marshal shifts whose estimate differs from the published hours now show “Scheduled” beside those hours and label the estimate unconfirmed. An email link asks the organizer about the total time. The shift card, details, both signup forms and the shorter shift lists use this wording. Time filters count the longer value, so “Sunday 4 hours marshal” still leaves out the late shift. The stored times and estimates are unchanged.
+2. A remote shift without an estimate shows its flexible schedule apart from the time needed. The card, details and both signup forms link to a question about its length. A saved estimate appears and counts in the filters. Production still has no estimate for either helper.
+3. The friend page sends guests to sign-in with a fixed purpose that explains managing shifts and choosing whether to show a name. Opening the emailed link in the same browser within an hour leads to My shifts. Elsewhere, sign-in opens the usual page.
+4. The road race marshal and registration cards both read “Orinda BART East Lot, 11 Camino Pablo, Orinda, CA 94563”. The marshal card drops the lot name when organizers move the meeting point.
+
+**Still needs club confirmation.** The marshal lead needs to confirm the total commitment for all three shifts, including any briefing or cleanup. Ask the Course Map and Sound Permit leads for their estimates. Confirm that both road race crews check in at the East Lot. Correcting a marshal estimate needs an administrator with database access because the shift editor shows Estimated hours only for remote shifts.
+
 ## Production conversion review for adf0ef8
 
 **December 30, 2026.** Give volunteers a direct way to find an available shift when their exact match is full. Also move keyboard focus to the alternative shifts and place the email fallback next to a failed inquiry. These checks found friction in the live flows. Conversion impact remains unmeasured.

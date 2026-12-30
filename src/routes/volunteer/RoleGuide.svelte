@@ -1,5 +1,5 @@
 <script>
-  import { publicTitle, scheduleSummary } from '../../lib/shiftReadiness';
+  import { publicTitle, scheduleSummary, flexibleRemote, remoteTimeEstimate } from '../../lib/shiftReadiness';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import CourseMarshalPlace from '../../lib/components/CourseMarshalPlace.svelte';
   import { auth } from '../../lib/stores/auth';
@@ -341,7 +341,7 @@
                   <a href="#/signup/{shift.id}">
                     <span class="shift-name">{publicTitle(shift)}</span>
                     {#if shift.requirements}<span class="shift-meta">Requirements · {shift.requirements}</span>{/if}
-                    <span class="shift-meta">{formatRoleScheduleDate(shift, 'long')} · {scheduleSummary(shift)}</span>
+                    <span class="shift-meta">{formatRoleScheduleDate(shift, 'long')} · {scheduleSummary(shift)}{#if flexibleRemote(shift)} · {remoteTimeEstimate(shift)}{/if}</span>
                     <span class="shift-meta"><strong>Leader:</strong> {leaders.get(shift.id)?.[0] ?? 'Not assigned'}</span>
                     <ShiftVolunteerNames
                       names={staffNames.get(shift.id) ?? publicNames.get(shift.id) ?? []}

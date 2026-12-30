@@ -5,6 +5,7 @@
 
 <script>
   import ShiftQuestions from '../../lib/components/ShiftQuestions.svelte';
+  import TimeQuestion from '../../lib/components/TimeQuestion.svelte';
   import { shiftRank, suggestJobWord, matchesPeriod, parseShiftQuery, limitLabel, LOCATION_MATCH, RELATED_MATCH } from '../../lib/shiftSearch';
   import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
   import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
@@ -27,7 +28,7 @@
   import { teamPhoto } from '../../lib/teamPhotos';
   import BhrrRegistrationPlace from '../../lib/components/BhrrRegistrationPlace.svelte';
   import { trackPublicAction } from '../../lib/analytics';
-  import { firstTimeJob, publicTitle, missingDetails, flexibleRemote, shiftHours, extraCommitment, pendingLogistics, scheduleSummary } from '../../lib/shiftReadiness';
+  import { firstTimeJob, publicTitle, missingDetails, flexibleRemote, shiftHours, extraCommitment, pendingLogistics, scheduleSummary, estimateConflict, openTimeQuestion } from '../../lib/shiftReadiness';
   import { jobGuide } from '../../lib/jobGuides';
   import { deriveRaceDatesByYear, raceCardLabels, raceEventDay } from '../../lib/raceDays';
   import { compareMarshalNeed, needsMarshals, needsRoadRaceMarshals } from '../../lib/courseMarshalPlace';
@@ -394,6 +395,10 @@
   /** Duration in hours: estimate_duration_hours if set, else from start/end time. Null if unknown. */
   function getRoleDurationHours(role) {
     if (extraCommitment(role)) return null;
+    // Until the organizer settles which is right, count the longer one.
+    if (estimateConflict(role)) {
+      return Math.max(Number(role.estimate_duration_hours), calculateDuration(role.start_time, role.end_time));
+    }
     if (role.estimate_duration_hours != null && role.estimate_duration_hours > 0) {
       return Number(role.estimate_duration_hours);
     }
@@ -454,9 +459,15 @@
   }
 
   function cardEstimateLabel(role) {
-    if (extraCommitment(role)) return '';
+    if (extraCommitment(role) || estimateConflict(role)) return '';
     const label = formatEstimateDuration(role.estimate_duration_hours);
     return label === '—' ? '' : label;
+  }
+
+  /** The length to show after the time, including one the organizer hasn't confirmed. */
+  function lengthNote(role) {
+    const estimate = cardEstimateLabel(role);
+    return openTimeQuestion(role)?.label ?? (estimate && `Est. ${estimate}`);
   }
 
   function cardTimeLabel(role) {
@@ -549,7 +560,7 @@
   $: byMatch = (a, b) => Number(pending.has(a)) - Number(pending.has(b)) || ranks.get(a) - ranks.get(b);
   $: eligibleRoles = upcomingRoles
     .filter(role => {
-      if (confirmedOnly && pending.has(role)) return false;
+      if (confirmedOnly && (pending.has(role) || estimateConflict(role))) return false;
       if (firstTime && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
       if (!matchesPeriod(role, period)) return false;
 
@@ -1033,7 +1044,8 @@
               <span class="fit">{firstTimeJob(shift) ? 'First-time volunteers welcome' : 'Open shift'}</span>
               <strong>{publicTitle(shift)}</strong>
               <div>{raceCardLabels[eventDayForRole(shift, derivedRaceDates)] || 'Other dates'} · {formatDateCompact(shift)}</div>
-              <div>{cardTimeLabel(shift)}{#if cardEstimateLabel(shift)} · Est. {cardEstimateLabel(shift)}{/if}</div>
+              <div>{cardTimeLabel(shift)}{#if lengthNote(shift)}{' · '}{lengthNote(shift)}{/if}</div>
+              <TimeQuestion question={openTimeQuestion(shift)} />
               <div>{flexibleRemote(shift) ? 'Remote' : `Meet at ${shift.location}`}</div>
               <p>Requirements · {shift.requirements}</p>
               {#if needsRoadRaceMarshals(shift) && /deliver lunch/i.test(shift.description)}<p>Lunch provided.</p>{/if}
@@ -1048,7 +1060,7 @@
       {:else if firstOpening}
         <div class="opening">
           <strong>Open shift · {publicTitle(firstOpening)}</strong>
-          <div>{formatDateCompact(firstOpening)} · {cardTimeLabel(firstOpening)}</div>
+          <div>{formatDateCompact(firstOpening)} · {cardTimeLabel(firstOpening)}{#if openTimeQuestion(firstOpening)} · {openTimeQuestion(firstOpening).label}{/if}</div>
           <button type="button" class="finder-toggle" on:click={() => showMoreInfo(firstOpening)}>View details and sign up</button>
         </div>
       {:else if !locationsOnly && !relatedOnly && (finderOpen || firstTime) && (groupedDomainsDisplay.length || topCriticalRoles.length)}
@@ -1339,6 +1351,7 @@
   {@const status = getFillStatus(selectedRole)}
   {@const duration = calculateDuration(selectedRole.start_time, selectedRole.end_time)}
   {@const estimateLabel = cardEstimateLabel(selectedRole)}
+  {@const timeQuestion = openTimeQuestion(selectedRole)}
   {@const isFull = selectedRole.positions_filled >= selectedRole.positions_total}
   {@const isOver = hasShiftEnded(selectedRole)}
   {@const domainMeta = getDomainMeta(selectedRole, publicLeaders)}
@@ -1379,7 +1392,16 @@
             </div>
           </div>
 
-          {#if estimateLabel}
+          {#if timeQuestion}
+            <div class="detail-row">
+              <Icon name="timer" />
+              <div>
+                <strong>Time needed</strong>
+                <p>{timeQuestion.label}</p>
+                <TimeQuestion question={timeQuestion} />
+              </div>
+            </div>
+          {:else if estimateLabel}
             <div class="detail-row">
               <Icon name="timer" />
               <div>
@@ -1501,13 +1523,14 @@
       {#if awaitingVerification}
         <div class="modal-body" role="status">
           <SignupSteps current={2} />
-          <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}{#if cardEstimateLabel(piiRole)} · Est. {cardEstimateLabel(piiRole)}{/if}</p>
+          <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}{#if lengthNote(piiRole)}{' · '}{lengthNote(piiRole)}{/if}</p>
           <p>Check your email for the link back to this shift. Follow it to complete the waiver and confirm your signup. If you’re under 18, ask a parent or guardian to sign the waiver. A spot has not been reserved.</p>
           <SignupRecovery email={piiForm.email} roleId={piiRole.id} edit={() => { awaitingVerification = false; piiError = ''; }} />
         </div>
       {:else}
       <div class="modal-body">
-        <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}{#if cardEstimateLabel(piiRole)} · Est. {cardEstimateLabel(piiRole)}{/if}</p>
+        <p>{formatDateCompact(piiRole)} · {cardTimeLabel(piiRole)}{#if lengthNote(piiRole)}{' · '}{lengthNote(piiRole)}{/if}</p>
+        <TimeQuestion question={openTimeQuestion(piiRole)} />
         {#if piiRole.requirements}<p>Requirements · {piiRole.requirements}</p>{/if}
         <ShiftQuestions role={piiRole} leaderName={assignedLeaderName(piiRole, publicLeaders)} />
         <SignupSteps remote={flexibleRemote(piiRole)} />

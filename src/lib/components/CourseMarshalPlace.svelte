@@ -1,5 +1,5 @@
 <script>
-  import { courseMarshalJobPlaces, courseMarshalPlace } from '../courseMarshalPlace.js';
+  import { courseMarshalJobPlaces, courseMarshalPlace, placeLine } from '../courseMarshalPlace.js';
 
   /** One shift. Ignored when `job` is set. */
   export let role = null;
@@ -7,6 +7,8 @@
   export let job = false;
   /** One line and the course map, for a shift card. */
   export let compact = false;
+  /** The organizers' meeting point for that race day, when the shift has one. */
+  export let meetingPoint = null;
 
   $: places = job ? courseMarshalJobPlaces : [courseMarshalPlace(role)].filter(Boolean);
   $: whereId = `course-marshal-where-${job ? 'job' : (role?.id || 'shift')}`;
@@ -20,7 +22,7 @@
   {#if compact}
     {#each places as place (place.id)}
       <div class="compact">
-        <span>{place.address}</span>
+        <span>{placeLine(place, meetingPoint)}</span>
         <a href={place.courseMap} target="_blank" rel="noopener" aria-label={mapName(place.courseMapLabel)}>
           {place.courseMapLabel}<span aria-hidden="true"> ↗</span>
         </a>

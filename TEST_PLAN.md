@@ -8,6 +8,8 @@ Search for a fully staffed shift with a time limit and open the suggested shifts
 
 Check that guests can reveal and hide full shifts without changing the opening count. Search for a name nobody shared, clear the search and follow “Browse open shifts”. Verify that the open filter is active. From a remote shift, check that a reviewed flexible helper ranks ahead of a job with hours pending.
 
+Run `npx --no-install playwright test tests/volunteer/browse-roles.spec.js tests/volunteer/signup.spec.js --grep 'Sunday marshal|time filters count|confirmed remote estimate|time commitment nobody'`. The fixtures use the three published Sunday marshal times with their mismatched estimates. The card, details, signup dialog and signup page must agree on the scheduled hours and the unconfirmed estimate, with one email link each. A marshal shift with a matching estimate and a mismatch on another job keep the ordinary estimate label. Time filters must use the longer value. For remote work, a confirmed estimate appears and counts in the filters, while a missing one shows a question about the length. These checks cannot confirm the real commitment.
+
 Open setup below the dashboard preview. Check that the page says when the club needs a web address. Select reminders, go back, resume and discard. The checkbox should start and end unchecked. Inspect the simulated email for each choice. Only an explicit request should add the reminder sentence.
 
 Search for “2 hours” with a four-hour shift, a short estimate on a long shift, an unknown duration and a pickup the previous night. Exclude all four. Try “Sunday morning marshal” and switch the day to Saturday. Keep the time and job. Check that runners appear under related duties and that the SAG and full-race drivers have different instructions. “Before race weekend” should match the day menu.
@@ -83,7 +85,7 @@ Run `npx --no-install playwright test tests/volunteer/role-guide.spec.js` to ver
 
 ## Course marshal meetup and course map
 
-Run `npx --no-install playwright test tests/volunteer/course-marshal-place.spec.js`. A Berkeley Hills Road Race course marshal shift shows the Orinda BART East Lot, its registration address, and the Three Bears course map. A Berkeley Streets Criterium course marshal shift shows registration at McGee Avenue and Hearst Avenue and the criterium course map. A course marshal shift on an unpublished date, and a shift that is not course marshal, omit both. The course marshal job page shows both places, and the page fits a phone width.
+Run `npx --no-install playwright test tests/volunteer/course-marshal-place.spec.js`. A Berkeley Hills Road Race course marshal shift shows the Orinda BART East Lot, its registration address, and the Three Bears course map. The Berkeley Streets Criterium marshal card shows registration at McGee Avenue and Hearst Avenue and links to the criterium course map. Shifts on unpublished dates and jobs other than course marshal omit those marshal details. The course marshal job page shows both places, and the page fits a phone width. The road race marshal and registration cards show the same East Lot name and address. When organizers move the meeting point, the marshal card shows their place and drops the East Lot name.
 
 ## Vehicle gas
 
@@ -134,6 +136,8 @@ Run `npx --no-install playwright test tests/database/migrations.spec.js --grep '
 Run the [My shifts axe scans](tests/accessibility/routes.spec.js) in both themes. Check that the new schedule header, upcoming cards, and compact history show the position, date and time. The calendar, hand-off, cancellation, meeting point, and waiver actions should continue to work.
 
 ## Public shift names
+
+Run `npx --no-install playwright test tests/volunteer/friend-shifts.spec.js tests/auth/login.spec.js`. A guest who follows the share link sees why they are signing in. The emailed link then opens My shifts, after the emergency contact if one is missing. A signed-in volunteer goes straight to My shifts. Unknown purposes show the ordinary sign-in text and keep the usual landing page. A shift to return to takes priority. The email’s return address carries no purpose.
 
 Run `npx --no-install playwright test tests/volunteer/shift-name-sharing.spec.js tests/volunteer/signup.spec.js` to check the public shift card and details, search by a shared name, confirmed counts when names are private, the exact shift link and time in an invitation, and optional name sharing after confirmation or reopening a shift. The disposable database check in [migrations.spec.js](tests/database/migrations.spec.js) verifies that adult opt-in is per signup, non-owners and minors cannot publish, and withdrawal, cancellation, and season rollover remove names from public reads.
 

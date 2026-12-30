@@ -1,6 +1,7 @@
 <script>
   import ShiftQuestions from './ShiftQuestions.svelte';
-  import { firstTimeJob, publicTitle, flexibleRemote, remoteTimeEstimate } from '../shiftReadiness';
+  import TimeQuestion from './TimeQuestion.svelte';
+  import { firstTimeJob, publicTitle, flexibleRemote, remoteTimeEstimate, openTimeQuestion } from '../shiftReadiness';
   import Icon from './Icon.svelte';
   import MeetingPointText from './MeetingPointText.svelte';
   import CourseMarshalPlace from './CourseMarshalPlace.svelte';
@@ -30,6 +31,7 @@
   export let onDetails;
 
   $: isFull = role.positions_filled >= role.positions_total;
+  $: timeQuestion = openTimeQuestion(role);
   // Most shifts are open, so only a shift that is filling, full or yours gets a badge.
   $: badge = isMine ? { label: "You're signed up", class: 'mine' } : (status.class === 'available' ? null : status);
   $: showLocation = role.location && !sameText(meetingPointText(meetingPoint), role.location);
@@ -60,7 +62,11 @@
     {/if}
     <div class="detail-inline short"><Icon name="calendar" /><span>{dateLabel}</span></div>
     <div class="detail-inline short"><Icon name="clock" /><span>{timeLabel}</span></div>
-    {#if flexibleRemote(role)}
+    {#if timeQuestion}
+      <!-- Kept beside the schedule on phones, where a settled length moves down to the open spots. -->
+      <div class="detail-inline"><Icon name="timer" /><span>{timeQuestion.label}</span></div>
+      <TimeQuestion question={timeQuestion} />
+    {:else if flexibleRemote(role)}
       <div class="detail-inline short after-place"><Icon name="timer" /><span>{remoteTimeEstimate(role)}</span></div>
     {:else if estimateLabel}
       <div class="detail-inline short after-place"><Icon name="timer" /><span>Est. {estimateLabel}</span></div>
@@ -75,7 +81,7 @@
       <div class="detail-inline note"><span>{vehicleGasNote}</span></div>
     {/if}
 
-    <CourseMarshalPlace {role} compact />
+    <CourseMarshalPlace {role} {meetingPoint} compact />
     <BhrrRegistrationPlace {role} compact />
 
     <div class="detail-inline short after-place"><Icon name="people" /><span>{remainingSpots} of {role.positions_total} spots open</span></div>

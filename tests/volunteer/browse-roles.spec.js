@@ -1641,5 +1641,99 @@ test('a confirmed remote estimate counts toward the time limit while unknown est
   await page.getByRole('button', { name: 'Show remote shifts without a time limit' }).click();
   await expect(search).toHaveValue('remote');
   await expect(page.locator('.role-card')).toHaveCount(2);
-  await expect(page.locator('.role-card').filter({ hasText: 'Sound permit assistant' })).toContainText('Time estimate pending');
+  const pending = page.locator('.role-card').filter({ hasText: 'Sound permit assistant' });
+  await expect(pending).toContainText('Time estimate pending');
+  await expect(pending).toContainText('The schedule is flexible. The organizer still needs to confirm how long the work takes.');
+  const ask = pending.getByRole('link', { name: 'Ask how long this shift takes' });
+  await expect(ask).toHaveCount(1);
+  expect(decodeURIComponent(await ask.getAttribute('href')))
+    .toBe('mailto:berkeleyomnium@gmail.com?subject=Time estimate for Sound permit assistant');
+  await expect(page.locator('.role-card').filter({ hasText: 'Course map assistant' })
+    .getByRole('link', { name: 'Ask how long this shift takes' })).toHaveCount(0);
+});
+
+const sundayShift = { ...role, event_date: '2027-04-18', location: 'Ohlone Park', leader_id: 'lead', requirements: 'Check in first' };
+const sundayMarshals = [
+  { ...sundayShift, id: 'early', name: 'Course marshal - early morning', start_time: '07:15:00', end_time: '11:00:00', estimate_duration_hours: 3.5 },
+  { ...sundayShift, id: 'middle', name: 'Course marshal - midday', start_time: '10:45:00', end_time: '14:30:00', estimate_duration_hours: 4 },
+  { ...sundayShift, id: 'late', name: 'Course marshal - late afternoon', start_time: '14:15:00', end_time: '18:15:00', estimate_duration_hours: 4.5 },
+];
+const matchingMarshal = { ...sundayShift, id: 'matching', name: 'Course marshal - relief', start_time: '08:00:00', end_time: '12:00:00', estimate_duration_hours: 4 };
+const registrationSetup = { ...sundayShift, id: 'setup', name: 'Registration setup', start_time: '08:00:00', end_time: '11:00:00', estimate_duration_hours: 2.5 };
+
+test('Sunday marshal shifts label the scheduled hours and the unconfirmed estimate', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [...sundayMarshals, matchingMarshal, registrationSetup]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/volunteer');
+  const card = (name) => page.locator('.role-card', { has: page.getByRole('heading', { name }) });
+
+  for (const [name, hours, span, estimate] of [
+    ['Course marshal - early morning', '7:15 AM – 11:00 AM', '3 hours 45 min', '3 hours 30 min'],
+    ['Course marshal - midday', '10:45 AM – 2:30 PM', '3 hours 45 min', '4 hours'],
+    ['Course marshal - late afternoon', '2:15 PM – 6:15 PM', '4 hours', '4 hours 30 min'],
+  ]) {
+    await expect(card(name)).toContainText(`Scheduled ${hours} (~${span})`);
+    await expect(card(name)).toContainText(`Estimate of ${estimate} is unconfirmed`);
+    await expect(card(name)).not.toContainText('Est. ');
+    const ask = card(name).getByRole('link', { name: 'Ask about the total time' });
+    await expect(ask).toHaveCount(1);
+    expect(decodeURIComponent(await ask.getAttribute('href'))).toBe(
+      `mailto:berkeleyomnium@gmail.com?subject=Total time for ${name} 2027-04-18 (scheduled ${hours}, listed estimate ${estimate})`);
+  }
+
+  // A matching estimate, or a mismatch on another job, keeps the ordinary label.
+  await expect(card('Course marshal - relief')).toContainText('Est. 4 hours');
+  await expect(card('Registration setup')).toContainText('Est. 2 hours 30 min');
+  for (const name of ['Course marshal - relief', 'Registration setup']) {
+    await expect(card(name)).not.toContainText('Scheduled');
+    await expect(card(name)).not.toContainText('unconfirmed');
+    await expect(card(name).getByRole('link', { name: 'Ask about the total time' })).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await card('Course marshal - early morning').getByRole('button', { name: 'Details' }).click();
+  const details = page.getByRole('dialog', { name: 'Course marshal - early morning' });
+  await expect(details.getByText('Scheduled 7:15 AM – 11:00 AM (3 hours 45 min)', { exact: true })).toBeVisible();
+  await expect(details.getByText('Estimate of 3 hours 30 min is unconfirmed', { exact: true })).toBeVisible();
+  await expect(details.getByText('Est. duration')).toHaveCount(0);
+  await expect(details.getByRole('link', { name: 'Ask about the total time' })).toHaveCount(1);
+  await details.getByRole('button', { name: 'Close' }).click();
+
+  await card('Course marshal - early morning').getByRole('button', { name: 'Sign Up', exact: true }).click();
+  const signup = page.getByRole('dialog', { name: 'Sign up for Course marshal - early morning' });
+  await expect(signup).toContainText('Scheduled 7:15 AM – 11:00 AM (~3 hours 45 min) · Estimate of 3 hours 30 min is unconfirmed');
+  await expect(signup.getByRole('link', { name: 'Ask about the total time' })).toHaveCount(1);
+});
+
+test('time filters count the longer value for a marshal shift with an unconfirmed estimate', async ({ page, backend }) => {
+  // Scheduled for four hours with a shorter estimate that nobody has confirmed.
+  const shortEstimate = { ...matchingMarshal, id: 'short-estimate', name: 'Course marshal - spare', estimate_duration_hours: 2.5 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [...sundayMarshals, matchingMarshal, registrationSetup, shortEstimate]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/#/volunteer');
+  const cards = page.locator('.role-card');
+  const heading = (name) => cards.getByRole('heading', { name });
+  await expect(cards).toHaveCount(6);
+  await page.getByRole('button', { name: 'Help me choose a shift' }).click();
+
+  const available = page.getByRole('combobox', { name: 'Time available' });
+  await available.selectOption('2-3');
+  await expect(cards).toHaveCount(1);
+  await expect(heading('Registration setup')).toBeVisible();
+  await available.selectOption('all');
+
+  const confirmed = page.getByRole('checkbox', { name: 'Confirmed details only' });
+  await confirmed.check();
+  await expect(cards).toHaveCount(2);
+  await expect(heading('Course marshal - relief')).toBeVisible();
+  await expect(heading('Registration setup')).toBeVisible();
+  await confirmed.uncheck();
+
+  await page.getByLabel('Interest', { exact: true }).fill('Sunday 4 hours marshal');
+  await expect(cards).toHaveCount(4);
+  await expect(heading('Course marshal - early morning')).toBeVisible();
+  await expect(heading('Course marshal - midday')).toBeVisible();
+  await expect(heading('Course marshal - late afternoon')).toHaveCount(0);
 });

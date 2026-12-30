@@ -1,4 +1,6 @@
 import { calculateDuration, formatTimeRange, formatEstimateDuration } from './utils/timeDisplay';
+import { courseMarshalPlace } from './courseMarshalPlace.js';
+import { isOmniumShift } from './events';
 
 export function publicTitle(role) {
   if (role.public_title?.trim()) return role.public_title.trim();
@@ -43,14 +45,47 @@ export function remoteTimeEstimate(role) {
     : 'Time estimate pending';
 }
 
+// A Streets Criterium marshal shift whose stored estimate disagrees with its published hours.
+// Neither value explains the other, so the organizer has to confirm the total. A shift with a known
+// extra commitment already asks for that confirmation.
+export function estimateConflict(role) {
+  if (!isOmniumShift(role) || courseMarshalPlace(role)?.id !== 'bsc' || extraCommitment(role)) return false;
+  const scheduled = calculateDuration(role.start_time, role.end_time);
+  const estimate = Number(role.estimate_duration_hours);
+  return scheduled > 0 && estimate > 0 && Math.round(scheduled * 60) !== Math.round(estimate * 60);
+}
+
+/** What the organizer still has to confirm about a shift's length, or null when nothing is open. */
+export function openTimeQuestion(role) {
+  if (estimateConflict(role)) {
+    const estimate = formatEstimateDuration(Number(role.estimate_duration_hours));
+    return {
+      label: `Estimate of ${estimate} is unconfirmed`,
+      note: 'The organizer still needs to confirm the total time commitment.',
+      ask: 'Ask about the total time',
+      subject: `Total time for ${publicTitle(role)} ${role.event_date || ''} (scheduled ${formatTimeRange(role)}, listed estimate ${estimate})`,
+    };
+  }
+  if (flexibleRemote(role) && !(role.estimate_duration_hours > 0) && !extraCommitment(role)) {
+    return {
+      label: remoteTimeEstimate(role),
+      note: 'The schedule is flexible. The organizer still needs to confirm how long the work takes.',
+      ask: 'Ask how long this shift takes',
+      subject: `Time estimate for ${publicTitle(role)}`,
+    };
+  }
+  return null;
+}
+
 export function shiftHours(role) {
   if (conflictingArrival(role))
     return 'Saturday hours pending';
+  if (estimateConflict(role)) return `Scheduled ${formatTimeRange(role)}`;
   return role.start_time && role.end_time ? formatTimeRange(role) : 'Hours pending';
 }
 
 export function scheduleSummary(role) {
-  const extra = extraCommitment(role);
+  const extra = extraCommitment(role) || (estimateConflict(role) && 'Total time unconfirmed');
   return extra ? shiftHours(role) + ' · ' + extra : shiftHours(role);
 }
 

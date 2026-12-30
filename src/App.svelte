@@ -13,6 +13,7 @@
   import Login from './routes/auth/Login.svelte';
   import { wrap } from 'svelte-spa-router/wrap';
   import { takePendingHandoff } from './lib/handoffs';
+  import { takeSignInIntentRoute } from './lib/signInIntent';
   import { pageTitle } from './lib/pageTitles';
   import { get } from 'svelte/store';
   import { resolveSiteEvent, siteEvent } from './lib/siteEvent';
@@ -165,6 +166,7 @@
             // A hand-off link opened before sign-in takes priority over the default landing page.
             const pendingHandoff = takePendingHandoff();
             const handoffRoute = pendingHandoff ? `/handoff/${pendingHandoff}` : null;
+            const intentRoute = takeSignInIntentRoute();
             if (signupRoute) {
               // The signup form asks for an emergency contact when the profile has none.
               await replace(signupRoute);
@@ -175,6 +177,12 @@
               await replace(handoffRoute);
             } else if (postLogin === 'waiver') {
               await replace('/volunteer/waiver');
+            } else if (intentRoute && needsOnboarding) {
+              // My shifts needs an emergency contact first, so come back to it afterwards.
+              sessionStorage.setItem('postOnboardingRoute', intentRoute);
+              await replace('/onboarding');
+            } else if (intentRoute) {
+              await replace(intentRoute);
             } else if (staffHome) {
               // Staff sign in to work; they add an emergency contact if they take a shift themselves.
               await replace(staffHome);

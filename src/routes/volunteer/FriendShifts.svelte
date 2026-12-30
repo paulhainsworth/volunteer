@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import ShiftVolunteerNames from '../../lib/components/ShiftVolunteerNames.svelte';
   import { fetchPublicShiftNames } from '../../lib/shiftNameSharing';
+  import { auth } from '../../lib/stores/auth';
   import { roles } from '../../lib/stores/roles';
   import { formatRoleScheduleDate } from '../../lib/utils/timeDisplay';
   import { withSupabaseReadTimeout } from '../../lib/utils/withTimeout';
@@ -27,6 +28,8 @@
     }
   }
 
+  // My shifts waits for a session that is still loading, so only a known guest goes to sign-in.
+  $: shareLink = $auth.user || $auth.loading ? '#/my-signups' : '#/auth/login?intent=share-shift-name';
   $: query = search.trim().toLowerCase();
   $: matches = shifts.filter((shift) => shift.names.some((name) => name.toLowerCase().includes(query)));
 
@@ -37,7 +40,7 @@
   <a class="back" href="#/volunteer">Browse all volunteer shifts</a>
   <h1>Find a friend’s shift</h1>
   <p class="intro">Search the names volunteers chose to share, then join them on the same shift.</p>
-  <p class="share-link">Already signed up? <a href="#/my-signups">Share your name in My shifts</a>.</p>
+  <p class="share-link">Already signed up? <a href={shareLink}>Share your name in My shifts</a>.</p>
 
   {#if loading}
     <p role="status">Loading shared shifts…</p>

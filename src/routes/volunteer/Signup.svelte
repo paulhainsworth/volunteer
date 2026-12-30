@@ -1,5 +1,6 @@
 <script>
   import ShiftQuestions from '../../lib/components/ShiftQuestions.svelte';
+  import TimeQuestion from '../../lib/components/TimeQuestion.svelte';
   import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
   import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
   import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
@@ -23,7 +24,7 @@
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { publicTitle, flexibleRemote, remoteTimeEstimate, firstTimeJob, conflictingArrival, shiftHours, extraCommitment } from '../../lib/shiftReadiness';
+  import { publicTitle, flexibleRemote, remoteTimeEstimate, firstTimeJob, conflictingArrival, shiftHours, extraCommitment, estimateConflict, openTimeQuestion } from '../../lib/shiftReadiness';
   import { formatEstimateDuration, formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
@@ -324,7 +325,7 @@
     try {
       const { data, error: listError } = await supabasePublic
         .from('volunteer_roles')
-        .select('id, name, public_title, requirements, location, description, estimate_duration_hours, first_time_friendly, leader_id, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name, leader_id)')
+        .select('id, event_id, name, public_title, requirements, location, description, estimate_duration_hours, first_time_friendly, leader_id, event_date, completion_month, start_time, end_time, positions_total, domain:volunteer_leader_domains!domain_id(name, leader_id)')
         .eq('event_id', get(siteEvent).id)
         .order('event_date', { ascending: true, nullsFirst: false })
         .order('start_time', { ascending: true, nullsFirst: false });
@@ -554,9 +555,11 @@
     <OpenShiftList groups={otherShiftGroups} loaded={otherShiftsLoaded} title="Shifts that still need people" />
   {:else if role}
     {@const extra = $siteEvent.isOmnium && extraCommitment(role)}
-    {@const duration = extra ? null : role.estimate_duration_hours > 0 ? role.estimate_duration_hours : calculateDuration(role.start_time, role.end_time)}
+    {@const timeQuestion = $siteEvent.isOmnium ? openTimeQuestion(role) : null}
+    {@const estimated = role.estimate_duration_hours > 0 && !($siteEvent.isOmnium && estimateConflict(role))}
+    {@const duration = extra ? null : estimated ? role.estimate_duration_hours : calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
-    {@const timeDisplay = flexibleRemote(role) ? `Flexible · ${remoteTimeEstimate(role)}` : ($siteEvent.isOmnium ? shiftHours(role) : formatTimeRange(role)) + (duration != null ? ` (${role.estimate_duration_hours > 0 ? 'Est. ' : ''}${formatEstimateDuration(duration)})` : '')}
+    {@const timeDisplay = flexibleRemote(role) ? 'Flexible' : ($siteEvent.isOmnium ? shiftHours(role) : formatTimeRange(role)) + (duration != null ? ` (${estimated ? 'Est. ' : ''}${formatEstimateDuration(duration)})` : '')}
     {@const guide = jobGuide(role)}
 
     <div class="signup-container">
@@ -591,6 +594,12 @@
         <dl class="summary-details">
           <div class="detail"><dt>Date</dt><dd>{formatRoleScheduleDate(role, 'long')}</dd></div>
           <div class="detail"><dt>Time</dt><dd>{timeDisplay}</dd></div>
+          {#if timeQuestion || flexibleRemote(role)}
+            <div class="detail">
+              <dt>Time needed</dt>
+              <dd>{timeQuestion?.label ?? remoteTimeEstimate(role)}<TimeQuestion question={timeQuestion} /></dd>
+            </div>
+          {/if}
           {#if role.location}
             <div class="detail"><dt>Where</dt><dd>{role.location}</dd></div>
           {/if}
@@ -615,9 +624,6 @@
         <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
         {#if $siteEvent.isOmnium}<ShiftQuestions {role} {leaderName} />{/if}
-        {#if $siteEvent.isOmnium && flexibleRemote(role) && !(role.estimate_duration_hours > 0)}
-          <p><a href={'mailto:berkeleyomnium@gmail.com?subject=' + encodeURIComponent('Time estimate for ' + publicTitle(role))}>Ask how long this shift takes</a></p>
-        {/if}
         {#if role.requirements}<p>Requirements · {role.requirements}</p>{/if}
         {#if role.description}
           <section class="description" aria-labelledby="shift-about-title">
