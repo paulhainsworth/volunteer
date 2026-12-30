@@ -250,7 +250,7 @@ test('the BHRR registration photo loads on the job page and the correct shift', 
 });
 
 test('the club reimburses gas for the sag and the full-race follow car', async ({ page, backend }) => {
-  const sag = { ...role, id: '00000000-0000-4000-8000-000000000091', name: 'Sag vehicle' };
+  const sag = { ...role, id: '00000000-0000-4000-8000-000000000091', name: 'Sag vehicle', domain: { id: 'drivers', name: 'Follow car' } };
   const fullRace = { ...role, id: '00000000-0000-4000-8000-000000000092', name: 'Follow car - full race' };
   const leadout = { ...role, id: '00000000-0000-4000-8000-000000000093', name: 'Follow car - leadout' };
   const signage = { ...role, id: '00000000-0000-4000-8000-000000000094', name: 'Signage for follow cars' };
@@ -267,6 +267,7 @@ test('the club reimburses gas for the sag and the full-race follow car', async (
   await expect(page.getByText(sentence)).toHaveCount(0);
 
   await page.goto('/#/volunteer');
+  await expect(page.locator('.role-card.compact').filter({ hasText: sag.name }).locator('.job-guide')).not.toHaveAttribute('href', '#/roles/follow-car');
   for (const name of [sag.name, fullRace.name]) {
     await expect(page.locator('.role-card.compact').filter({ hasText: name }).getByText(sentence)).toBeVisible();
   }

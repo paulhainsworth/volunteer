@@ -1,4 +1,5 @@
 <script>
+  import ShiftQuestions from '../../lib/components/ShiftQuestions.svelte';
   import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
   import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
   import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
@@ -22,7 +23,7 @@
   import { reimbursesVehicleGas, vehicleGasNote } from '../../lib/vehicleGas';
   import { auth } from '../../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { publicTitle } from '../../lib/shiftReadiness';
+  import { publicTitle, flexibleRemote, shiftHours } from '../../lib/shiftReadiness';
   import { formatEstimateDuration, formatTimeRange, calculateDuration, formatRoleScheduleDate, getRoleScheduleSortTime, hasShiftEnded } from '../../lib/utils/timeDisplay';
   import { createVolunteerAccount, sendGuestWelcomeEmail, sendVolunteerNotification } from '../../lib/volunteerSignup';
   import { affiliations } from '../../lib/stores/affiliations';
@@ -524,7 +525,7 @@
     <div class="success-card" role="status">
       <h2>Check your email to finish signing up</h2>
       <SignupSteps current={2} />
-      <p>{publicTitle(role)} · {formatRoleScheduleDate(role, 'long')} {formatTimeRange(role)}</p>
+      <p>{publicTitle(role)} · {formatRoleScheduleDate(role, 'long')} {$siteEvent.isOmnium ? shiftHours(role) : formatTimeRange(role)}</p>
       <p>Follow the link to return to this shift and complete the waiver. If you are under 18, ask your parent or guardian to sign then. A spot has not been reserved.</p>
       <SignupRecovery email={guestForm.email} roleId={role.id} edit={() => { awaitingVerification = false; guestError = ''; }} />
     </div>
@@ -539,7 +540,7 @@
   {:else if role}
     {@const duration = role.estimate_duration_hours > 0 ? role.estimate_duration_hours : calculateDuration(role.start_time, role.end_time)}
     {@const isFull = role.positions_filled >= role.positions_total}
-    {@const timeDisplay = formatTimeRange(role) + (duration != null ? ` (${role.estimate_duration_hours > 0 ? 'Est. ' : ''}${formatEstimateDuration(duration)})` : '')}
+    {@const timeDisplay = ($siteEvent.isOmnium ? shiftHours(role) : formatTimeRange(role)) + (duration != null ? ` (${role.estimate_duration_hours > 0 ? 'Est. ' : ''}${formatEstimateDuration(duration)})` : '')}
     {@const guide = jobGuide(role)}
 
     <div class="signup-container">
@@ -593,6 +594,7 @@
 
         <ShiftVolunteerNames names={shownNames} confirmedCount={role.positions_filled} showEmpty />
 
+        {#if $siteEvent.isOmnium}<ShiftQuestions {role} {leaderName} />{/if}
         {#if role.requirements}<p>Requirements · {role.requirements}</p>{/if}
         {#if role.description}
           <section class="description" aria-labelledby="shift-about-title">
@@ -613,7 +615,7 @@
       {:else if !isAuthenticated}
         <div class="guest-signup">
           <h3 class="guest-signup-title">Sign up<span class="shift-repeat"> for {publicTitle(role)}</span></h3>
-          <SignupSteps />
+          <SignupSteps remote={flexibleRemote(role)} />
           <p>No password needed.</p>
           <ReturningVolunteerLink {roleId} hasEdits={Object.values(guestForm).some(Boolean)} submitting={guestSubmitting} />
 
@@ -667,6 +669,9 @@
           </div>
           <div class="form-group">
             <label for="guest-affiliation">Team / Club Affiliation *</label>
+            {#if $affiliations.some(option => option.name === 'N/A')}
+              <small>No club membership needed. Choose “I’m volunteering independently” if you don’t belong to a team.</small>
+            {/if}
             <select id="guest-affiliation" bind:value={guestForm.team_club_affiliation_id} disabled={guestSubmitting} required aria-invalid={guestInvalidField === 'guest-affiliation'} aria-describedby={guestInvalidField === 'guest-affiliation' ? 'guest-affiliation-error' : null}>
               <SignupAffiliations />
             </select>

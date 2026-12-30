@@ -1290,3 +1290,58 @@ test('flexible remote helpers match any start period without admitting incomplet
   await page.getByRole('combobox', { name: 'Time available', exact: true }).selectOption('1-or-less');
   await expect(page.locator('.starter button')).toHaveCount(0);
 });
+
+test('interest, time and search results share one count and prioritize photo titles', async ({ page, backend }) => {
+  const job = { ...role, requirements: 'Check in', leader_id: 'staff', location: 'Park', positions_total: 1 };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    { ...job, name: 'Podium photographer' },
+    { ...job, id: 'support', name: 'Awards', description: 'Help with photos', start_time: '15:00', end_time: '16:00' },
+    { ...job, id: 'map', name: 'Course map', location: 'Remote', start_time: '00:00', end_time: '00:00', positions_total: 2 },
+    { ...job, id: 'delivery', name: 'Delivery', start_time: null, end_time: null, location: null }
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'solo', name: 'N/A' }]);
+  await page.goto('/');
+  await page.getByText('Help me choose a shift').click();
+  const interest = page.getByLabel('Interest', { exact: true });
+  await interest.fill('photography');
+  await expect(page.locator('.starter button').first()).toContainText('Podium photographer');
+  await expect(page.locator('.role-card')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Start time', exact: true }).selectOption('afternoon');
+  await expect(page.locator('.role-card')).toHaveCount(1);
+  await expect(page.locator('.role-card')).toContainText('Awards');
+  await interest.fill('remote');
+  await expect(page.locator('.opportunities-summary')).toContainText('2 remote openings');
+  await expect(page.locator('.role-card')).toHaveCount(1);
+  await page.locator('.starter button').click();
+  await expect(page.getByText(/Even for remote work/)).toBeVisible();
+  await expect(page.getByText(/No club membership needed/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.role-card')).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'Ask the organizer' })).toHaveAttribute('href', /Delivery.*meeting%20point.*hours/);
+  await page.getByLabel('Search shifts').fill('photography');
+  await expect(page.locator('.role-card').first()).toContainText('Podium photographer');
+});
+
+for (const width of [320, 390]) {
+  test(`marshal duties and short option precede signup at ${width}px`, async ({ page, backend }) => {
+    backend.reply('GET', '/rest/v1/volunteer_roles', [
+      { ...role, name: 'BHRR Course Marshal', leader_id: 'lead', location: 'Orinda BART', first_time_friendly: true,
+        requirements: 'Signal drivers and report incidents on WhatsApp.', start_time: '07:00', end_time: '14:00' }
+    ]);
+    backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+    backend.reply('GET', '/rest/v1/team_club_affiliations', []);
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Find a volunteer shift' }).click();
+    const short = page.getByRole('button', { name: 'Shifts of 1 hour or less' });
+    await expect(short).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.starter p:has-text("WhatsApp") ~ button')).toBeVisible();
+    await page.locator('.starter button').click();
+    await expect(page.locator('.pii-modal')).toContainText('WhatsApp');
+    await page.keyboard.press('Escape');
+    await short.click();
+    await expect(page.locator('.role-card')).toHaveCount(0);
+  });
+}

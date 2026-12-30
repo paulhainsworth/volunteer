@@ -2,6 +2,42 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Conversion findings · December 29, 2026 · c3645c8
+
+**December 30 follow-up.** The two driver corrections are live. The application and inquiry handler changes below are local.
+
+- 1 and 2. The first recommendation shows requirements before signup. The dialog repeats them. Short shifts have a shortcut above the recommendations. The organizer can answer questions about beginner posts and briefing times. Neither detail has been confirmed.
+- 3 and 4. The finder filters the count and cards by interest and start time. Photo terms match across both inputs. Job titles take priority when ranking suggestions. Only Search shifts also searches public volunteer names.
+- 5. The organizer confirmed that the full-race follow car stays with the field and SAG picks up stranded riders. A comparison of 95 production records found changes only to the two listings’ duties, requirements and update times. A phone browser showed the corrected requirements on both live cards. Both remain restricted, with four follow car spots and three SAG spots. The organizer has no schedule yet for 19 open shifts covering 31 places. The app lists the missing details and links to the organizer. Those shifts remain outside beginner recommendations.
+- 6 through 9. Both guest forms explain emergency contacts for remote work and show the independent option when available. The club page explains setup, reminder activation and staff access. We checked the access summary against the production contact and emergency lookup rules. The form and handler now share estimate validation.
+
+Local verification covered 467 browser and database checks, including five successful reruns, and 115 backend tests. The rebuilt release passed all 348 checks. The tests used simulated delivery. No live inquiry or volunteer signup was submitted.
+
+### Original observations
+
+Keep the road marshal shift first and show the duties before the signup button. The shift finder also gives different answers depending on which search box someone uses.
+
+I checked the [homepage](https://volunteer.berkeleyomnium.com/) and [club setup page](https://volunteer.berkeleyomnium.com/for-clubs) in Chromium at 320, 390 and 1440 pixels, plus shared signup links at 390 and 1440. I checked form validity without sending a request or registering. These are observed obstacles and proposed changes. No funnel or abandonment data establish their effect on conversion.
+
+### High priority for volunteers
+
+1. Explain the road marshal assignment above Sign up. The first recommendation welcomes beginners, then puts the button before the traffic instructions. The signup dialog omits those duties. Use “Road race course marshal · Saturday, 7 AM to 2 PM · Orinda BART. Signal drivers to slow or stop and report incidents on WhatsApp. Lunch provided.” Repeat the duty summary in the dialog. Ask the lead which posts beginners may staff, who briefs them and when. If only some posts qualify, separate them before recommending the whole shift to beginners.
+2. Make shorter options visible. After the homepage jump at 390 × 844, the signup button was visible but the one-hour filter started at 873 pixels. The marshal description and requirements repeat the same instructions. Keep one concise summary and move “1 hr or less” next to the main action. Put the packing list in Details.
+3. Make the finder and results agree. Entering “remote” under Interest returned two suggestions above 280 total openings and an onsite road race job. Search shifts returned two openings. Apply interest and start time to the main list and count as well. Show “2 remote openings” with a clear filter reset. Keep volunteer-name search separate.
+4. Recover obvious search misses. “Photography” returned zero matches in both controls. “Photo” found the podium photographer. Treat photo, photography and photographer as equivalent, rank the job title above incidental mentions, and offer “Try photo” before suggesting a different time.
+5. Resolve unclear assignments. Of 83 shifts with openings, 19 covering 31 spots lacked hours, a location or a leader. Some shifts lacked more than one detail. Ask team leads to supply those details or explicitly confirm flexible work. Separately, the four full-race follow car spots describe rider pickup and the three SAG spots describe staying with the field. Both tell visitors to confirm the job before signup. Have the driving lead reconcile the duties and publish one clear assignment per title. Until then, route questions to that lead before signup.
+
+### Signup and organizer trust
+
+6. Explain the remote signup requirements early. The course map helper still requires an emergency contact name, phone and affiliation before the email link. Put “No club membership needed. Choose ‘I’m volunteering independently’” beside the selector. Check whether remote tasks need emergency details. If required, explain why and who can see them before the form. Keep the waiver and required safety checks intact.
+7. Clarify who can see contact details. The club page promises crew leaders see nobody else’s volunteers. A later paragraph and the [privacy notice](https://volunteer.berkeleyomnium.com/privacy) describe broader contact lookup. Distinguish visiting club leaders from hub staff. Publish a short table showing who can view a roster, look up a phone number or access an emergency contact. Verify each permission against the live access rules before making a promise.
+8. Explain the setup handoff before the form. Visitors see a club-controlled address requirement up front, but the owner invitation and publishing sequence come much later. Add “Berkeley Bicycle Club reviews your request and replies by email. If accepted, you’ll get a private draft. Connect your club’s web address before publishing.” Include a response window only when the team can meet it. Explain whether scheduled reminders are enabled for a new event.
+9. Accept common staffing estimates. The optional estimate accepted “20-40” and rejected “20–40”, “20 - 40” and “1,000” on phone and desktop. Normalize spaces, dash variants and valid thousands separators before validating in the browser and on the server. Preserve reversed-range checks. Show “Enter a number or range, or leave blank” beside the field.
+
+[VolunteerLocal](https://www.volunteerlocal.com/features/no-password-required) illustrates a low-effort sign-in and scheduling flow. [RunSignup](https://help.runsignup.com/support/solutions/articles/17000070572-volunteer-questions) documents configurable volunteer questions. Neither source reports comparable conversion rates.
+
+Verify changes by repeating the searches, opening the signup dialog from each recommendation and checking the narrowest viewport. Compare confirmed assignments per signup start and accepted inquiries per form start, keeping aggregate operational counts separate from consented visitor analytics. Track marshal coverage alongside overall completions.
+
 ## Production conversion review · December 29, 2026
 
 Release `95c4981` addressed all 12 recommendations from the six findings below. The [production checks](docs/operations.md#shift-guidance-and-outcomes) passed on December 29. No live shift had beginner approval during verification. The review measured page behavior. It did not establish abandonment rates or conversion lift.

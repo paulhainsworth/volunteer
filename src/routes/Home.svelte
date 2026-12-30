@@ -3,7 +3,7 @@
   import { trackPublicAction } from '../lib/analytics';
   import { auth } from '../lib/stores/auth';
   import { push } from 'svelte-spa-router';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import VolunteerImpact from '../lib/components/VolunteerImpact.svelte';
   import BrowseRoles from './volunteer/BrowseRoles.svelte';
   import { formatWebsiteMessage, loadPublishedWebsiteMessages } from '../lib/websiteMessages';
@@ -22,10 +22,16 @@
   $: dates = raceDatesByYear[websiteMessages?.event_year];
   const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
+  let jumpRequested = false;
   function findShifts() {
     trackPublicAction('find_shifts');
+    jumpRequested = true;
+    if (showShifts) focusShifts();
+  }
+
+  function focusShifts() {
     const heading = document.getElementById('homepage-volunteer-shifts');
-    if (!heading) return push('/volunteer');
+    if (!heading) return;
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'start' });
   }
@@ -51,6 +57,9 @@
       }
 
       showShifts = true;
+      await tick();
+      if (cancelled) return;
+      if (jumpRequested) focusShifts();
       void loadPublishedWebsiteMessages().then((messages) => {
         if (!cancelled) websiteMessages = messages;
       });

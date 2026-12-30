@@ -1,4 +1,5 @@
 <script>
+  import ShiftQuestions from './ShiftQuestions.svelte';
   import { firstTimeJob, publicTitle } from '../shiftReadiness';
   import Icon from './Icon.svelte';
   import MeetingPointText from './MeetingPointText.svelte';
@@ -50,6 +51,7 @@
   </div>
 
   {#if firstTimeJob(role)}<span class="first-time">First-time volunteers welcome</span>{/if}
+  <ShiftQuestions {role} {leaderName} />
   {#if role.requirements}<p>Requirements · {role.requirements}</p>{/if}
   <div class="role-details-compact">
     {#if raceLabel}

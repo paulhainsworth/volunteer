@@ -130,13 +130,18 @@ analyticsTest('honors Global Privacy Control and excludes development hosts', as
   expect(await analytics.queue()).toEqual([]);
 });
 
-analyticsTest('keeps the tag off on the home page of a signed-in volunteer', async ({ page, analytics }) => {
+analyticsTest('keeps the tag off on the home page of a signed-in volunteer', async ({ page, analytics, backend }) => {
+  // A returning volunteer lands on the shift list before the analytics assertions.
+  backend.reply('POST', '/rest/v1/rpc/volunteer_waiver_is_current', true);
+  backend.reply('GET', '/rest/v1/signups', []);
+  backend.reply('POST', '/rest/v1/rpc/get_my_team_volunteer_count', []);
   await page.addInitScript(({ key, session }) => {
     localStorage.setItem(key, 'granted');
     localStorage.setItem('sb-volunteer-test-auth-token', JSON.stringify(session));
   }, { key: preference, session: fixtureSession() });
   await page.goto(origin);
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Volunteer shifts', exact: true })).toBeVisible();
   expect(await analytics.queue()).toEqual([]);
   expect(analytics.scriptRequests).toEqual([]);
 });

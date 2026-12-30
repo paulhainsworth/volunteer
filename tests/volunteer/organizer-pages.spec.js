@@ -63,7 +63,14 @@ test('organizer can check sample gaps and retry a failed setup request', async (
   await page.getByLabel('Email address').fill('test@example.invalid');
   await page.getByLabel('Club or event name').fill('Sample Race');
   await page.getByLabel('Event date').fill('2027-04-17');
-  await page.getByLabel('Estimated volunteer spots').fill('30');
+  await expect(page.getByRole('table').filter({ hasText: 'Berkeley hub staff' })).toContainText('Your crew leader');
+  await expect(page.locator('form').filter({ hasText: 'private draft' })).toBeVisible();
+  const estimate = page.getByLabel('Estimated volunteer spots');
+  await estimate.fill('40 – 20');
+  await page.getByText('Send setup request').click();
+  await expect(estimate).toBeFocused();
+  expect(submissions).toHaveLength(0);
+  await estimate.fill('1,000 – 2,000');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   const send = page.getByText('Send setup request');
   await send.click();
@@ -71,6 +78,7 @@ test('organizer can check sample gaps and retry a failed setup request', async (
   await send.click();
   await expect(page.getByText(/request is on its way/)).toBeVisible();
   expect(submissions).toHaveLength(2);
+  expect(submissions[0].spots).toBe('1000-2000');
   expect(submissions[0].requestId).toBeTruthy();
   expect(submissions[1]).toEqual(submissions[0]);
 });

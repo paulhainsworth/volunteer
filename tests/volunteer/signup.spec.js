@@ -601,3 +601,14 @@ test('resend keeps the shift and changing email preserves signup details', async
   await expect(page.getByLabel('First Name')).toHaveValue('Test');
   expect(backend.calls('POST', '/auth/v1/signup')).toBe(1);
 });
+
+test('remote signup explains emergency access and independent affiliation before submission', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', { ...role, location: 'Remote', leader_id: 'staff',
+    start_time: '00:00', end_time: '00:00' });
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  backend.reply('GET', '/rest/v1/team_club_affiliations', [{ id: 'solo', name: 'N/A' }]);
+  await page.goto(`/#/signup/${role.id}`);
+  await expect(page.getByText(/Even for remote work/)).toBeVisible();
+  await expect(page.getByText(/No club membership needed/)).toBeVisible();
+  await expect(page.locator('#guest-affiliation')).toHaveAttribute('required', '');
+});

@@ -1,4 +1,4 @@
-import { calculateDuration } from './utils/timeDisplay';
+import { calculateDuration, formatTimeRange } from './utils/timeDisplay';
 
 export function publicTitle(role) {
   return role.public_title?.trim() || role.name?.replace(/\bBeneficiaries Photo Opp Photorapher\b/i, 'Photograph the beneficiaries');
@@ -8,6 +8,10 @@ export function publicTitle(role) {
 export function flexibleRemote(role) {
   return role.location?.trim().toLowerCase() === 'remote'
     && [role.start_time, role.end_time].every(time => /^00:00(:00)?$/.test(time));
+}
+
+export function shiftHours(role) {
+  return role.start_time && role.end_time ? formatTimeRange(role) : 'Hours pending';
 }
 
 export function missingDetails(role) {

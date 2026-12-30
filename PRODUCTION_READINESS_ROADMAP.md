@@ -1,6 +1,10 @@
 # Volunteer production readiness roadmap
 
-Updated December 29, 2026. This is the delivery sequence for the volunteer hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
+Updated December 30, 2026. This is the delivery sequence for the volunteer hub. The club and event staffed today are the Berkeley Bicycle Club and the Berkeley Omnium. The [codebase map](CODEBASE_MAP.md) describes the architecture, the [audit](AUDIT.md) records the evidence, and the [test plan](TEST_PLAN.md) tracks verification. Use [PRODUCTION_PRIORITIES.md](PRODUCTION_PRIORITIES.md) for the original organizer workflow requirements.
+
+## Shift selection and setup · December 30, 2026
+
+The driver listings are correct on production. The [conversion follow-up](AUDIT.md#conversion-findings--december-29-2026--c3645c8) still needs a release of the inquiry handler and frontend. Team leads need to confirm missing details for 19 open shifts, plus the marshal briefing and any limits on beginner posts.
 
 ## Volunteer and organizer pages · December 29, 2026
 

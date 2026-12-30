@@ -70,7 +70,8 @@ const match = (text) => rules.find(([pattern]) => pattern.test(text ?? ''));
 /** The hub job page for a shift, or the external job directory when no published job matches. */
 export function jobGuide(role) {
   // The shift name is more specific than its team ("Equipment return" on a takedown team).
-  const rule = match(role?.name) ?? match(role?.domain?.name);
+  // SAG shares a team with follow cars, but has separate pickup duties and no dedicated guide.
+  const rule = match(role?.name) ?? (/\bsag\b/i.test(role?.name) ? null : match(role?.domain?.name));
   if (!rule) return { url: DIRECTORY, job: null, page: null };
   const id = rule[1];
   return {

@@ -1,4 +1,5 @@
 <script>
+  import { staffingEstimate } from '../../../supabase/functions/_shared/staffingEstimate.ts';
   import { tick } from 'svelte';
   import StaffingMeter from './StaffingMeter.svelte';
   import { describeStaffing } from '../utils/staffing';
@@ -33,9 +34,10 @@
   async function submit(event) {
     if (busy) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
-    const [low, high] = values.spots.split('-').map(Number);
-    if (high < low) {
-      error = 'Enter the smaller number first, for example 20-40.';
+    values.spots = staffingEstimate(values.spots);
+    if (values.spots === null) {
+      error = 'Enter a number or range with the smaller number first, for example 20-40.';
+      event.currentTarget.elements.namedItem('spots').focus();
       return;
     }
     const snapshot = JSON.stringify(values);
@@ -94,14 +96,16 @@
   <p role="status">Your request is on its way to Berkeley Bicycle Club. We’ll review the event and reply by email.</p>
 {:else if opened}
   <form on:submit|preventDefault={submit}>
+    <p>Berkeley Bicycle Club reviews your request and replies by email. If accepted, you’ll get an invitation to edit a private draft. Connect your club’s web address before publishing.</p>
     <label>Your name<input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*" bind:this={nameField} /></label>
     <label>Email address<input type="email" pattern={'[^\\s@]+@[^\\s@]+\\.[^\\s@]+'} title="Enter an address like name@example.org" name="email" autocomplete="email" required maxlength="254" /></label>
     <label>Club or event name<input name="event" required maxlength="120" pattern=".*\S.*" /></label>
     <p>Still planning? Leave the date or estimate blank. A shift that needs four people counts as four spots.</p>
     <label>Event date (optional)<input type="date" name="date" /></label>
-    <label>Estimated volunteer spots (optional)<input type="text" name="spots" placeholder="30 or 20-40" maxlength="11" pattern={'[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?'} title="Enter a number or range, such as 20-40" /></label>
+    <label>Estimated volunteer spots (optional)<input type="text" name="spots" placeholder="30 or 20–40" maxlength="32" aria-describedby="estimate-help" /></label>
+    <small id="estimate-help">Enter a number or range up to 99,999, or leave blank.</small>
     <label class="honeypot" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off" /></label>
-    <p>We’ll email these details to Berkeley Bicycle Club to review your request. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
+    <p>We’ll email your details to Berkeley Bicycle Club. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
     {#if error}<p role="alert">{error}</p>{/if}
     <button class="btn btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send setup request'}</button>
     <a href="mailto:berkeleyomnium@gmail.com">Email us directly</a>

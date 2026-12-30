@@ -1,10 +1,14 @@
 <script>
   /** The step a new volunteer is on: 1 while filling in their details, 2 once the link is sent. */
+  export let remote = false;
   export let current = 1;
 
   const steps = ['Fill in your details', 'Open the link we email you', 'Sign the waiver to get your spot'];
 </script>
 
+{#if remote && current === 1}
+  <p>Even for remote work, your volunteer profile needs an emergency contact’s name and phone number. Event owners, your assigned leaders and Berkeley hub staff can use them to reach someone in an emergency.</p>
+{/if}
 <ol class="signup-steps" aria-label="Steps to sign up">
   {#each steps as step, index}
     {@const number = index + 1}

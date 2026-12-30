@@ -118,6 +118,8 @@ Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shi
 
 ## Organizer inquiries
 
+Release the [shared estimate parser](../supabase/functions/_shared/staffingEstimate.ts) with the handler before the frontend. In a local preview with stubbed delivery, try `20–40`, `20 - 40` and `1,000`. Check that the message contains `20-40` or `1000`. Reversed ranges must stay in the form without sending a request.
+
 On December 29, 2026, Vercel promoted local release snapshot `4f39c1c7e71315990a1f837fb9060336ac33c9a0` to `dpl_t93KutrYcKDNvRVQJph32WmUYTFN`. For frontend rollback, use `dpl_HbzpgTfSXmqTfyv4urKsmCmsmPAf`. We added one function, `request-event-setup`. Staging version 3 and production version 2 matched the release files after the temporary delivery check was removed. No migrations, policies, auth settings or scheduled jobs changed. For rollback, restore the previous frontend before retiring the new function.
 
 The offline run passed 450 browser and database checks and 113 Edge Function tests. In the production preview, 318 checks passed directly. The 13 failures used a development-only hostname override. Both affected files passed all 23 checks on the same bundle with synthetic club origins routed to the local preview. The [standard release tests](../tests/README.md) now use those synthetic origins directly. The live form showed success and Resend reported delivery to the club mail server. We intercepted the Google tag in the live browser check and verified the consented action queue without sending test analytics.
@@ -127,6 +129,8 @@ Deploy with `supabase functions deploy request-event-setup` before releasing the
 Use `deno test tests/edge/request-event-setup.test.ts` for isolated delivery checks. A successful response means Resend accepted the email. Check the provider for delivery before treating the request as received. The form reuses the same delivery key for unchanged retries. Email remains available if the function fails.
 
 ## Shift guidance and outcomes
+
+For the April 17, 2027 road race, full-race follow cars stay with the field. SAG drivers pick up stranded riders. Keep both jobs restricted. For shifts with pending hours, meeting points or leaders, enter confirmed details in the shift editor before reviewing beginner eligibility. Leave unknown hours blank. Only use the midnight pair for confirmed flexible remote work.
 
 On December 29, 2026, we deployed [release 95c4981](https://github.com/paulhainsworth/volunteer/commit/95c49811f051c7ac361f78bcd68df585a13f0872) to Vercel deployment `dpl_DVqUHfs9W2WuVpwnQowKqHYUfALY`. The previous frontend was `dpl_96EDQQSNJzv5ib4QmKwkX1mPVuuP`. Staging and production passed the migration, report access and inquiry validation checks. Production kept all 167 shifts and 255 signup records.
 

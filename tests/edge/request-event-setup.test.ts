@@ -45,3 +45,17 @@ Deno.test('planning estimates accept blanks or ordered ranges and count only acc
   await handle(request(), 'fake', async () => new Response(null, { status: 502 }), record)
   if (receipts.join() !== [sample.requestId, sample.requestId].join()) throw Error('receipt mismatch')
 })
+
+Deno.test('normalizes common estimate formats before emailing', async () => {
+  for (const [spots, expected] of [['20–40', '20-40'], ['20 - 40', '20-40'], ['1,000', '1000'], ['1,000 — 2,000', '1000-2000']]) {
+    const response = await handle(request({ spots }), 'fake', async (_url, options) => {
+      const message = JSON.parse(String(options?.body))
+      if (!message.text.includes('Estimated spots: ' + expected)) throw Error('estimate')
+      return Response.json({ id: 'accepted' })
+    })
+    if (response.status !== 200) throw Error('estimate rejected')
+  }
+  for (const spots of ['1,00', '20–10', '100,000', '10,000-1,000', '1 2']) {
+    if ((await handle(request({ spots }), 'fake', () => { throw Error('unexpected delivery') })).status !== 400) throw Error('invalid estimate')
+  }
+})

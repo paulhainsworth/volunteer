@@ -390,7 +390,7 @@ export const rolePages = {
     "driving": true,
     "firstTime": "Better with experience",
     "duties": [
-      "Everything a follow car driver does, for the full race.",
+      "Stay behind your assigned field for the full race. SAG drivers pick up stranded riders.",
       "Stay focused through a long drive with riders around the car."
     ]
   },

@@ -2,6 +2,10 @@
 
 **Status:** Approved. Tests cover P0 and P1 as listed below. P2 remains open. The P3 checks cover local preview startup and selected routes. Clean installs and hosted routing still need verification.
 
+## Shift selection and organizer setup
+
+Run `npm test` and `npm run test:release` with the local fixtures. At 320 and 390 pixels, tap the homepage shortcut immediately. The short option must be visible, and marshal instructions must precede signup and appear again in the dialog. Check photography aliases, remote counts, start time, reset and the email link for missing details. Both signup paths must explain remote emergency contacts. On the club page, verify access information, the private draft handoff and estimate normalization. Invalid ranges must never reach delivery. Use the fake mail provider.
+
 ## Scope and existing setup
 
 Reviewed [CODEBASE_MAP.md](CODEBASE_MAP.md), [AUDIT.md](AUDIT.md), local `AGENTS.md`, the router, and the test configuration. P0 covers volunteer-facing auth, role browsing, signup, waiver, and clinic registration. P1 adds regression coverage for audit findings involving authorization, data integrity, notifications, and migration safety. P2 covers pure logic. P3 covers the production build and local preview.

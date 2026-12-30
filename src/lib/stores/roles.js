@@ -12,6 +12,7 @@ function createRolesStore() {
       .from('volunteer_roles')
       .select(`
         *,
+        domain:volunteer_leader_domains!domain_id(leader_id),
         signups:signups!role_id(
           id,
           volunteer:profiles!volunteer_id(

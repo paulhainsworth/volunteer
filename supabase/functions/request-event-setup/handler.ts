@@ -1,3 +1,4 @@
+import { staffingEstimate } from '../_shared/staffingEstimate.ts'
 import { OMNIUM_SITE, SENDER_ADDRESS } from '../_shared/mail-brand.ts'
 
 const headers = {
@@ -20,13 +21,13 @@ export async function handle(req: Request, key: string | undefined, send = fetch
   if (Number(req.headers.get('content-length')) > 4096) return response(413)
   const body = await req.json().catch(() => null)
   if (!body || body.website !== '') return response(400)
-  const { name, event, email, date, spots, requestId } = body
-  const [low, high] = typeof spots === 'string' ? spots.split('-').map(Number) : []
+  const { name, event, email, date, requestId } = body
+  const spots = staffingEstimate(body.spots)
   if (!line(name, 80) || !line(event, 120) || !line(email, 254) ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       typeof date !== 'string' || (date !== '' && (!/^\d{4}-\d\d-\d\d$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) ||
-      typeof spots !== 'string' || (spots !== '' && (!/^[1-9]\d{0,4}(-[1-9]\d{0,4})?$/.test(spots) || high < low)) ||
+      spots === null ||
       typeof requestId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) return response(400)
   if (!key) return response(503)
   if (Date.now() - windowStart >= 60000) {
