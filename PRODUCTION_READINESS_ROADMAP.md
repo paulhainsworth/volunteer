@@ -4,7 +4,7 @@ Updated December 30, 2026. This is the delivery sequence for the volunteer hub. 
 
 ## Shift selection and setup · December 30, 2026
 
-Release `5d50323` includes all nine changes from the [production review](AUDIT.md#production-conversion-review--december-30-2026). The public checks passed at three screen widths. One test inquiry reached the club inbox through handler version 6. The [eight follow-up changes](AUDIT.md#remaining-conversion-gaps-on-release-5d50323) are local and await deployment. The club has yet to confirm formal acceptance criteria or a reply window. Confirm staging truck hours and multi-day commitments before advertising total times. Team leads need to confirm missing details for 19 open shifts, plus the marshal briefing and any limits on beginner posts.
+Release `5d50323` includes all nine changes from the [production review](AUDIT.md#production-conversion-review--december-30-2026). The public checks passed at three screen widths. One test inquiry reached the club inbox through handler version 6. The [eight follow-up changes](AUDIT.md#remaining-conversion-gaps-on-release-5d50323) went live in `94668de`. The seven changes from the [latest production review](AUDIT.md#production-conversion-review-for-94668de) await deployment. Verify the time limits, job matches, schedule navigation, setup draft and staffing labels after rollout. Formal acceptance criteria and a reply window still need club confirmation. Confirm staging truck hours and multi-day commitments before advertising total times. Team leads need to confirm missing details for 19 open shifts, plus the marshal briefing and any limits on beginner posts.
 
 ## Volunteer and organizer pages · December 29, 2026
 

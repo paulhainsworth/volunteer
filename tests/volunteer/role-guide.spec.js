@@ -276,7 +276,7 @@ test('the club reimburses gas for the sag and the full-race follow car', async (
   }
 
   await page.locator('.role-card.compact').filter({ hasText: sag.name }).getByRole('button', { name: 'Details', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: sag.name, exact: true }).getByText(sentence)).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'SAG vehicle · Pick up stranded riders', exact: true }).getByText(sentence)).toBeVisible();
 
   await page.goto(`/#/signup/${sag.id}`);
   await expect(page.getByRole('heading', { level: 2, name: sag.name })).toBeVisible();

@@ -1,7 +1,10 @@
 import { calculateDuration, formatTimeRange } from './utils/timeDisplay';
 
 export function publicTitle(role) {
-  return role.public_title?.trim() || role.name?.replace(/\bBeneficiaries Photo Opp Photorapher\b/i, 'Photograph the beneficiaries');
+  if (role.public_title?.trim()) return role.public_title.trim();
+  if (/^sag vehicle$/i.test(role.name)) return 'SAG vehicle · Pick up stranded riders';
+  if (/^follow car - full race$/i.test(role.name)) return 'Follow car - full race · Stay with the field';
+  return role.name?.replace(/\bBeneficiaries Photo Opp Photorapher\b/i, 'Photograph the beneficiaries');
 }
 
 // Require the explicit flexible-time pair so blank hours still need review.

@@ -5,7 +5,7 @@
 
 <script>
   import ShiftQuestions from '../../lib/components/ShiftQuestions.svelte';
-  import { shiftRank, matchesPeriod, searchIntent, searchSchedule, LOCATION_MATCH } from '../../lib/shiftSearch';
+  import { shiftRank, matchesPeriod, parseShiftQuery, limitLabel, LOCATION_MATCH, RELATED_MATCH } from '../../lib/shiftSearch';
   import EmergencyContactNotice from '../../lib/components/EmergencyContactNotice.svelte';
   import SignupAffiliations from '../../lib/components/SignupAffiliations.svelte';
   import SignupRecovery from '../../lib/components/SignupRecovery.svelte';
@@ -68,7 +68,25 @@
     bsc: 'BSC · Streets Criterium',
     other: 'Other days'
   };
-  let raceDayFilter = 'all'; // 'all', 'bhrr', 'bsc', 'pre-race', 'post-race'
+  const defaults = { day: 'all', period: 'all', duration: 'all', beginner: false };
+  let selected = { ...defaults };
+  $: parsed = parseShiftQuery(searchQuery);
+  $: raceDayFilter = parsed.filters.day ?? selected.day;
+  $: period = parsed.filters.period ?? selected.period;
+  $: filterDuration = parsed.filters.duration ?? selected.duration;
+  $: firstTime = parsed.filters.beginner ?? selected.beginner;
+
+  function selectFilter(key, value) {
+    if (parsed.without[key] !== undefined) searchQuery = parsed.without[key];
+    selected[key] = value;
+    matchView = 'jobs';
+  }
+  function searchFrom(includeNames) {
+    includeVolunteerNames = includeNames;
+    matchView = 'jobs';
+  }
+
+  let scheduleHeading;
   // The big race buttons set the same filter as the Event day menu, which also has pre- and post-race.
   const raceSwitchOptions = [
     { value: 'all', name: 'All shifts', day: 'Both races' },
@@ -78,22 +96,24 @@
   let raceSwitchAnchor;
 
   function chooseRace(value) {
-    raceDayFilter = value;
+    selectFilter('day', value);
     // The switch stays pinned while scrolling; bring the list back to its start after switching.
     if (raceSwitchAnchor && raceSwitchAnchor.getBoundingClientRect().top < 0) {
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       raceSwitchAnchor.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
     }
   }
-  let filterDuration = 'all'; // 'all', '1-or-less', '2-3', '4-5', '6-8', 'full-day'
   let showExtraFilters = false;
   // One-tap shortcuts for the most common choices. They set the same filters as the menus below.
   let finderOpen = false;
-  let period = 'all';
   let includeVolunteerNames = false;
-  let firstTime = false;
   let confirmedOnly = false;
   const starts = { morning: 'Before noon', afternoon: 'Noon to 5 PM', evening: '5 PM or later' };
+  const dayLabels = { bhrr: 'Saturday', bsc: 'Sunday', 'pre-race': 'Before race weekend', 'post-race': 'After race weekend' };
+  $: detected = Object.entries(parsed.filters).map(([key, value]) => ({
+    key,
+    label: key === 'duration' ? limitLabel(value) : key === 'day' ? dayLabels[value] : key === 'period' ? starts[value] : 'First time'
+  }));
   $: quickPicks = [
     { id: 'new', label: 'First time', pressed: firstTime },
     { id: 'open', label: 'Open spots', pressed: filterStatus === 'available' },
@@ -102,10 +122,10 @@
   ];
 
   function toggleQuickPick(id) {
-    if (id === 'new') firstTime = !firstTime;
+    if (id === 'new') selectFilter('beginner', !firstTime);
     if (id === 'open') filterStatus = filterStatus === 'available' ? 'all' : 'available';
     if (id === 'urgent') filterStatus = filterStatus === 'urgent' ? 'all' : 'urgent';
-    if (id === 'short') filterDuration = filterDuration === '1-or-less' ? 'all' : '1-or-less';
+    if (id === 'short') selectFilter('duration', filterDuration === '1-or-less' ? 'all' : '1-or-less');
   }
   // On phones the Event day menu sits behind Filters, so count the days the race switch can't show.
   $: activeExtraFilters = Number(filterDuration !== 'all') + Number(raceDayFilter === 'pre-race' || raceDayFilter === 'post-race');
@@ -188,14 +208,14 @@
 
   let listKey;
   let lastScroll = 0;
-  let showLocations = false;
+  let matchView = 'jobs';
   function rememberScroll() {
     if (history.state?.shiftList === listKey && !loading && !dialogOpen) lastScroll = window.scrollY;
   }
   onDestroy(() => {
     if (!listKey) return;
-    recentLists.set(listKey, { searchQuery, includeVolunteerNames, filterStatus, sortBy, raceDayFilter,
-      filterDuration, period, firstTime, confirmedOnly, finderOpen, showExtraFilters, showLocations,
+    recentLists.set(listKey, { searchQuery, includeVolunteerNames, filterStatus, sortBy, selected, matchView,
+      confirmedOnly, finderOpen, showExtraFilters,
       expandedRaceGroups, collapsedDomains, lastScroll });
     if (recentLists.size > 10) recentLists.delete(recentLists.keys().next().value);
   });
@@ -207,12 +227,17 @@
     recentLists.delete(listKey);
     // ?race=bhrr or ?race=bsc opens the list on one race, e.g. from a signup confirmation.
     const linkedRace = new URLSearchParams(window.location.hash.split('?')[1] || '').get('race');
-    if (raceSwitchOptions.some((option) => option.value === linkedRace)) raceDayFilter = linkedRace;
+    if (raceSwitchOptions.some((option) => option.value === linkedRace)) selected.day = linkedRace;
 
     if (saved) {
-      ({ searchQuery, includeVolunteerNames, filterStatus, sortBy, raceDayFilter, filterDuration,
-        period, firstTime, confirmedOnly, finderOpen, showExtraFilters, showLocations,
+      ({ searchQuery, includeVolunteerNames, filterStatus, sortBy, selected, matchView,
+        confirmedOnly, finderOpen, showExtraFilters,
         expandedRaceGroups, collapsedDomains } = saved);
+    }
+
+    if (!saved && !embedded && !/[?&](info|signup)=/.test(window.location.hash)) {
+      scheduleHeading?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     if (!$auth.user) {
@@ -377,9 +402,13 @@
   function roleMatchesDurationFilter(role, bucket) {
     if (bucket === 'all') return true;
     const hours = getRoleDurationHours(role);
-    if (hours == null) return false;
+    if (!(hours > 0)) return false;
+    if (bucket.startsWith('max-') || bucket === '1-or-less') {
+      const limit = bucket === '1-or-less' ? 60 : Number(bucket.slice(4));
+      const scheduled = calculateDuration(role.start_time, role.end_time);
+      return Math.round(Math.max(hours, scheduled || 0) * 60) <= limit;
+    }
     switch (bucket) {
-      case '1-or-less': return hours <= 1;
       case '2-3': return hours > 1 && hours <= 3;
       case '4-5': return hours > 3 && hours <= 5;
       case '6-8': return hours > 5 && hours <= 8;
@@ -495,16 +524,13 @@
   }
 
   function clearFilters() {
-    period = 'all';
+    selected = { ...defaults };
+    matchView = 'jobs';
     includeVolunteerNames = false;
-    firstTime = false;
     confirmedOnly = false;
     searchQuery = '';
-    showLocations = false;
     filterStatus = 'all';
     sortBy = 'date';
-    raceDayFilter = 'all';
-    filterDuration = 'all';
     showExtraFilters = false;
   }
 
@@ -513,27 +539,15 @@
   $: isProspectiveVolunteer = !$auth.user;
 
   $: upcomingRoles = $roles.filter((role) => !hasShiftEnded(role));
-  $: schedule = searchSchedule(searchQuery);
-  $: intent = searchIntent(searchQuery);
-  $: scheduleLabel = schedule && (schedule.day === 'bhrr' ? 'Saturday' : 'Sunday') + ' ' + schedule.period;
-  function applySchedule() {
-    raceDayFilter = schedule.day;
-    period = schedule.period;
-    searchQuery = '';
-    finderOpen = true;
-  }
   $: pending = new Set(upcomingRoles.filter(role =>
     pendingLogistics(role, assignedLeaderName(role, publicLeaders)).length));
   $: ranks = new Map(upcomingRoles.map(role => [role,
-    intent || schedule ? 0 : shiftRank(role, searchQuery, includeVolunteerNames ? publicNames.get(role.id) : [])]));
+    shiftRank(role, parsed.job, includeVolunteerNames ? publicNames.get(role.id) : [])]));
   $: byMatch = (a, b) => Number(pending.has(a)) - Number(pending.has(b)) || ranks.get(a) - ranks.get(b);
   $: candidates = upcomingRoles
     .filter(role => {
-      if (schedule && (eventDayForRole(role, derivedRaceDates) !== schedule.day || !matchesPeriod(role, schedule.period))) return false;
       if (confirmedOnly && pending.has(role)) return false;
-      if (['bhrr', 'bsc'].includes(intent) && eventDayForRole(role, derivedRaceDates) !== intent) return false;
-      if (intent === 'short' && !roleMatchesDurationFilter(role, '1-or-less')) return false;
-      if ((firstTime || intent === 'beginner') && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
+      if (firstTime && (!firstTimeJob(role) || getRemainingSpots(role) <= 0)) return false;
       if (ranks.get(role) < 0 || !matchesPeriod(role, period)) return false;
 
       if (raceDayFilter !== 'all' && eventDayForRole(role, derivedRaceDates) !== raceDayFilter) return false;
@@ -572,9 +586,11 @@
     });
 
   $: locationMatches = matches.filter(role => ranks.get(role) === LOCATION_MATCH);
-  $: jobs = matches.filter(role => ranks.get(role) !== LOCATION_MATCH);
-  $: locationsOnly = locationMatches.length > 0 && (!jobs.length || showLocations);
-  $: filteredRoles = locationsOnly ? locationMatches : jobs;
+  $: related = matches.filter(role => ranks.get(role) === RELATED_MATCH);
+  $: jobs = matches.filter(role => ranks.get(role) < LOCATION_MATCH);
+  $: locationsOnly = locationMatches.length > 0 && (matchView === 'locations' || (!jobs.length && !related.length));
+  $: relatedOnly = !locationsOnly && related.length > 0 && (matchView === 'related' || !jobs.length);
+  $: filteredRoles = locationsOnly ? locationMatches : relatedOnly ? related : jobs;
 
   function rankMatches(list, dates, compareMatch, beginner, onlyBeginners) {
     const weekend = role => ['bhrr', 'bsc'].includes(eventDayForRole(role, dates));
@@ -592,7 +608,7 @@
     ? filteredRoles.filter(role => getRemainingSpots(role) > 0 && role.event_date && role.location && role.description && !extraCommitment(role))
       .toSorted(compareMarshalNeed)[0]
     : null;
-  $: suggestions = locationsOnly ? [] : rankMatches(filteredRoles, derivedRaceDates, byMatch, firstTime || !finderOpen, firstTime);
+  $: suggestions = locationsOnly || relatedOnly ? [] : rankMatches(filteredRoles, derivedRaceDates, byMatch, firstTime || !finderOpen, firstTime);
 
   $: groupedDomains = (() => {
     const map = new Map();
@@ -665,7 +681,7 @@
   }
 
   /** Unauthenticated hub: list shifts that still need people, separated by race day. */
-  $: criticalDayGroups = isProspectiveVolunteer && !locationsOnly
+  $: criticalDayGroups = isProspectiveVolunteer && !locationsOnly && !relatedOnly
     ? ['bhrr', 'bsc', 'other'].map((dayId) => {
         return {
           id: dayId,
@@ -905,7 +921,7 @@
     {#if embedded}
       <h2 id="homepage-volunteer-shifts" tabindex="-1">Volunteer shifts</h2>
     {:else}
-      <h1>Volunteer shifts</h1>
+      <h1 bind:this={scheduleHeading} tabindex="-1">Volunteer shifts</h1>
       <p>Find a shift that fits your schedule.</p>
       <p class="jobs-link"><a class="friend-shifts-link" href="#/volunteer/friends">Find a friend’s shift</a></p>
       <p class="jobs-link"><a href="https://berkeleyomnium.com/volunteer">See the jobs at each race on berkeleyomnium.com</a></p>
@@ -943,26 +959,34 @@
       {#if confirmedOnly && !finderOpen}
         <button type="button" class="finder-toggle" aria-label="Remove confirmed details filter" on:click={() => confirmedOnly = false}>Confirmed details only ×</button>
       {/if}
-      {#if period !== 'all'}
-        <button type="button" class="finder-toggle" aria-label={'Remove start time filter, ' + starts[period]} on:click={() => period = 'all'}>Starts · {starts[period]} ×</button>
+      {#if period !== 'all' && !parsed.filters.period}
+        <button type="button" class="finder-toggle" aria-label={'Remove start time filter, ' + starts[period]} on:click={() => selectFilter('period', 'all')}>Starts · {starts[period]} ×</button>
       {/if}
       {#if finderOpen}
         <div class="preferences">
-          <label>Preferred day<select bind:value={raceDayFilter}>
+          <label>Preferred day<select value={raceDayFilter} on:change={event => selectFilter('day', event.currentTarget.value)}>
             <option value="all">Any day</option><option value="bhrr">{raceLabels.bhrr}</option><option value="bsc">{raceLabels.bsc}</option>
             <option value="pre-race">Before race weekend</option><option value="post-race">After race weekend</option>
           </select></label>
-          <label>Start time<select bind:value={period}>
+          <label>Start time<select value={period} on:change={event => selectFilter('period', event.currentTarget.value)}>
             <option value="all">Any time</option><option value="morning">Before noon</option><option value="afternoon">Noon to 5 PM</option><option value="evening">5 PM or later</option>
           </select></label>
-          <label>Time available<select bind:value={filterDuration}>
+          <label>Time available<select value={filterDuration} on:change={event => selectFilter('duration', event.currentTarget.value)}>
             <option value="all">Any length</option><option value="1-or-less">Up to 1 hour</option>
+            {#if filterDuration.startsWith('max-')}<option value={filterDuration}>{limitLabel(filterDuration)}</option>{/if}
             <option value="2-3">Over 1 to 3 hours</option><option value="4-5">Over 3 to 5 hours</option>
             <option value="6-8">Over 5 to 8 hours</option><option value="full-day">Over 8 hours</option>
           </select></label>
-          <label>Interest<input bind:value={searchQuery} on:input={() => { includeVolunteerNames = false; showLocations = false; }} placeholder="Try registration" /></label>
+          <label>Interest<input bind:value={searchQuery} on:input={() => searchFrom(false)} placeholder="Try Sunday morning marshal" /></label>
+          {#if detected.length && !includeVolunteerNames}
+            <div class="detected" role="group" aria-label="Filters from search">
+              {#each detected as choice}
+                <button type="button" class="finder-toggle" aria-label={'Remove ' + choice.label} on:click={() => selectFilter(choice.key, defaults[choice.key])}>{choice.label} ×</button>
+              {/each}
+            </div>
+          {/if}
           <label><input type="checkbox" bind:checked={confirmedOnly} /> Confirmed details only</label>
-          <label><input type="checkbox" bind:checked={firstTime} /> First-time shifts only</label>
+          <label><input type="checkbox" checked={firstTime} on:change={event => selectFilter('beginner', event.currentTarget.checked)} /> First-time shifts only</label>
         </div>
       {/if}
       {#if suggestions.length && (embedded || firstTime || finderOpen)}
@@ -990,7 +1014,7 @@
           <div>{formatDateCompact(firstOpening)} · {cardTimeLabel(firstOpening)}</div>
           <button type="button" class="finder-toggle" on:click={() => showMoreInfo(firstOpening)}>View details and sign up</button>
         </div>
-      {:else if !locationsOnly && (finderOpen || firstTime) && (groupedDomainsDisplay.length || topCriticalRoles.length)}
+      {:else if !locationsOnly && !relatedOnly && (finderOpen || firstTime) && (groupedDomainsDisplay.length || topCriticalRoles.length)}
         <p role="status">No reviewed shifts match. Check the details on the shifts below.</p>
       {/if}
     </div>
@@ -1016,7 +1040,7 @@
   <div class="filters">
     <label id="event-day-filter" class="filter-field filter-race" class:expanded={showExtraFilters}>
       <span>Event day</span>
-      <select bind:value={raceDayFilter}>
+      <select value={raceDayFilter} on:change={event => selectFilter('day', event.currentTarget.value)}>
         <option value="all">All shifts</option>
         <option value="bhrr">{raceLabels.bhrr}</option>
         <option value="bsc">{raceLabels.bsc}</option>
@@ -1027,7 +1051,7 @@
 
     <label class="filter-field filter-search">
       <span>Search shifts</span>
-      <input type="search" placeholder="Shift or volunteer name" bind:value={searchQuery} on:input={() => { includeVolunteerNames = true; showLocations = false; }} />
+      <input type="search" placeholder="Shift or volunteer name" bind:value={searchQuery} on:input={() => searchFrom(true)} />
     </label>
 
     <button
@@ -1053,9 +1077,10 @@
 
       <label class="filter-field">
         <span>Duration</span>
-        <select bind:value={filterDuration}>
+        <select value={filterDuration} on:change={event => selectFilter('duration', event.currentTarget.value)}>
           <option value="all">Any duration</option>
           <option value="1-or-less">1 hr or less</option>
+          {#if filterDuration.startsWith('max-')}<option value={filterDuration}>{limitLabel(filterDuration)}</option>{/if}
           <option value="2-3">2–3 hrs</option>
           <option value="4-5">4–5 hrs</option>
           <option value="6-8">6–8 hrs</option>
@@ -1064,6 +1089,14 @@
       </label>
     </div>
   </div>
+
+  {#if detected.length && (includeVolunteerNames || !finderOpen)}
+    <div class="detected" role="group" aria-label="Filters from search">
+      {#each detected as choice}
+        <button type="button" class="finder-toggle" aria-label={'Remove ' + choice.label} on:click={() => selectFilter(choice.key, defaults[choice.key])}>{choice.label} ×</button>
+      {/each}
+    </div>
+  {/if}
 
   {#if loading}
     <div class="loading">Loading shifts…</div>
@@ -1078,12 +1111,9 @@
     </div>
   {:else if groupedDomainsDisplay.length === 0 && topCriticalRoles.length === 0}
     <div class="empty">
-      {#if schedule && ((period !== 'all' && period !== schedule.period) || (raceDayFilter !== 'all' && raceDayFilter !== schedule.day))}
-        <p>These filters conflict with your search.</p>
-        <button type="button" class="finder-toggle" on:click={applySchedule}>Use {scheduleLabel} instead</button>
-      {:else if filterDuration !== 'all' && remoteWithoutEstimate.length}
+      {#if filterDuration !== 'all' && remoteWithoutEstimate.length}
         <p role="status">{remoteWithoutEstimate.length} remote {remoteWithoutEstimate.length === 1 ? 'shift has' : 'shifts have'} no time estimate.</p>
-        <button type="button" class="finder-toggle" on:click={() => filterDuration = 'all'}>Show remote shifts without a time limit</button>
+        <button type="button" class="finder-toggle" on:click={() => selectFilter('duration', 'all')}>Show remote shifts without a time limit</button>
       {:else if finderOpen}
         <p role="status">No reviewed shifts match. Try another time or remove a filter.</p>
       {:else}
@@ -1094,18 +1124,16 @@
     </div>
   {:else}
     {@const totalOpenSpots = filteredRoles.reduce((sum, r) => sum + getRemainingSpots(r), 0)}
-    {#if intent}
-      <p role="status">Showing {({beginner: 'first-time shifts', short: 'shifts of one hour or less', bhrr: 'Saturday road race shifts', bsc: 'Sunday criterium shifts'})[intent]}.</p>
-    {/if}
-    {#if schedule}
-      <p role="status">Showing {scheduleLabel} shifts. <button type="button" class="finder-toggle" on:click={applySchedule}>Edit day and time</button></p>
-    {/if}
-    {#if locationMatches.length}
-      <p role="status">{locationsOnly ? 'Matches meeting location' : 'Matches job or volunteer'} · {filteredRoles.length} {filteredRoles.length === 1 ? 'shift' : 'shifts'}</p>
-      {#if jobs.length}
-        <button type="button" class="finder-toggle" on:click={() => showLocations = !locationsOnly}>
-          {locationsOnly ? 'Show job and volunteer matches' : 'Show meeting location matches'} ({locationsOnly ? jobs.length : locationMatches.length})
-        </button>
+    {#if related.length || locationMatches.length}
+      <p role="status">{locationsOnly ? 'Matches meeting location' : relatedOnly ? 'Related duties' : 'Matches job or volunteer'} · {filteredRoles.length} {filteredRoles.length === 1 ? 'shift' : 'shifts'}</p>
+      {#if (locationsOnly || relatedOnly) && jobs.length}
+        <button type="button" class="finder-toggle" on:click={() => { matchView = 'jobs'; }}>Show job and volunteer matches ({jobs.length})</button>
+      {/if}
+      {#if !relatedOnly && related.length}
+        <button type="button" class="finder-toggle" on:click={() => { matchView = 'related'; }}>Related duties ({related.length})</button>
+      {/if}
+      {#if !locationsOnly && locationMatches.length}
+        <button type="button" class="finder-toggle" on:click={() => { matchView = 'locations'; }}>Show meeting location matches ({locationMatches.length})</button>
       {/if}
     {/if}
     <div class="opportunities-summary">
@@ -1754,6 +1782,8 @@
   .error {
     color: var(--danger-color);
   }
+
+  .detected { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
 
   .all-shifts-link {
     display: inline-flex;

@@ -2,9 +2,41 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Production conversion review for 94668de
+
+**Local follow-up, December 30.** All seven interface changes are implemented locally. Production still runs `94668de`. The [conversion test plan](TEST_PLAN.md#shift-selection-and-organizer-setup) covers the changes.
+
+With a local copy of the 95-shift roster, “2 hours” returned 36 shifts with 106 openings. “Sunday morning marshal” found the two marshal shifts with 23 openings. “Driver” found six driving jobs, and “SAG” showed only the pickup vehicle. “Before race weekend” found 56 openings. At 320, 390 and 1440 pixels, the full schedule opened at the heading and the setup form recovered its draft after Back and Forward.
+
+### Original production observations
+
+Fix duration searches first. A volunteer who typed “2 hours” saw a four-hour registration shift and a three-hour truck shift as the two recommendations.
+
+On December 30, 2026, I tested the [homepage](https://volunteer.berkeleyomnium.com/), [shift list](https://volunteer.berkeleyomnium.com/#/volunteer), a shared signup link and [organizer setup](https://volunteer.berkeleyomnium.com/for-clubs) in Chromium at 320, 390 and 1440 pixels. All 11 routes responded successfully and the previous release checks passed. I entered synthetic details without submitting a form. These priorities reflect observed usability problems. We have no measured abandonment rates for them.
+
+### Volunteers can get the wrong recommendations
+
+1. Treat “2 hours” as a time limit. Show “Up to 2 hours” beside the results and use the same duration and extra-duty checks as the short-shift filter. Exclude work with unknown total hours from promises about duration.
+2. At 390 pixels, “Sunday morning marshal” found nothing. Choosing Sunday and Before noon, then typing “marshal,” surfaced two marshal shifts and two runners. “Before race weekend” also returned nothing despite 56 open spots under that menu choice. Recognize day and time phrases within longer searches and match the remaining words to jobs.
+3. At 390 pixels, “driver” suggested a course marshal and a signage job. “SAG” also suggested the full-race follow car. Show direct job matches first and group incidental mentions under “Related duties.” Label the two driving roles “SAG · Pick up stranded riders” and “Follow car · Stay with the field.”
+
+### The schedule can open below its controls
+
+4. After “Find a volunteer shift” and “Browse all shifts,” the new page kept the old scroll offset. The search field started 735 pixels above the viewport on a 320-pixel phone, 92 pixels above at 390 and 314 pixels above on desktop. Focus the new schedule heading on forward navigation. Keep the saved position for Back.
+5. At 390 pixels, typing “Saturday morning” left the menus on “Any day” and “Any time.” The edit control appeared 1,501 pixels below the input. Choosing Sunday then produced a conflict. Put editable day and time choices next to the search field and let an explicit selection replace the inferred day.
+
+### Organizers can lose work or misread staffing totals
+
+6. Enter all three required fields, go Back and then Forward. All three were blank at every width. Keep an unsent draft in memory while the club page stays open. Clear it after success or explicit discard. Keep form values out of URLs, analytics and persistent storage.
+7. The dashboard sample reports 48 of 58 spots filled. The real event snapshot immediately below uses 12 of 95 shifts. Keep the sample label and spell out the unit change in the real example. Suggested copy is “By December 30, volunteers had fully staffed 12 of 95 shifts. A shift can have several spots.” Keep the dated staffing snapshot separate from the 2026 fundraising result.
+
+[RunSignup](https://help.runsignup.com/support/solutions/articles/17000070571-volunteer-categories) groups related tasks into explicit categories. [VolunteerLocal](https://www.volunteerlocal.com/markets/races) attaches locations and documents to jobs. Both offer useful examples of separating role choices from supporting details.
+
+For verification, compare job titles and time commitments with the equivalent filters on the same roster. Check scroll position on forward navigation and Back. Repeat draft recovery and verify that success clears the draft using stubbed delivery. Check that each staffing number identifies its event, date and unit.
+
 ## Remaining conversion gaps on release 5d50323
 
-**Local follow-up, December 30.** The eight interface changes are ready for review. Production still runs `5d50323`. On a local copy of the 95-shift roster, “Saturday morning” found 105 openings and “Sunday afternoon” found 20. “No experience” matched all 198 beginner openings. “Short” matched the 36 openings of an hour or less. Searching for parking showed five job cards with a separate option for meeting locations.
+**Deployed December 30.** Release `94668de` includes the eight interface changes. The production checks passed at all three widths. On a local copy of the 95-shift roster, “Saturday morning” found 105 openings and “Sunday afternoon” found 20. “No experience” matched all 198 beginner openings. “Short” matched the 36 openings of an hour or less. Searching for parking showed five job cards with a separate option for meeting locations.
 
 The signup steps now tell volunteers what to prepare. Emergency contacts remain required before email verification. The setup form explains publishing requirements and gives organizers a contact for deadlines. The club has yet to supply formal acceptance criteria or a response target. See the [test plan](TEST_PLAN.md#shift-selection-and-organizer-setup).
 

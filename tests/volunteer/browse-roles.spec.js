@@ -985,10 +985,10 @@ test('most needed is course marshal, follow car, and follow leadout car', async 
   await expect(page.getByRole('heading', { name: 'BSC Course Marshal' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Most needed' }).click();
-  for (const name of ['Course Marshal', 'Course Marshal - Corner 1', 'Follow car - full race', 'Follow car - leadout']) {
+  for (const name of ['Course Marshal', 'Course Marshal - Corner 1', 'Follow car - full race · Stay with the field', 'Follow car - leadout']) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   }
-  for (const name of ['BSC Course Marshal', 'Signage for follow cars', 'Sag vehicle', 'Corner marshal', 'Water table']) {
+  for (const name of ['BSC Course Marshal', 'Signage for follow cars', 'SAG vehicle · Pick up stranded riders', 'Corner marshal', 'Water table']) {
     await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
   }
 });
@@ -1453,12 +1453,14 @@ test('day phrases and beginner and short searches match the same eligibility fil
   }
   await query.fill('Sunday afternoon');
   await expect(cards).toContainText('Radio team');
-  await page.getByText('Edit day and time').click();
-  await expect(query).toHaveValue('');
+  await expect(query).toHaveValue('Sunday afternoon');
+  await expect(page.getByRole('button', { name: 'Remove Sunday' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Preferred day' })).toHaveValue('bsc');
   await expect(page.getByRole('combobox', { name: 'Start time' })).toHaveValue('afternoon');
-  await query.fill('Saturday morning');
-  await page.getByText('Use Saturday morning instead').click();
+  await page.getByRole('combobox', { name: 'Preferred day' }).selectOption('bhrr');
+  await expect(query).toHaveValue('afternoon');
+  await page.getByRole('button', { name: 'Remove Noon to 5 PM' }).click();
+  await expect(query).toHaveValue('');
   await expect(cards).toContainText('Cone crew');
 });
 
@@ -1498,4 +1500,94 @@ test('Back from My shifts restores the search, controls and position without sto
   await expect(page.getByRole('combobox', { name: 'Start time' })).toHaveValue('morning');
   await expect(page.locator('.role-card')).toContainText('Tent setup');
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(290);
+});
+
+test('time limits exclude long, unknown, and multi-day shifts even with optimistic estimates', async ({ page, backend }) => {
+  const shift = { ...role, name: 'Registration', leader_id: 'lead', location: 'Tent', requirements: 'Meet the lead' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    shift,
+    { ...shift, id: 'long', end_time: '12:00', estimate_duration_hours: 2, description: '2 hours per rotation' },
+    { ...shift, id: 'pickup', requirements: 'Pick up supplies the day before.' },
+    { ...shift, id: 'unknown', start_time: null, end_time: null },
+    { ...shift, id: 'longer', estimate_duration_hours: 3 },
+    { ...shift, id: 'short', name: 'Cleanup', end_time: '09:30' },
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.goto('/');
+  await page.getByText('Help me choose a shift').click();
+  const query = page.getByLabel('Interest', { exact: true });
+  const cards = page.locator('.role-card');
+  await query.fill('2 hours');
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('.starter button')).toHaveCount(2);
+  await expect(page.getByRole('combobox', { name: 'Time available' })).toHaveValue('max-120');
+  await expect(page.getByRole('button', { name: 'Remove Up to 2 hours' })).toBeVisible();
+  for (const term of ['up to 90 minutes', '1.5 hrs']) {
+    await query.fill(term);
+    await expect(cards).toContainText('Cleanup');
+  }
+  await query.fill('registration 2 hours');
+  await expect(cards).toContainText('Registration');
+  await page.getByRole('button', { name: 'Remove Up to 2 hours' }).click();
+  await expect(query).toHaveValue('registration');
+  await expect(cards).toHaveCount(5);
+});
+
+test('combined searches synchronize the controls and keep related duties separate', async ({ page, backend }) => {
+  const shift = { ...role, location: 'Tent', requirements: 'Check in', leader_id: 'lead', event_date: '2099-04-19' };
+  backend.reply('GET', '/rest/v1/volunteer_roles', [
+    { ...shift, name: 'BSC Course Marshal', description: 'Signal drivers to slow down' },
+    { ...shift, name: 'BHRR Course Marshal', id: 'sat', event_date: '2099-04-18' },
+    { ...shift, name: 'Runner', id: 'runner', description: 'Bring water to course marshals' },
+    { ...shift, name: 'Follow car - full race', id: 'follow', description: 'Contact SAG for pickups' },
+    { ...shift, name: 'Sag vehicle', id: 'sag' },
+    { ...shift, name: 'Signage for follow cars', id: 'signs', description: 'Prepare driver labels', event_date: '2099-04-16' }
+  ]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.goto('/');
+  await page.getByText('Help me choose a shift').click();
+  const query = page.getByLabel('Interest', { exact: true });
+  const cards = page.locator('.role-card');
+  await query.fill('Sunday morning marshal');
+  await expect(cards).toContainText('BSC Course Marshal');
+  await expect(page.getByRole('combobox', { name: 'Start time' })).toHaveValue('morning');
+  const remove = page.getByRole('button', { name: 'Remove Sunday' });
+  expect((await remove.boundingBox()).y - (await query.boundingBox()).y).toBeLessThan(120);
+  await page.getByRole('button', { name: 'Saturday Road race (BHRR)' }).click();
+  await expect(query).toHaveValue('morning marshal');
+  await expect(cards).toContainText('BHRR Course Marshal');
+  await page.getByText('Clear filters').click();
+  await query.fill('before race weekend');
+  await expect(cards).toContainText('Signage for follow cars');
+  await query.fill('driver');
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('.starter')).toContainText('Stay with the field');
+  await expect(page.locator('.starter')).toContainText('Pick up stranded riders');
+  await query.fill('SAG');
+  await expect(cards).toContainText('Pick up stranded riders');
+  await page.getByRole('button', { name: 'Related duties (1)' }).click();
+  await expect(cards).toContainText('Stay with the field');
+  await expect(page.locator('.starter')).toHaveCount(0);
+  await page.getByText(/Show job and volunteer matches/).click();
+  await expect(cards).toContainText('Pick up stranded riders');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('forward navigation starts at the full schedule heading and Back restores the homepage', async ({ page, backend }) => {
+  backend.reply('GET', '/rest/v1/volunteer_roles', [{ ...role, critical_positions_required: 2 }]);
+  backend.reply('POST', '/rest/v1/rpc/get_confirmed_signup_counts', []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'Browse all shifts', exact: true });
+  await link.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const start = await page.evaluate(() => window.scrollY);
+  expect(start).toBeGreaterThan(300);
+  await link.click();
+  await expect(page.locator('h1')).toBeFocused();
+  await expect(page.locator('h1')).toBeInViewport();
+  await expect(page.getByLabel('Search shifts')).toBeInViewport();
+  await page.goBack();
+  await expect(link).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(start);
 });

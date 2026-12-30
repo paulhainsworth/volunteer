@@ -8,25 +8,63 @@ function normalize(text) {
     .replace(/\bphoto(?:s|graphs?|graphers?|graphy)?\b/g, 'photo');
 }
 
-// Whole phrases only, so a title such as “Sunday morning registration” stays searchable.
-export function searchSchedule(query) {
-  const match = /^(sat(?:urday)?|sun(?:day)?)\s+(morning|afternoon|evening)$/i.exec(query.trim());
-  if (!match) return null;
-  return { day: /^sat/i.test(match[1]) ? 'bhrr' : 'bsc', period: match[2].toLowerCase() };
+// Keep the text editable while the visitor types. Removing one detected phrase
+// leaves the other choices and the job words intact.
+const phrases = {
+  day: /\b(?:before race weekend|after race weekend|pre[- ]race|post[- ]race|sat(?:urday)?|sun(?:day)?)\b/i,
+  period: /\b(?:morning|afternoon|evening|before noon|noon to 5 pm|5 pm or later)\b/i,
+  duration: /\b(?:short(?: shifts?)?|(?:up to )?(one|\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?)(?: or less)?)\b/i,
+  beginner: /\b(?:beginners?(?! race program)|first[ -]?time|new volunteer|no experience(?: needed| required)?)\b/i,
+};
+
+export function parseShiftQuery(query) {
+  let job = query.trim();
+  const filters = {};
+  const without = {};
+  function take(key, value) {
+    const match = job.match(phrases[key]);
+    if (!match) return;
+    const choice = value(match[0].toLowerCase(), match);
+    if (!choice) return;
+    filters[key] = choice;
+    without[key] = query.replace(phrases[key], ' ').trim().replace(/\s+/g, ' ');
+    job = job.replace(phrases[key], ' ').trim().replace(/\s+/g, ' ');
+  }
+  take('day', text => {
+    if (text.startsWith('sat')) return 'bhrr';
+    if (text.startsWith('sun')) return 'bsc';
+    return /^(before|pre)/.test(text) ? 'pre-race' : 'post-race';
+  });
+  // Keep title phrases like “Registration - mid morning” searchable as written.
+  if (!/\b(early|mid|late)[ -](morning|afternoon|evening)\b/i.test(job)) {
+    take('period', text => ({ 'before noon': 'morning', 'noon to 5 pm': 'afternoon', '5 pm or later': 'evening' })[text] || text);
+  }
+  take('duration', (text, match) => {
+    const amount = !match[1] || /^one$/i.test(match[1]) ? 1 : Number(match[1]);
+    const minutes = Math.round(amount * (/^m/i.test(match[2]) ? 1 : 60));
+    if (!Number.isSafeInteger(minutes) || minutes <= 0) return null;
+    return minutes === 60 ? '1-or-less' : 'max-' + minutes;
+  });
+  take('beginner', () => true);
+  return { job, filters, without };
+}
+
+export function limitLabel(value) {
+  if (value === '1-or-less') return 'Up to 1 hour';
+  const minutes = Number(value.slice(4));
+  if (minutes === 1) return 'Up to 1 minute';
+  return minutes % 60 ? 'Up to ' + minutes + ' minutes' : 'Up to ' + minutes / 60 + ' hours';
 }
 
 export const LOCATION_MATCH = 3;
+export const RELATED_MATCH = 4;
 
-// Exact queries are shortcuts. Longer phrases such as “Beginner Race Program”
-// still search titles and duties, including experienced instructor positions.
-export function searchIntent(query) {
-  const value = query.toLowerCase().trim();
-  if (/^(beginners?|first[ -]?time|new volunteer|no experience(?: (?:needed|required))?)$/.test(value)) return 'beginner';
-  if (/^short(?: shifts?)?$/.test(value)) return 'short';
-  if (/^(1|one)\s*(h|hr|hour)( or less)?$/.test(value)) return 'short';
-  if (/^sat(urday)?$/.test(value)) return 'bhrr';
-  if (/^sun(day)?$/.test(value)) return 'bsc';
-  return '';
+function jobMatch(title, term) {
+  if (/^drivers?$/.test(term)) return /\bdriver\b|^(?:bhrr |bsc )?(?:follow car|sag vehicle|sag driver)\b/.test(title);
+  if (/^sag(?: driver| vehicle)?$/.test(term)) return /\bsag (driver|vehicle)\b/.test(title);
+  if (/^(course )?marshals?$/.test(term)) return /\bmarshal\b/.test(title);
+  if (/^follow cars?( driver)?$/.test(term)) return /^(?:bhrr |bsc )?(?:full[- ]race )?follow car\b/.test(title);
+  return null;
 }
 
 // Keep names out of interest matching and give job titles priority over passing mentions.
@@ -34,11 +72,12 @@ export function shiftRank(role, query, names = []) {
   if (!query.trim()) return 0;
   const words = normalize(query.trim()).split(/\s+/);
   const title = normalize([publicTitle(role), role.name].join(' '));
-  if (words.every(word => title.includes(word))) return 0;
+  const direct = jobMatch(title, words.join(' '));
+  if (direct || (direct === null && words.every(word => title.includes(word)))) return 0;
   // Directions often repeat the meeting point in the job description.
   const duties = (role.description || '').replace(/\bparking lot\b/gi, '');
   const details = normalize([title, duties, role.domain?.name].join(' '));
-  if (words.every(word => details.includes(word))) return 1;
+  if (words.every(word => details.includes(word))) return direct === false ? RELATED_MATCH : 1;
   if (names.some(name => name.toLowerCase().includes(query.trim().toLowerCase()))) return 2;
   const withLocation = normalize([details, role.description, role.location].join(' '));
   if (!words.every(word => withLocation.includes(word))) return -1;

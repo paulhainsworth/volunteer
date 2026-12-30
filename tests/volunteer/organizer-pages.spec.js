@@ -140,3 +140,29 @@ test('setup request link survives reload, Back, Forward and direct entry without
   await page.goto('/for-clubs#/for-clubs?setup=1');
   await expect(field).toBeVisible();
 });
+
+test('setup draft survives Back and Forward only within this page and can be discarded', async ({ page }) => {
+  await page.goto('/for-clubs');
+  await page.getByText('Preview the organizer dashboard').click();
+  await expect(page.getByText(/48 of 58 spots filled in this example/)).toBeVisible();
+  await expect(page.getByText(/fully staffed 12 of the 95 shifts/)).toContainText('A shift can have several spots');
+  await page.getByText('Request a free event setup').click();
+  const values = ['Test Organizer', 'draft@example.invalid', 'Fixture Race', '2027-05-22', '10–15'];
+  const inputs = page.locator('form input:not([name="website"])');
+  for (const [i, value] of values.entries()) await inputs.nth(i).fill(value);
+  await page.goBack();
+  await expect(inputs).toHaveCount(0);
+  await page.goForward();
+  for (const [i, value] of values.entries()) await expect(inputs.nth(i)).toHaveValue(value);
+  const stored = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
+  for (const value of values) expect(stored).not.toContain(value);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByText('Discard draft').click();
+  await expect(inputs.first()).toHaveValue(values[0]);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByText('Discard draft').click();
+  for (const input of await inputs.all()) await expect(input).toHaveValue('');
+  await inputs.first().fill('Temporary');
+  await page.reload();
+  await expect(inputs.first()).toHaveValue('');
+});

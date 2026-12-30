@@ -29,6 +29,14 @@
   let busy = false;
   let error = '';
   let nameField;
+  // The draft belongs to this page instance only, including Back and Forward.
+  let draft = {};
+  function discardDraft() {
+    draft = {};
+    previous = null;
+    requestId = undefined;
+    error = '';
+  }
   let requestId;
   let previous;
 
@@ -65,7 +73,7 @@
       });
       if (failure || !data?.accepted) throw new Error();
       sentRequest = true;
-      previous = null;
+      discardDraft();
       trackPublicAction('inquiry_sent');
     } catch {
       error = 'We couldn’t confirm delivery. Try again or email us directly.';
@@ -86,7 +94,7 @@
 {#if preview}
   <section aria-label="Sample organizer dashboard">
     <strong>Saturday staffing · Sample data</strong>
-    <p>{filled} of {capacity} spots filled. Two crews still need help.</p>
+    <p>{filled} of {capacity} spots filled in this example. Each spot represents one volunteer assignment. Two crews still need help.</p>
     <p>Choose a crew to see its roster and messages.</p>
     <label class="check"><input type="checkbox" bind:checked={gapsOnly} /> Only crews with open spots</label>
     {#each shifts.filter(s => !gapsOnly || s.positions_total > s.positions_filled) as shift}
@@ -126,17 +134,26 @@
   <form on:submit|preventDefault={submit}>
     <p>Berkeley Bicycle Club reviews your request and replies by email. If accepted, you’ll get an invitation to edit a private draft. To publish, you’ll need your own waiver and a web address your club controls.</p>
     <p>You can apply before you know the date or crew size. Reply times vary. If you have a deadline or need help with your web address, <a href="mailto:berkeleyomnium@gmail.com?subject=Event%20setup%20question">ask the club before applying</a>.</p>
-    <label>Your name<input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*" bind:this={nameField} /></label>
-    <label>Email address<input type="email" pattern={'[^\\s@]+@[^\\s@]+\\.[^\\s@]+'} title="Enter an address like name@example.org" name="email" autocomplete="email" required maxlength="254" /></label>
-    <label>Club or event name<input name="event" required maxlength="120" pattern=".*\S.*" /></label>
+    <label>Your name<input name="name" bind:value={draft.name} autocomplete="name" required maxlength="80" pattern=".*\S.*" bind:this={nameField} /></label>
+    <label>Email address<input type="email" pattern={'[^\\s@]+@[^\\s@]+\\.[^\\s@]+'} title="Enter an address like name@example.org" name="email" bind:value={draft.email} autocomplete="email" required maxlength="254" /></label>
+    <label>Club or event name<input name="event" bind:value={draft.event} required maxlength="120" pattern=".*\S.*" /></label>
     <p>Still planning? Leave the date or estimate blank. A shift that needs four people counts as four spots.</p>
-    <label>Event date (optional)<input type="date" name="date" /></label>
-    <label>Estimated volunteer spots (optional)<input type="text" name="spots" placeholder="30 or 20–40" maxlength="32" aria-describedby="estimate-help" /></label>
+    <label>Event date (optional)<input type="date" name="date" bind:value={draft.date} /></label>
+    <label>Estimated volunteer spots (optional)<input type="text" name="spots" bind:value={draft.spots} placeholder="30 or 20–40" maxlength="32" aria-describedby="estimate-help" /></label>
     <small id="estimate-help">Enter a number or range up to 99,999, or leave blank.</small>
     <label class="honeypot" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off" /></label>
     <p>We’ll email your details to Berkeley Bicycle Club. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
     {#if error}<p role="alert">{error}</p>{/if}
     <button class="btn btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send setup request'}</button>
+    {#if Object.values(draft).some(Boolean)}
+      <small>Back keeps your draft on this page. Reloading or leaving the page clears it.</small>
+      <button type="button" class="btn btn-secondary" disabled={busy} on:click={() => {
+        if (confirm('Discard the details you entered for this request?')) {
+          discardDraft();
+          nameField.focus();
+        }
+      }}>Discard draft</button>
+    {/if}
     <a href="mailto:berkeleyomnium@gmail.com">Email us directly</a>
   </form>
 {/if}

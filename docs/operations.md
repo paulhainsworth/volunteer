@@ -118,7 +118,7 @@ Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shi
 
 ## Organizer inquiries
 
-Share `/for-clubs#/for-clubs?setup=1` to open the request form directly. Reload reopens a blank form. The link contains no entries. The club reviews requests by email. Organizers with a deadline can contact the club before applying. Publish a specific response window only when the club confirms one.
+Share `/for-clubs#/for-clubs?setup=1` to open the request form directly. Back and Forward preserve entries on the club page. Reload, leaving the page, discarding the draft or successful delivery clears them. The link contains no entries. When updating the public snapshot, count a shift as fully staffed only when all its spots are taken. Keep the dashboard example and its spot counts separate. The club reviews requests by email. Organizers with a deadline can contact the club before applying. Publish a specific response window only when the club confirms one.
 
 Release the [shared estimate parser](../supabase/functions/_shared/staffingEstimate.ts) with the handler before the frontend. In a local preview with stubbed delivery, try `20–40`, `20 - 40` and `1,000`. Check that the message contains `20-40` or `1000`. Reversed ranges must stay in the form without sending a request.
 
