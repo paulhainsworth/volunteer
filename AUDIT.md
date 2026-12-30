@@ -20,7 +20,7 @@ The shared Course Map link loaded its shift and form after the page settled. The
 3. The friend page sends guests to sign-in with a fixed purpose that explains managing shifts and choosing whether to show a name. Opening the emailed link in the same browser within an hour leads to My shifts. Elsewhere, sign-in opens the usual page.
 4. The road race marshal and registration cards both read “Orinda BART East Lot, 11 Camino Pablo, Orinda, CA 94563”. The marshal card drops the lot name when organizers move the meeting point.
 
-**Still needs club confirmation.** The marshal lead needs to confirm the total commitment for all three shifts, including any briefing or cleanup. Ask the Course Map and Sound Permit leads for their estimates. Confirm that both road race crews check in at the East Lot. Correcting a marshal estimate needs an administrator with database access because the shift editor shows Estimated hours only for remote shifts.
+**Still needs club confirmation.** The marshal lead needs to confirm the total commitment for all three shifts, including any briefing or cleanup. Ask the Course Map and Sound Permit leads for their estimates. KC confirmed on December 30, 2026 that the event uses the Orinda BART East Lot. The hub already says so. A pull request for the main Berkeley Omnium site replaces its “North lot” label, and that change is not live yet. The marshal lead should still confirm that marshals check in at the registration table there. Correcting a marshal estimate needs an administrator with database access because the shift editor shows Estimated hours only for remote shifts.
 
 ## Production conversion review for adf0ef8
 
