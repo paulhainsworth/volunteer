@@ -27,8 +27,8 @@ test('requests identity verification before collecting consent or assigning a se
   const submit = page.getByRole('button', { name: 'Email me the link' });
   await expect(page.getByRole('heading', { name: 'Liability Waiver' })).toHaveCount(0);
   const steps = page.getByRole('list', { name: 'Steps to sign up' });
-  await expect(steps.getByRole('listitem')).toHaveText([/Fill in your details/, /Open the link we email you/, /Sign the waiver to get your spot/]);
-  await expect(steps.locator('[aria-current="step"]')).toContainText('Fill in your details');
+  await expect(steps.getByRole('listitem')).toHaveText([/Have your email and an emergency contact’s name and phone ready/, /Open the link we email you/, /Sign the waiver to get your spot/]);
+  await expect(steps.locator('[aria-current="step"]')).toContainText('Have your email and an emergency contact’s name and phone ready');
   await submit.click();
   await expect(steps.locator('[aria-current="step"]')).toContainText('Open the link we email you');
   await expect(page.getByRole('heading', { name: 'Check your email to finish signing up' })).toBeVisible();

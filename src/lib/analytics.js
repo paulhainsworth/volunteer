@@ -13,7 +13,7 @@ export function publicAnalyticsPage() {
   const { search, hash } = window.location;
   if (search) return null;
   if (window.location.pathname !== '/') {
-    return !hash || hash === '#/for-clubs'
+    return !hash || hash === '#/for-clubs' || hash === '#/for-clubs?setup=1'
       ? { page_location: origin + '/for-clubs', page_title: 'For organizers', page_referrer: '' }
       : null;
   }

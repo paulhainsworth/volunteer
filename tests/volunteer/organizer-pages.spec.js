@@ -122,3 +122,21 @@ test('sample dashboard separates recruitment from confirmed crew communication a
   await expect(panel.getByRole('button',{name:'Course marshals'})).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('setup request link survives reload, Back, Forward and direct entry without exposing form values', async ({ page }) => {
+  await page.goto('/for-clubs');
+  await page.getByText('Request a free event setup').click();
+  const field = page.getByLabel('Your name');
+  await expect(field).toBeFocused();
+  await field.fill('Private Example');
+  await expect(page).toHaveURL('/for-clubs#/for-clubs?setup=1');
+  await page.reload();
+  await expect(field).toBeVisible();
+  await expect(page.getByText('ask the club before applying')).toHaveAttribute('href', /^mailto:berkeleyomnium@gmail.com/);
+  await page.goBack();
+  await expect(field).toHaveCount(0);
+  await page.goForward();
+  await expect(field).toBeVisible();
+  await page.goto('/for-clubs#/for-clubs?setup=1');
+  await expect(field).toBeVisible();
+});

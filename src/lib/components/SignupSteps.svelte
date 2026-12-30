@@ -3,7 +3,7 @@
   export let remote = false;
   export let current = 1;
 
-  const steps = ['Fill in your details', 'Open the link we email you', 'Sign the waiver to get your spot'];
+  const steps = [remote ? 'Fill in your details' : 'Have your email and an emergency contact’s name and phone ready', 'Open the link we email you', 'Sign the waiver to get your spot'];
 </script>
 
 {#if remote && current === 1}

@@ -1,5 +1,6 @@
 <script>
   import { staffingEstimate } from '../../../supabase/functions/_shared/staffingEstimate.ts';
+  import { push, querystring } from 'svelte-spa-router';
   import { tick } from 'svelte';
   import StaffingMeter from './StaffingMeter.svelte';
   import { describeStaffing } from '../utils/staffing';
@@ -23,7 +24,8 @@
   const filled = shifts.reduce((total, shift) => total + shift.positions_filled, 0);
   const capacity = shifts.reduce((total, shift) => total + shift.positions_total, 0);
   let preview = false;
-  let opened = false;
+  $: opened = $querystring === 'setup=1';
+  $: if (opened && !sentRequest) focusRequest();
   let busy = false;
   let error = '';
   let nameField;
@@ -31,12 +33,16 @@
   let previous;
 
   export let sentRequest = false;
-  export async function start() {
-    if (!opened) trackPublicAction('inquiry_started');
-    opened = true;
+  export function start() {
+    if (opened) return focusRequest();
+    trackPublicAction('inquiry_started');
+    return push('/for-clubs?setup=1');
+  }
+
+  async function focusRequest() {
     await tick();
     nameField?.focus({ preventScroll: true });
-    nameField?.scrollIntoView({ block: 'center' });
+    nameField?.form.scrollIntoView({ block: 'start' });
   }
 
   async function submit(event) {
@@ -118,7 +124,8 @@
   <p role="status">Your request is on its way to Berkeley Bicycle Club. We’ll review the event and reply by email.</p>
 {:else if opened}
   <form on:submit|preventDefault={submit}>
-    <p>Berkeley Bicycle Club reviews your request and replies by email. If accepted, you’ll get an invitation to edit a private draft. Connect your club’s web address before publishing.</p>
+    <p>Berkeley Bicycle Club reviews your request and replies by email. If accepted, you’ll get an invitation to edit a private draft. To publish, you’ll need your own waiver and a web address your club controls.</p>
+    <p>You can apply before you know the date or crew size. Reply times vary. If you have a deadline or need help with your web address, <a href="mailto:berkeleyomnium@gmail.com?subject=Event%20setup%20question">ask the club before applying</a>.</p>
     <label>Your name<input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*" bind:this={nameField} /></label>
     <label>Email address<input type="email" pattern={'[^\\s@]+@[^\\s@]+\\.[^\\s@]+'} title="Enter an address like name@example.org" name="email" autocomplete="email" required maxlength="254" /></label>
     <label>Club or event name<input name="event" required maxlength="120" pattern=".*\S.*" /></label>
@@ -138,7 +145,7 @@
   .actions, .crew { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
   section, form { margin: 1.25rem 0; background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 1rem; border-radius: var(--radius-md); }
   .crew { justify-content: space-between; padding: .85rem 0; border-bottom: 1px solid var(--border-color); }
-  form { display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr); }
+  form { scroll-margin-top: 1rem; display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr); }
   form .honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   form label { display: grid; gap: .25rem; font-weight: 600; }
   input:not([type=checkbox]) { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: .65rem; border: 1px solid var(--input-border); background: var(--bg-primary); color: inherit; border-radius: .4rem; }

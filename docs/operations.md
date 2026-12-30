@@ -118,6 +118,8 @@ Apply the [name-sharing migration](../supabase/migrations/20261208010000_add_shi
 
 ## Organizer inquiries
 
+Share `/for-clubs#/for-clubs?setup=1` to open the request form directly. Reload reopens a blank form. The link contains no entries. The club reviews requests by email. Organizers with a deadline can contact the club before applying. Publish a specific response window only when the club confirms one.
+
 Release the [shared estimate parser](../supabase/functions/_shared/staffingEstimate.ts) with the handler before the frontend. In a local preview with stubbed delivery, try `20–40`, `20 - 40` and `1,000`. Check that the message contains `20-40` or `1000`. Reversed ranges must stay in the form without sending a request.
 
 On December 29, 2026, Vercel promoted local release snapshot `4f39c1c7e71315990a1f837fb9060336ac33c9a0` to `dpl_t93KutrYcKDNvRVQJph32WmUYTFN`. For frontend rollback, use `dpl_HbzpgTfSXmqTfyv4urKsmCmsmPAf`. We added one function, `request-event-setup`. Staging version 3 and production version 2 matched the release files after the temporary delivery check was removed. No migrations, policies, auth settings or scheduled jobs changed. For rollback, restore the previous frontend before retiring the new function.

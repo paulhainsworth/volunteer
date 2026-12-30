@@ -2,9 +2,42 @@
 
 Reviewed application source at `cd8597b` (November 2026) and read `CODEBASE_MAP.md` from the documentation branch first. The findings below record that review. Every linked issue (#5 to #23, #39 to #42 and #62) is closed as of December 25, 2026; the [issue work log](#issue-work-log) and [hosted verification status](#hosted-verification-status) say what landed and what was checked where, and the [production readiness roadmap](PRODUCTION_READINESS_ROADMAP.md) tracks what is still open on production. The locally known `origin/main` at `65b0538` differs only by that map. Impact 3 means possible data exposure, service disruption, or material loss. Impact 2 means meaningful operational or development disruption. Impact 1 means localized friction. Effort 1 is under an hour, 2 is roughly half a day to two days, and 3 is several days or a coordinated rollout. Effort excludes waiting on approvals.
 
+## Remaining conversion gaps on release 5d50323
+
+**Local follow-up, December 30.** The eight interface changes are ready for review. Production still runs `5d50323`. On a local copy of the 95-shift roster, “Saturday morning” found 105 openings and “Sunday afternoon” found 20. “No experience” matched all 198 beginner openings. “Short” matched the 36 openings of an hour or less. Searching for parking showed five job cards with a separate option for meeting locations.
+
+The signup steps now tell volunteers what to prepare. Emergency contacts remain required before email verification. The setup form explains publishing requirements and gives organizers a contact for deadlines. The club has yet to supply formal acceptance criteria or a response target. See the [test plan](TEST_PLAN.md#shift-selection-and-organizer-setup).
+
+### Observations on production
+
+Fix search and the route to the full schedule first. A visitor can see zero results for a time when dozens of spots are open.
+
+On December 30, 2026, I checked the [live homepage](https://volunteer.berkeleyomnium.com/) and [club page](https://volunteer.berkeleyomnium.com/for-clubs) in Chromium at 320, 390 and 1440 pixels. The previous release checks passed at all three widths. I tested navigation and compared search results with filters at 390 pixels. Counts reflect that day's roster. These are usability findings. We have no conversion rates for these steps.
+
+### Volunteers can miss available shifts
+
+1. “Saturday morning” and “Sunday afternoon” returned no results in Interest. Choosing the race and start time returned 105 and 20 open spots respectively. Translate those phrases into visible day and time filters. Offer a matching filter on the empty screen.
+2. “No experience” found 15 spots and “beginner” found 198. “Short” found six spots and “1 hour” found 36. Map the first pair to approved beginner shifts. Offer “Up to 1 hour” for “short” so visitors can choose the cutoff.
+3. “Parking” returned 30 cards, including registration and radio operators who meet in a parking lot. Separate job matches from meeting points and label the latter “Matches meeting location.”
+4. The homepage showed 278 openings above a ten-card selection. “Browse every shift by team” sat 7,203 pixels down the page. Put “Browse all shifts” beside the count and label each race's expansion button “Show all priority shifts” with its race name and count. Keep marshals first.
+5. Search for “remote,” open My shifts and go back. The two remote openings give way to all 278 spots. Restore the previous filters and scroll position on Back. Keep personal searches out of URLs and analytics.
+
+### Volunteers need to know what to prepare
+
+6. The signup form requires an emergency contact's name and phone before it sends the link. The opening instructions say “Fill in your details.” Replace that step with “Have your email and an emergency contact’s name and phone ready.” Test collecting the contact after email verification and before confirmation.
+
+### Organizers need a way back to the request
+
+7. Opening the setup form gave the address `/for-clubs#/for-clubs`. Reloading it closed the form. Give the form its own link and test direct visits, reload and Back without putting field values in the address.
+8. The page says “If accepted” without explaining how the club decides or when to follow up. Put confirmed criteria and a reply window beside the form once organizers supply them. For now, offer “Unsure whether your club’s web address will work? Email Berkeley Bicycle Club before applying.”
+
+[VolunteerLocal](https://www.volunteerlocal.com/features/no-password-required) explains how volunteers return to manage commitments. [RunSignup](https://info.runsignup.com/use-cases/volunteer-management-software-for-races/) separates coverage gaps from general staffing. These are design references. Neither provides comparative conversion rates for this site.
+
+This review submitted no forms. To verify a fix, repeat each search against the equivalent controls on the same roster and test Back and reload on both journeys. Check that the full schedule is reachable above the first priority card and that both forms explain their requirements before entry.
+
 ## Production conversion review · December 30, 2026
 
-**Local follow-up, December 30.** The nine interface changes below are implemented locally. Production still runs `52fb831`. Local verification passed 473 browser and database checks, 115 backend tests and 353 release checks.
+**Deployed December 30.** Release `5d50323` includes the nine changes below. Local verification passed 473 browser and database checks, 115 backend tests and 353 release checks.
 
 - The finder keeps start times and offers a confirmed-details filter. Pending shifts follow confirmed ones within a team or race group. Short searches exclude the identified assignments with work on another day. The remote fallback removes only the duration filter.
 - On a local preview with a copy of the current roster, closing the finder kept all nine evening shifts. All three check-in spellings found the same helper. “Beginner” returned 198 approved openings and “Sunday” returned 100. The 390-pixel marshal form left 39 pixels between the first field and the action bar.
